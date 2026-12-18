@@ -1,0 +1,258 @@
+import { join, dirname } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { existsSync, readFileSync } from 'node:fs'
+import { mkdir, copyFile, writeFile, readFile, rename, rm, lstat } from 'node:fs/promises'
+import { endpoints } from './channel.mjs'
+
+const exec = promisify(execFile)
+export const catalog = (payload) =>
+  JSON.parse(readFileSync(join(payload, 'characters.json'), 'utf8'))
+const exists = (path) =>
+  lstat(path).catch((e) => {
+    if (e.code !== 'ENOENT') throw e
+  })
+async function valid(file, spec) {
+  const info = await exists(file)
+  return (
+    !!info?.isFile() &&
+    info.size === spec.size &&
+    createHash('sha256')
+      .update(await readFile(file))
+      .digest('hex') === spec.sha256
+  )
+}
+const safe = (name) => /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name)
+async function validSet(base, files) {
+  if (!(await exists(base))?.isDirectory()) return false
+  for (const [file, spec] of Object.entries(files)) {
+    const parts = file.split('/')
+    if (!parts.every(safe)) throw Error('不安全的资源路径')
+    let dir = base
+    for (const part of parts.slice(0, -1)) {
+      dir = join(dir, part)
+      if (!(await exists(dir))?.isDirectory()) return false
+    }
+    if (!(await valid(join(base, file), spec))) return false
+  }
+  return true
+}
+async function getFile({ root, revision, signal, offline }, file, dest, spec) {
+  await mkdir(dirname(dest), { recursive: true })
+  if (offline && (await valid(join(offline, file), spec))) {
+    await copyFile(join(offline, file), dest)
+    return
+  }
+  const suffix = revision + '/Samples/Resources/' + file
+  const raw = 'https://raw.githubusercontent.com/Live2D/CubismWebSamples/' + suffix
+  const cdn = 'https://cdn.jsdelivr.net/gh/Live2D/CubismWebSamples@' + suffix
+  const urls = endpoints(root, raw)
+  urls.splice(urls.length - 1, 0, cdn)
+  for (const url of [...urls, cdn.replace('cdn.jsdelivr.net', 'fastly.jsdelivr.net'), raw, cdn]) {
+    signal.throwIfAborted()
+    try {
+      const partial = await exists(dest)
+      if (partial && (!partial.isFile() || partial.size >= spec.size)) await rm(dest)
+      await exec(
+        '/usr/bin/curl',
+        [
+          '-q',
+          '-fsSL',
+          '--proto',
+          '=https',
+          '--proto-redir',
+          '=https',
+          '--max-redirs',
+          '4',
+          '--connect-timeout',
+          '10',
+          '--max-time',
+          spec.size > 100000 ? '240' : '25',
+          '--speed-limit',
+          '1024',
+          '--speed-time',
+          '25',
+          '--max-filesize',
+          String(spec.size),
+          '-C',
+          '-',
+          '-o',
+          dest,
+          url,
+        ],
+        { signal },
+      )
+      if (await valid(dest, spec)) return
+      await rm(dest, { force: true })
+    } catch (e) {
+      signal.throwIfAborted()
+      if ([33, 63].includes(e.code)) await rm(dest, { force: true })
+    }
+  }
+  throw Error('下载或校验失败 · ' + file)
+}
+async function fetchSet(options, label, prefix, base, files) {
+  const entries = Object.entries(files)
+  const total = entries.reduce((sum, [, f]) => sum + f.size, 0)
+  let done = 0,
+    failure
+  const show = () =>
+    options.progress?.({
+      label,
+      action: '正在准备',
+      detail: done + ' / ' + entries.length + ' 个文件 · ' + (total / 1e6).toFixed(1) + ' MB',
+      value: done / entries.length,
+    })
+  show()
+  let next = 0
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      try {
+        while (next < entries.length && !failure) {
+          options.signal.throwIfAborted()
+          const [name, spec] = entries[next++]
+          if (!name.split('/').every(safe)) throw Error('文件名无效')
+          const dest = join(base, name)
+          if (!(await valid(dest, spec)))
+            await (options.fetchFile || getFile)(options, prefix + name, dest, spec)
+          if (!(await valid(dest, spec))) throw Error('资源校验失败')
+          done++
+          show()
+        }
+      } catch (e) {
+        failure = e
+      }
+    }),
+  )
+  if (failure) throw failure
+  options.signal.throwIfAborted()
+}
+export async function installCharacter(options, name) {
+  const { root, payload } = options
+  const list = catalog(payload),
+    entry = list.models.find((m) => m.name === name)
+  if (!entry || !safe(name) || !/^[a-f0-9]{40}$/.test(list.revision)) throw Error('角色无效')
+  const dir = join(root, 'assets/live2d-models')
+  await mkdir(dir, { recursive: true })
+  const live = join(dir, name),
+    old = live + '.previous',
+    stage = join(dir, '.' + name + '-' + list.revision)
+  if ((await exists(stage))?.isSymbolicLink()) throw Error('无效的下载目录')
+  if (!existsSync(live) && existsSync(old)) await rename(old, live)
+  if (await validSet(live, entry.files)) return false
+  if (await validSet(old, entry.files)) {
+    await rm(live, { force: true, recursive: true })
+    await rename(old, live)
+    return true
+  }
+  const signal = options.signal || new AbortController().signal
+  await fetchSet(
+    { ...options, signal, revision: list.revision },
+    name,
+    name + '/',
+    stage,
+    entry.files,
+  )
+  if (!(await validSet(stage, entry.files))) throw Error('角色文件校验失败')
+  const refs = JSON.parse(await readFile(join(stage, name + '.model3.json'))).FileReferences
+  const required = [
+    refs.Moc,
+    ...refs.Textures,
+    refs.Physics,
+    refs.Pose,
+    ...(refs.Expressions || []).map((x) => x.File),
+    ...Object.values(refs.Motions || {})
+      .flat()
+      .flatMap((x) => [x.File, x.Sound]),
+  ].filter(Boolean)
+  if (!refs.Moc || !refs.Textures.length || required.some((f) => !Object.hasOwn(entry.files, f)))
+    throw Error('角色资源不完整')
+  signal.throwIfAborted()
+  await writeFile(
+    join(stage, '.verified.json'),
+    JSON.stringify({ name, revision: list.revision, files: entry.files }),
+    { mode: 0o600 },
+  )
+  if (existsSync(live)) {
+    await rm(old, { recursive: true, force: true })
+    await rename(live, old)
+  }
+  try {
+    await rename(stage, live)
+  } catch (e) {
+    if (existsSync(old)) await rename(old, live)
+    throw e
+  }
+  return true
+}
+export async function prepareCharacters(options) {
+  const { root, payload } = options
+  const dir = join(root, 'assets'),
+    models = catalog(payload).models
+  for (const sub of ['backgrounds', 'avatars', 'live2d-models'])
+    await mkdir(join(dir, sub), { recursive: true })
+  const privateFile = join(dir, 'local-models.json')
+  const local = existsSync(privateFile) ? JSON.parse(await readFile(privateFile)) : []
+  const custom = local.filter(
+    (m) => ['mianyin', 'mao_pro', 'heibaiMaoMao'].includes(m.name) && existsSync(join(dir, m.url)),
+  )
+  await copyFile(join(payload, 'assets/avatars/companion.png'), join(dir, 'avatars/companion.png'))
+  const manifest = join(dir, 'model_dict.json'),
+    tmp = manifest + '.' + randomUUID()
+  await writeFile(tmp, JSON.stringify([...custom, ...models.map((x) => x.model)]), { mode: 0o600 })
+  await rename(tmp, manifest)
+  const installed = models.filter(
+    (x) =>
+      existsSync(join(dir, 'live2d-models', x.name)) ||
+      existsSync(join(dir, 'live2d-models', x.name + '.previous')),
+  )
+  if (!custom.length && !installed.length) installed.push(models[0])
+  const retained = []
+  let available = custom.length,
+    problem
+  for (const m of installed) {
+    try {
+      await installCharacter(options, m.name)
+      available++
+    } catch (e) {
+      options.signal?.throwIfAborted()
+      problem = e
+      const live = join(dir, 'live2d-models', m.name)
+      const receipt = await readFile(join(live, '.verified.json'), 'utf8')
+        .then(JSON.parse)
+        .catch(() => null)
+      // A failed upgrade may keep a complete earlier release. Never activate a corrupt download.
+      if (
+        receipt?.name === m.name &&
+        receipt.files?.[m.name + '.model3.json'] &&
+        (await validSet(live, receipt.files))
+      ) {
+        available++
+      } else if (existsSync(live)) {
+        await rename(live, live + '.damaged-' + randomUUID())
+      }
+      retained.push(m.name)
+    }
+  }
+  if (!available) throw problem || Error('未能准备角色')
+  return retained
+}
+export async function ensureBackground(options) {
+  const { root, payload } = options,
+    list = catalog(payload)
+  const dir = join(root, 'assets/backgrounds'),
+    stage = join(root, 'assets/.background-' + list.revision)
+  const [name] = Object.keys(list.background)
+  if (await valid(join(dir, name), list.background[name])) return false
+  await fetchSet(
+    { ...options, signal: options.signal || new AbortController().signal, revision: list.revision },
+    '窗口背景',
+    '',
+    stage,
+    list.background,
+  )
+  await mkdir(dir, { recursive: true })
+  await rename(join(stage, name), join(dir, name))
+  return true
+}

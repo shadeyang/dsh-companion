@@ -1,0 +1,142 @@
+{
+  "common": {
+    "save": "保存",
+    "cancel": "取消",
+    "settings": "设置",
+    "close": "关闭",
+    "accept": "接受"
+  },
+  "settings": {
+    "tabs": {
+      "general": "常规",
+      "live2d": "Live2D",
+      "asr": "识别",
+      "tts": "合成",
+      "agent": "主动交流",
+      "about": "关于"
+    },
+    "general": {
+      "language": "语言",
+      "useCameraBackground": "使用摄像头背景",
+      "showSubtitle": "显示字幕",
+      "backgroundImage": "背景图片",
+      "customBgUrlPlaceholder": "输入图片URL",
+      "customBgUrl": "或输入自定义背景URL",
+      "characterPreset": "角色预设",
+      "wsUrl": "WebSocket地址",
+      "baseUrl": "基础URL",
+      "imageCompressionQuality": "图片压缩质量",
+      "imageCompressionQualityHelp": "JPEG压缩质量(0.1-1.0)。默认为0.8以减小文件体积，因为我们在向AI模型传输图片时没有进行压缩，可能导致文件过大。",
+      "imageMaxWidth": "图片最大宽度",
+      "imageMaxWidthHelp": "图片缩放的最大宽度。超过此宽度的图片会按比例缩小。设为0表示不限制大小。此功能存在的原因是某些AI模型在处理超大尺寸图片时可能存在限制。但是大部分AI模型都能自动处理图片，因此默认值为0（不限制），以保持您原始图片的完整性。"
+    },
+    "live2d": {
+      "pointerInteractive": "鼠标交互",
+      "scrollToResize": "启用滚轮缩放"
+    },
+    "asr": {
+      "autoStopMic": "全双工语音打断",
+      "autoStopMicDesc": "手动开启语音后，回答时持续收音。检测到插话会停止当前回答。外放回声明显时可佩戴耳机或关闭此项。",
+      "autoStartMicOnConvEnd": "语音回复结束后继续聆听",
+      "autoStartMicOnConvEndDesc": "仅在已开启的语音对话中生效，手动关闭麦克风即可结束",
+      "autoStartMicOn": "AI被打断时自动开启麦克风",
+      "autoStartMicOnDesc": "当您打断AI时自动重新开启麦克风，保持连续交互",
+      "positiveSpeechThreshold": "语音识别阈值",
+      "positiveSpeechThresholdDesc": "检测语音所需的最低置信度(1-100)，数值越高越能减少误检测",
+      "negativeSpeechThreshold": "负面语音阈值",
+      "negativeSpeechThresholdDesc": "停止语音检测的置信度下限(0-100)，数值越低检测越不敏感",
+      "redemptionFrames": "验证帧数",
+      "redemptionFramesDesc": "确认语音检测所需的连续帧数(1-100)，数值越高越能减少噪音触发"
+    },
+    "agent": {
+      "allowProactiveSpeak": "允许AI主动发言",
+      "idleSecondsToSpeak": "空闲多少秒后AI可发言",
+      "allowButtonTrigger": "通过举手按钮提示AI发言"
+    },
+    "about": {
+      "title": "Open LLM VTuber 前端",
+      "version": "版本",
+      "projectLinks": "项目链接",
+      "github": "GitHub",
+      "documentation": "文档",
+      "copyright": "版权",
+      "viewLicense": "查看许可证"
+    }
+  },
+  "footer": {
+    "typeYourMessage": "输入您的消息...",
+    "cameraControl": "点击启动摄像头",
+    "cameraStopping": "点击停止摄像头",
+    "screenControl": "点击开始屏幕共享",
+    "screenStopping": "点击停止屏幕共享"
+  },
+  "sidebar": {
+    "camera": "摄像头",
+    "screen": "屏幕",
+    "browser": "浏览器",
+    "live": "直播",
+    "noMessages": "暂无消息。开始对话吧！",
+    "noBrowserSession": "无活跃浏览器会话",
+    "browserSession": "浏览器会话"
+  },
+  "group": {
+    "management": "群组管理",
+    "yourUuid": "您的UUID",
+    "inviteMember": "邀请成员",
+    "enterMemberUuid": "输入成员UUID",
+    "invite": "邀请",
+    "members": "成员",
+    "you": "您",
+    "leaveGroup": "离开群组",
+    "removeMember": "移除成员",
+    "leave": "离开"
+  },
+  "history": {
+    "chatHistoryList": "聊天历史列表",
+    "noMessages": "暂无消息"
+  },
+  "notification": {
+    "characterLoaded": "角色已加载",
+    "characterSwitched": "角色已切换",
+    "historyLoaded": "历史记录已加载",
+    "newConversation": "新对话已开始",
+    "newChatHistory": "新聊天历史已创建",
+    "historyDeleteSuccess": "历史记录已删除",
+    "historyDeleteFail": "删除历史记录失败"
+  },
+  "error": {
+    "cameraApiNotSupported": "此设备不支持摄像头",
+    "noCameraFound": "未检测到摄像头",
+    "failedStartCamera": "无法启动摄像头",
+    "failedStartBackgroundCamera": "无法启动背景摄像头",
+    "failedStartScreenCapture": "无法启动屏幕共享",
+    "failedStartVAD": "无法启动语音检测",
+    "llmCantHear": "AI无法听到您的声音",
+    "audioPlayback": "音频播放失败",
+    "enterValidUuid": "请输入有效的UUID",
+    "cannotDeleteCurrentHistory": "无法删除当前聊天记录",
+    "failedCapture": "无法截取{{source}}画面",
+    "failedParseWebSocket": "消息解析失败",
+    "websocketNotOpen": "连接已断开",
+    "vadMisfire": "语音检测过于简短，请提高音量或说得更久",
+    "networkDisconnected": "网络连接中断，正在重连...",
+    "networkConnected": "已连接到服务器",
+    "maxReconnectAttemptsReached": "连接重试失败，请点击重试"
+  },
+  "aiState": {
+    "idle": "空闲",
+    "thinking-speaking": "思考/说话中",
+    "interrupted": "已打断",
+    "loading": "加载中",
+    "listening": "聆听中",
+    "waiting": "等待中"
+  },
+  "wsStatus": {
+    "connected": "已连接",
+    "connecting": "连接中",
+    "clickToReconnect": "点击重新连接"
+  },
+  "mode": {
+    "petModeUnavailable": "桌面模式不可用，仅支持桌面应用"
+  }
+}

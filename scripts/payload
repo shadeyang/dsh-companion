@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=run/payload
+mkdir -p run
+if [ -e "$out" ]; then mv "$out" "$(mktemp -d run/previous.XXXXXXXX)/payload";fi
+mkdir -p "$out"/{node_modules,profile,plugin,integration,assets/avatars,licenses}
+cp -R node_modules/ws "$out/node_modules/"
+cp plugin/*.mjs "$out/plugin/"
+cp integration/desktop.{mjs,patch.yml} "$out/integration/"
+cp profile/{package.json,cordis.patch.yml} "$out/profile/"
+cp portable/{progress.html,voice.json,speaker.html,downloads.html,characters.json} "$out/"
+cp desktop/resources/companion.png "$out/assets/avatars/companion.png"
+cp LICENSE "$out/licenses/DSH-Companion-MIT.txt"
+cp desktop/LICENSE "$out/licenses/Open-LLM-VTuber.txt"
+cp desktop/src/renderer/WebSDK/Core/LICENSE.md "$out/licenses/Live2D-Core.md"
+cp desktop/src/renderer/WebSDK/Framework/LICENSE.md "$out/licenses/Live2D-Framework.md"
+cp THIRD_PARTY.md "$out/licenses/"
+cp licenses/* "$out/licenses/"
+node scripts/repository.mjs "$out/repository.json"
+scripts/build-voice
+if [ -n "$(find "$out" -type l -print -quit)" ]; then echo 'Unexpected link';exit 1;fi

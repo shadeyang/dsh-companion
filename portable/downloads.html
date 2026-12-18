@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>下载与更新</title>
+<style>
+*{box-sizing:border-box}body{margin:22px;font:14px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;color:#fff;background:#24262b}
+h1{font-size:17px;margin:0 0 12px}label{display:block;margin:10px 0 5px;font-weight:500}
+input{width:100%;padding:8px 10px;font:inherit;outline:none;color:inherit;background:#ffffff10;border:1px solid #ffffff38;border-radius:8px}
+input:focus{border-color:#add9ff}p,small{font-size:12px;color:#cdd2dd;margin:5px 0}footer{display:flex;justify-content:flex-end;gap:8px;align-items:center}
+button{padding:7px 15px;font:inherit;border:none;border-radius:8px;background:#ffffff15;color:inherit}button:hover{filter:brightness(1.15)}
+#save{background:#abdcff;color:#102437}#error{color:#ffb8ad;min-height:21px}
+</style>
+<h1>下载与更新</h1>
+<label for="repository">GitHub 发布仓库</label>
+<input id="repository" placeholder="owner/repository" maxlength="160" spellcheck="false">
+<p>用于检查新版桌宠。留空时使用构建时的仓库。</p>
+<label for="mirror">公共资源镜像（可选）</label>
+<input id="mirror" placeholder="https://mirror.example.com/dsh" maxlength="384" spellcheck="false">
+<p>仅填写可信的 HTTPS 镜像。资源会校验完整性，失败时重试上游。保存后对下一次下载生效。</p>
+<p id="error" role="alert"></p>
+<footer><button id="cancel">取消</button><button id="save">保存</button></footer></html>

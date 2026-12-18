@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<style>
+*{box-sizing:border-box}html,body,main{height:100%;margin:0;overflow:hidden;color-scheme:dark;color:#f7f9ff;font:14px/1.55 -apple-system,system-ui,sans-serif}
+main{display:flex;flex-direction:column;background:rgba(24,26,33,.98);border:1px solid #ffffff26;border-radius:16px}
+header,footer,article,.row{display:flex;gap:10px;align-items:center}
+header{padding:14px 20px 9px;color:#c8cdd9;font-size:12px;-webkit-app-region:drag}
+header i{border-radius:50%;width:8px;height:8px;background:#95d8ff}
+button{border:0;border-radius:8px;background:#ffffff12;padding:7px 13px;cursor:pointer;font:inherit;color:#f0f1f5;flex-shrink:0;-webkit-app-region:no-drag}
+button:hover{background:#ffffff25}button:disabled{opacity:.48;cursor:default}
+button.primary{color:#092135;background:#9fd9ff;font-weight:600}button.primary:hover{background:#bce5ff}
+button.red{color:#ffc7ad}button:focus-visible,input:focus-visible{outline:2px solid #94d5ff}
+#close{margin-left:auto;padding:1px 9px;font-size:17px}
+section{flex:1;padding:0 20px 12px;overflow:auto}
+h1{font-size:21px;margin:0 0 8px;font-weight:600}
+p{margin:6px 0 14px;color:#c5c9d4;white-space:pre-wrap;overflow-wrap:anywhere}
+strong{font-size:16px;font-weight:550;overflow-wrap:anywhere}
+small{display:block;font-size:13px;color:#a9d6ef;overflow-wrap:anywhere}
+article{padding:14px 0;border-bottom:1px solid #ffffff1c}
+article div, label,#status{flex:1;min-width:0}
+input{margin:6px 0 0;width:100%;border-radius:8px;padding:9px 12px;border:1px solid #ffffff2b;font:inherit;color:#fff;background:#0002}
+.card{padding:16px;background:#ffffff09;border:1px solid #ffffff1a;border-radius:12px;margin-top:16px}
+.card p{font-size:16px;color:white;line-height:1.75;margin:10px 0 0}
+.card button{margin-top:12px}
+progress{display:block;width:100%;height:8px;accent-color:#94d5ff;margin:16px 0}
+#privacy{padding:0 20px;color:#b7c0cf;font-size:12px}
+footer{border-top:1px solid #ffffff1a;background:#0002;padding:13px 20px;justify-content:flex-end}
+#status{font-size:13px;color:#a6defc}#status.warn{color:#ffca9c}
+</style><main>
+<header><i></i>DSH Companion　/　语音识别<button id="close" aria-label="关闭">×</button></header>
+<section><h1>声纹与称呼</h1><div id="content"></div></section>
+<p id="privacy">声纹特征仅在本机加密保存，不保存登记录音。对话时，转写文字和称呼会发给所选模型。</p>
+<footer><span id="status" role="status"></span></footer></main></html>

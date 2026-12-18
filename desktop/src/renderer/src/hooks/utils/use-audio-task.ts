@@ -1,0 +1,188 @@
+import type { PlaybackProgress } from '@/utils/spoken-turn';
+/* eslint-disable func-names */
+/* eslint-disable no-underscore-dangle */
+/* eslint-disable @typescript-eslint/ban-ts-comment */
+import { useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useAiState } from '@/context/ai-state-context';
+import { useSubtitle } from '@/context/subtitle-context';
+import { useChatHistory } from '@/context/chat-history-context';
+import { audioTaskQueue } from '@/utils/task-queue';
+import { audioManager } from '@/utils/audio-manager';
+import { showBubbleToast } from '@/components/ui/bubble-toast';
+import { useWebSocket } from '@/context/websocket-context';
+import type { Actions, DisplayText } from '@/services/websocket-service';
+import { useLive2DExpression } from '@/hooks/canvas/use-live2d-expression';
+import * as LAppDefine from '../../../WebSDK/src/lappdefine';
+
+interface AudioTaskOptions {
+  streamId?: string;
+  part?: number;
+  alreadyDisplayed?: boolean;
+  progress?: PlaybackProgress;
+  captionMs?: number;
+  audioBase64: string;
+  volumes: number[];
+  sliceLength: number;
+  displayText?: DisplayText | null;
+  expressions?: string[] | number[] | null;
+  expressionCues?: Actions['expression_cues'];
+  speaker_uid?: string;
+  forwarded?: boolean;
+}
+
+/**
+ * Custom hook for handling audio playback tasks with Live2D lip sync
+ */
+export const useAudioTask = () => {
+  const { t } = useTranslation();
+  const { aiState } = useAiState();
+  const { setSubtitleText } = useSubtitle();
+  const { appendResponse, appendAIMessage } = useChatHistory();
+  const { sendMessage } = useWebSocket();
+  const { setExpression } = useLive2DExpression();
+
+  // State refs to avoid stale closures
+  const stateRef = useRef({
+    aiState,
+    setSubtitleText,
+    appendResponse,
+    appendAIMessage,
+  });
+
+  // Note: currentAudioRef and currentModelRef are now managed by the global audioManager
+
+  stateRef.current = {
+    aiState,
+    setSubtitleText,
+    appendResponse,
+    appendAIMessage,
+  };
+
+  /**
+   * Stop current audio playback and lip sync (delegates to global audioManager)
+   */
+  const stopCurrentAudioAndLipSync = useCallback(() => {
+    audioManager.stopCurrentAudioAndLipSync();
+  }, []);
+
+  /**
+   * Handle audio playback with Live2D lip sync
+   */
+  const handleAudioPlayback = (options: AudioTaskOptions): Promise<void> =>
+    new Promise((resolve) => {
+      const {
+        aiState: currentAiState,
+        setSubtitleText: updateSubtitle,
+        appendResponse: appendText,
+        appendAIMessage: appendAI,
+      } = stateRef.current;
+
+      // Skip if already interrupted
+      if (currentAiState === 'interrupted') {
+        console.warn('Audio playback blocked by interruption state.');
+        resolve();
+        return;
+      }
+
+      const { audioBase64, displayText, expressions, forwarded } = options;
+
+      // Store the transcript immediately. Live subtitles use the device clock.
+      if (displayText?.text) {
+        appendText(displayText.text);
+        if (!options.alreadyDisplayed) {
+          appendAI(
+            displayText.text,
+            displayText.name,
+            displayText.avatar,
+            options.streamId,
+            options.part,
+          );
+        }
+        if (!options.progress && (audioBase64 || options.streamId) && displayText.text.trim()) {
+          updateSubtitle(displayText.text);
+        }
+      }
+
+      const model = (window as any).getLive2DManager?.()?.getModel(0);
+      const adapter = (window as any).getLAppAdapter?.();
+      const applyExpression = () => {
+        if (adapter)
+          for (const expression of expressions || []) {
+            setExpression(expression, adapter, 'Set expression to: ' + expression);
+          }
+      };
+      const cues = options.expressionCues || [];
+      let cue = 0;
+      const progress = (ratio: number, preview = ratio, silent = false) => {
+        // Follow audible speech, independent of the subtitle preview. The audio
+        // manager stops these callbacks on interruption or stream replacement.
+        while (!silent && adapter && cue < cues.length && ratio >= cues[cue].at) {
+          const expression = cues[cue++].expression;
+          setExpression(expression, adapter, 'Speech expression: ' + expression);
+        }
+        const visible = options.progress?.(ratio, silent, preview);
+        if (visible) updateSubtitle(visible);
+      };
+      if (!audioBase64) {
+        progress(1, 1, true);
+        applyExpression();
+        if (options.captionMs && (displayText?.text || options.progress))
+          setTimeout(resolve, Math.min(6000, options.captionMs));
+        else if (expressions?.length && !displayText?.text) setTimeout(resolve, 300);
+        else resolve();
+        return;
+      }
+      if (model?._modelSetting?.getMotionCount('Talk') > 0) {
+        model.startRandomMotion('Talk', LAppDefine.PriorityNormal);
+      }
+
+      audioManager
+        .play(
+          audioBase64,
+          () => {
+            applyExpression();
+            if (displayText && !forwarded) {
+              sendMessage({
+                type: 'audio-play-start',
+                stream_id: options.streamId,
+                part: options.part,
+                display_text: displayText,
+                forwarded: true,
+              });
+            }
+          },
+          options.progress || cues.length ? progress : undefined,
+        )
+        .then((played) => {
+          if (played) progress(1);
+          if (played) window.dispatchEvent(new Event('companion-played'));
+        })
+        .catch((error) => {
+          progress(1, 1, true);
+          console.error('Audio playback error', error);
+          showBubbleToast(t('error.audioPlayback'), 'error', 2000);
+        })
+        .finally(resolve);
+    });
+
+  /**
+   * Add a new audio task to the queue
+   */
+  const addAudioTask = async (options: AudioTaskOptions) => {
+    const { aiState: currentState } = stateRef.current;
+
+    if (currentState === 'interrupted') {
+      console.log('Skipping audio task due to interrupted state');
+      return;
+    }
+
+    audioTaskQueue.addTask(() => handleAudioPlayback(options));
+  };
+
+  return {
+    addAudioTask,
+    appendResponse,
+    stopCurrentAudioAndLipSync,
+  };
+};

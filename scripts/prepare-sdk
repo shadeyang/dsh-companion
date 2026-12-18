@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p run/sdk
+cd run/sdk
+path=packages/20/1f/d37bd469ec4c4b6d31940072c5d29c964f3b45493f9606c6da485e7154a2/sherpa_onnx-1.10.46-cp311-cp311-macosx_11_0_arm64.whl
+sha=4c3ac2e25d4f12128446a4de2d22ccd3dea20b7a8ec38b1bcc2d42a7719d945b
+verified() {
+  [ -f sherpa.whl ] && echo "$sha  sherpa.whl" | shasum -a 256 -c - >/dev/null
+}
+if ! verified; then
+  for host in "${SHERPA_PYPI_MIRROR:-https://files.pythonhosted.org}" https://pypi.tuna.tsinghua.edu.cn; do
+    if /usr/bin/curl -q -fL --connect-timeout 10 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 17025371 "${host%/}/$path" -o sherpa.whl.part &&
+       echo "$sha  sherpa.whl.part" | shasum -a 256 -c -; then
+      mv sherpa.whl.part sherpa.whl
+      break
+    fi
+  done
+fi
+verified || { echo '无法取得校验通过的 sherpa-onnx 1.10.46 SDK。请检查网络或配置 SHERPA_PYPI_MIRROR。' >&2;exit 1; }
+/usr/bin/unzip -oq sherpa.whl 'sherpa_onnx/include/*' 'sherpa_onnx/lib/*.dylib' 'sherpa_onnx-1.10.46.dist-info/LICENSE'

@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../desktop"
+version=$(node -p "require('./node_modules/electron/package.json').version")
+zip="electron-v$version-darwin-arm64.zip"
+sha=$(node -p "require('./node_modules/electron/checksums.json')['$zip']")
+dir=node_modules/electron
+if [ -x "$dir/dist/Electron.app/Contents/MacOS/Electron" ] && [ "$(cat "$dir/dist/version")" = "$version" ];then exit 0;fi
+for file in "$HOME"/Library/Caches/electron/*/"$zip"; do
+  if [ -f "$file" ] && echo "$sha  $file" | shasum -a 256 -c - >/dev/null; then
+    ditto -x -k "$file" "$dir/dist"
+    printf '%s' 'Electron.app/Contents/MacOS/Electron' > "$dir/path.txt"
+    exit 0
+  fi
+done
+node "$dir/install.js"

@@ -1,0 +1,34 @@
+- insert:
+    - id: dsh-companion-preset
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: dsh-companion
+        name: DSH Companion
+        order: 100
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              complete: true
+              includeRuntimeContext: false
+              prefix: >-
+                {{companion_persona}} 当前通过 DSH Companion 桌宠或桌面会话与用户交流。使用用户的语言，简洁自然，适合朗读。当前工具权限以本轮工具列表为准。询问电脑运行情况、CPU、内存、磁盘，或追问最新状态时，必须重新调用 companion_system_status 获取实测数据，不要执行命令查询这些指标，不要根据历史回答猜测权限。非空闲内存包含缓存，不能据此判定内存压力。用户明确要求执行命令、读写文件时，只能调用相应工具。{{companion_tool_policy}}每次仅请求一个明确操作，禁止合并命令、后台任务或自行提高权限。用户拒绝、取消或超时即停止，不得换方式重试。不要泄露内部思考。
+                {{companion_computer_use}}
+          - id: companion-policy
+            name: './dsh-companion/VERSION/system-tools.mjs'
+            config:
+              root: ROOT_PATH
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            config:
+              enableRunInBackground: false
+              promoteOnTimeout: false
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              readImage: false
+              applyPatch: false
+    - id: dsh-companion-host-VERSION
+      name: './dsh-companion/VERSION/desktop.mjs'
+      config:
+        root: ROOT_PATH

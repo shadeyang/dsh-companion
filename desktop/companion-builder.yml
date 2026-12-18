@@ -1,0 +1,32 @@
+appId: local.dsh-companion.pet
+productName: DSH Companion
+electronDist: node_modules/electron/dist
+directories:
+  output: ../run/build.noindex
+  buildResources: resources
+files:
+  - out/**/*
+  - resources/companion.png
+  - resources/tray-icon.png
+  - resources/tray-icon@2x.png
+  - '!**/.env*'
+  - '!**/*.map'
+  - '!**/node_modules/**'
+extraResources:
+  - from: ../run/payload
+    to: companion
+asarUnpack:
+  - out/renderer/libs/**
+  - resources/**
+mac:
+  icon: resources/companion.icns
+  target: dir
+  identity: null
+  hardenedRuntime: false
+  notarize: false
+  category: public.app-category.utilities
+  extendInfo:
+    LSUIElement: true
+    NSMicrophoneUsageDescription: 本地识别你的语音，转写文字会发给当前选中的 DSH 模型。可拒绝并使用文字聊天。
+npmRebuild: false
+publish: null

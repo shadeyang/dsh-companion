@@ -1,0 +1,197 @@
+import { Schedule } from './schedule.mjs'
+import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { WebSocketServer } from 'ws'
+import { assets } from './assets.mjs'
+import { Worker } from './workers.mjs'
+import { desktop } from './desktop-client.mjs'
+import { readToolMode } from './approval-mode.mjs'
+import { installPolicy } from './system-tools.mjs'
+import { installSoul } from './soul.mjs'
+import { Choice, standaloneCatalog } from './models.mjs'
+import { Peer } from './peer.mjs'
+
+export const name = 'dsh-companion'
+export const inject = ['agents', 'sessions', 'agentDefaultModel', 'llm', 'tools', 'systemPrompt']
+const host = '127.0.0.1',
+  port = Number(process.env.COMPANION_PORT || 12493)
+
+export function apply(ctx) {
+  const root = process.env.COMPANION_ROOT
+  installPolicy(ctx, root)
+  const soul = installSoul(ctx, root)
+  const token = readFileSync(join(root, 'run/key'), 'utf8').trim()
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('Companion key missing')
+  const peers = new Set()
+  const stats = {
+    turns: 0,
+    asr: 0,
+    synth: 0,
+    pushes: 0,
+    playStarts: 0,
+    played: 0,
+    interrupts: 0,
+    errors: 0,
+    computerApps: 0,
+    computerInput: 0,
+  }
+  const run = join(root, 'run')
+  const choice = new Choice(run, ctx.agentDefaultModel.currentSelection())
+  let schedule
+  try {
+    schedule = new Schedule(root)
+  } catch {
+    console.warn('Companion schedule unavailable')
+  }
+  const tick = setInterval(() => {
+    try {
+      for (const peer of peers) peer.notifyPeople()
+      schedule?.tick(peers)
+    } catch {
+      console.warn('Companion skipped check-in')
+    }
+  }, 2000)
+  const env = {
+    schedule,
+    choice,
+    ctx,
+    root,
+    stats,
+    soul,
+    assets: assets(join(root, 'assets')),
+    media: new Worker(),
+  }
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 524288, perMessageDeflate: false })
+  const local = (req) =>
+    req.headers.host === host + ':' + port &&
+    (!req.headers.origin || req.headers.origin === 'null' || req.headers.origin === 'file://')
+  ctx.on('companion/say', ({ text }) => {
+    if (typeof text !== 'string' || !text.trim() || text.length > 280) return
+    for (const peer of peers) if (!peer.busy && !peer.ackTimer) peer.turn({ text, push: true })
+  })
+  const server = createServer(async (req, res) => {
+    const json = (code, value) => {
+      res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(value))
+    }
+    if (!local(req)) return json(403, { error: 'forbidden' })
+    if (req.method === 'GET' && env.assets.serve(req, res)) return
+    if (req.headers.authorization !== 'Bearer ' + token) return json(401, { error: 'unauthorized' })
+    if (req.method === 'GET' && req.url === '/health') {
+      const current = await desktop(
+        join(root, 'run'),
+        { op: 'status' },
+        AbortSignal.timeout(1200),
+      ).catch(() => ({ error: true }))
+      return json(200, {
+        name,
+        pid: process.pid,
+        persona: soul.enabled() ? '暖暖' : 'DSH Companion',
+        clients: peers.size,
+        toolApproval: readToolMode(root),
+        computerApproval: current?.computerApproval,
+        busy: [...peers].some((p) => p.busy || p.ackTimer),
+        desktop: current?.error ? 'unavailable' : current ? 'connected' : 'offline',
+        workspace: current?.id,
+        cwd: process.cwd(),
+        ...choice.selected,
+        ...stats,
+      })
+    }
+    if (req.url === '/models' && ['GET', 'POST'].includes(req.method)) {
+      try {
+        let selection
+        if (req.method === 'POST') {
+          let raw = ''
+          for await (const chunk of req.setEncoding('utf8')) {
+            raw += chunk
+            if (raw.length > 4096) return json(413, { error: 'BAD_REQUEST' })
+          }
+          selection = JSON.parse(raw)
+        }
+        const shared = await desktop(run, { op: 'models' }, AbortSignal.timeout(9000))
+        const catalog = shared || (await standaloneCatalog(ctx.llm))
+        if (res.destroyed) return
+        if (req.method === 'POST') choice.save(selection, catalog)
+        return json(200, {
+          ...catalog,
+          selected: choice.selected,
+          source: shared ? 'desktop' : 'standalone',
+        })
+      } catch (err) {
+        if (err instanceof SyntaxError) return json(400, { error: 'BAD_REQUEST' })
+        if (err.message === 'MODEL_UNAVAILABLE') return json(409, { error: err.message })
+        return json(503, { error: 'MODELS_UNAVAILABLE' })
+      }
+    }
+    if (req.method === 'POST' && req.url === '/say') {
+      if (!peers.size) return json(409, { error: 'no client' })
+      if ([...peers].some((p) => p.busy || p.ackTimer)) return json(409, { error: 'busy' })
+      let body = ''
+      try {
+        for await (const chunk of req.setEncoding('utf8')) {
+          body += chunk
+          if (body.length > 4096) return json(413, { error: 'too large' })
+        }
+        const { text } = JSON.parse(body)
+        if (!text?.trim() || text.length > 280) throw new Error()
+        ctx.emit('companion/say', { text })
+        return json(202, { accepted: peers.size })
+      } catch {
+        return json(400, { error: 'bad request' })
+      }
+    }
+    json(404, { error: 'not found' })
+  })
+  server.on('upgrade', (req, socket, head) => {
+    if (
+      !local(req) ||
+      !/^\/client-ws(?:\?pet=[a-zA-Z0-9_-]{1,50})?$/.test(req.url) ||
+      req.headers['sec-websocket-protocol'] !== 'dsh.' + token ||
+      peers.size >= 4
+    )
+      return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const pet = new URL(req.url, 'http://localhost').searchParams.get('pet')
+      const peer = new Peer(ws, { ...env, pet, streaming: !!pet })
+      if (!peers.size)
+        env.media.request({ op: 'warm' }).catch(() => console.warn('Voice will load on demand'))
+      peers.add(peer)
+      ws.once('close', () => peers.delete(peer))
+    })
+  })
+  let stopping = false
+  const shutdown = () => {
+    if (stopping) return
+    stopping = true
+    clearInterval(tick)
+    for (const peer of peers) peer.ws.terminate()
+    env.media.close()
+    wss.close()
+    server.close()
+  }
+  // If macOS force-quits the parent, do not leave a detached model host behind.
+  const parent = Number(process.env.COMPANION_PARENT)
+  const monitor =
+    parent &&
+    setInterval(() => {
+      if (process.ppid !== parent) {
+        shutdown()
+        ctx.get('appExit')(0)
+      }
+    }, 3000)
+  ctx.effect(() => () => {
+    clearInterval(monitor)
+    shutdown()
+  })
+  server.on('error', (err) => {
+    console.error('Companion listen error', err.code)
+    ctx.get('appExit')(1)
+  })
+  setImmediate(async () => {
+    await ctx.get('loader')?.await()
+    if (!stopping)
+      server.listen(port, host, () => console.log('DSH Companion listening', host, port))
+  })
+}

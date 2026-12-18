@@ -1,0 +1,58 @@
+.companion-choices {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.companion-picker {
+  position: relative;
+  min-width: 0;
+  max-width: 222px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  color: #e7eaf1;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 7px;
+  gap: 5px;
+  cursor: pointer;
+}
+.companion-picker:hover,
+.companion-picker:focus-within {
+  background: #ffffff17;
+}
+.companion-picker:focus-within {
+  outline: 1px solid #9cbfff;
+}
+.companion-picker[data-unavailable] {
+  color: #ffdca1;
+}
+.companion-picker span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.companion-picker svg {
+  flex: none;
+  opacity: 0.74;
+}
+.companion-picker select {
+  color-scheme: dark;
+}
+.companion-picker + .companion-picker::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  height: 12px;
+  width: 1px;
+  background-color: #ffffff35;
+}
+@media (max-width: 390px) {
+  .companion-picker > svg:first-child {
+    display: none;
+  }
+}

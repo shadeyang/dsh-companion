@@ -1,0 +1,190 @@
+import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { request } from 'node:http'
+import { dirname, join } from 'node:path'
+import { workspace } from './workspace.mjs'
+import { guestSession, sessionSpeaker, UNKNOWN } from './speakers.mjs'
+
+export async function requestDecision(run, operation, signal, native = false) {
+  const key = readFileSync(join(run, 'approval.key'), 'utf8').trim()
+  if (!/^[a-f0-9]{64}$/.test(key)) return false
+  const nonce = randomUUID()
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        socketPath: join(run, 'approval.sock'),
+        path: native ? '/dsh' : '/once',
+        method: 'POST',
+        agent: false,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(native ? 305000 : 65000)]),
+        headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
+      },
+      async (res) => {
+        try {
+          let raw = ''
+          for await (const chunk of res.setEncoding('utf8')) {
+            raw += chunk
+            if (raw.length > 512) throw Error('Invalid approval response')
+          }
+          const result = JSON.parse(raw)
+          if (res.statusCode !== 200 || result.nonce !== nonce) return resolve(false)
+          resolve(native ? result.decision : result.once === true)
+        } catch (e) {
+          reject(e)
+        }
+      },
+    )
+    req.once('error', reject)
+    req.end(JSON.stringify({ ...operation, nonce }))
+  })
+}
+
+// One bridge per admitted Companion turn. Only host events provide the command,
+// scope, and correlation identifiers. No approval data travels through chat.
+const forwarded = new WeakSet()
+export function approvalBridge(agent, run, signal, active, review = requestDecision) {
+  const ctx = agent.ctx
+  const cwd = workspace(run)
+  if (
+    !ctx?.waterfall ||
+    agent.session.header?.cwd !== cwd ||
+    agent.session.header.origin === 'subagent'
+  )
+    return
+  const lifetime = new AbortController()
+  const calls = new Map(),
+    asks = new Map()
+  const valid = () => active() && !signal.aborted && !lifetime.signal.aborted
+  // Cordis next() cannot replace a request's signal. Re-dispatch once on the
+  // same scope with a cancellable copy, so a pet decision withdraws the native
+  // card without cancelling the actual tool, turn or approval audit record.
+  async function mirror(scope, event, req, packet, encode, extra) {
+    const close = new AbortController()
+    const combined = AbortSignal.any(
+      [signal, lifetime.signal, req.signal, extra, close.signal].filter(Boolean),
+    )
+    const copy = { ...req, signal: combined }
+    forwarded.add(copy)
+    const unavailable = event === 'approval/request' ? 'unavailable' : undefined
+    try {
+      // A standalone host can have no DSH window listening. Only the end of
+      // the listener chain may wait solely for the pet. Keep explicit outcomes.
+      const noListener = Symbol()
+      const native = Promise.resolve(ctx.waterfall(scope, event, copy, async () => noListener))
+      const card = Promise.resolve()
+        .then(() =>
+          review(
+            run,
+            {
+              cwd,
+              session: agent.session.id,
+              speakerScope: guestSession(agent.session.id)
+                ? sessionSpeaker(dirname(run), agent.session.id).id === UNKNOWN
+                  ? 'guest'
+                  : 'registered'
+                : 'owner',
+              ...packet,
+            },
+            combined,
+            true,
+          ),
+        )
+        .catch(() => null)
+        .then((answer) => {
+          if (!valid() || combined.aborted || !['allowed-once', 'rejected'].includes(answer))
+            return native.then((result) => (result === noListener ? unavailable : result))
+          return encode(answer)
+        })
+      const stopped = new Promise((resolve) => {
+        if (combined.aborted) resolve(unavailable)
+        else combined.addEventListener('abort', () => resolve(unavailable), { once: true })
+      })
+      const primary = native.then((result) => (result === noListener ? card : result))
+      const answer = await Promise.race([primary, card, stopped])
+      if (!valid() || combined.aborted)
+        return event === 'approval/request' ? 'cancelled' : undefined
+      return answer
+    } finally {
+      close.abort()
+    }
+  }
+  const off = ctx.on(
+    'approval/request',
+    function (req, next) {
+      if (forwarded.has(req) || !valid() || req.agent !== agent || !this || req.signal?.aborted)
+        return next()
+      const ask = asks.get(req.callId)
+      const call = calls.get(req.callId)
+      if (
+        !ask ||
+        !call ||
+        ask.toolName !== req.toolName ||
+        call.name !== req.toolName ||
+        ask.reason !== req.reason
+      )
+        return next()
+      asks.delete(req.callId)
+      return mirror(
+        this,
+        'approval/request',
+        req,
+        {
+          tool: req.toolName,
+          args: call.args,
+          reason: req.reason || '',
+          approval: ask.id,
+        },
+        (x) => x,
+      )
+    },
+    { prepend: true },
+  )
+  return {
+    observe({ type, data }) {
+      if (!valid() || !data) return
+      if (type === 'tool/call' && data.callId) {
+        let args
+        try {
+          args = typeof data.arguments === 'string' ? JSON.parse(data.arguments) : data.arguments
+        } catch {
+          return
+        }
+        calls.set(data.callId, { name: data.name, args })
+      } else if (type === 'approval/asked' && data.callId) asks.set(data.callId, data)
+      else if (type === 'tool/result') {
+        calls.delete(data.callId)
+        asks.delete(data.callId)
+      }
+    },
+    forwarding: (req) => forwarded.has(req),
+    computer(scope, req, execSignal, q, next) {
+      if (!scope || !valid() || req.agent !== agent || forwarded.has(req)) return next()
+      return mirror(
+        scope,
+        'user-questions/request',
+        req,
+        {
+          tool: q.id,
+          reason: q.question,
+          args: q.intent.subject || {},
+          approval: randomUUID(),
+        },
+        (decision) => ({
+          answers: [
+            {
+              id: q.id,
+              selected: [decision === 'allowed-once' ? q.intent.approve : q.intent.reject],
+            },
+          ],
+        }),
+        execSignal,
+      )
+    },
+    stop() {
+      lifetime.abort()
+      off()
+      calls.clear()
+      asks.clear()
+    },
+  }
+}

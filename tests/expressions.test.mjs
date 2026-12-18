@@ -1,0 +1,129 @@
+import { fixture } from './catalog-fixture.mjs'
+import { director } from '../plugin/reactions.mjs'
+import { personaText } from '../plugin/soul.mjs'
+import { UNKNOWN } from '../plugin/speakers.mjs'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { assets } from '../plugin/assets.mjs'
+import { presentation, Segments } from '../plugin/voice.mjs'
+import { createExpressionGuide, turnCharacters, expressionGuide } from '../plugin/expressions.mjs'
+
+test('every advertised tag comes from the current Live2D character and reaches its actual expression index', () => {
+  const guide = createExpressionGuide(fixture)
+  const session = {}
+  for (const { model, name } of assets(fixture).characters) {
+    turnCharacters.set(session, name)
+    const text = guide(session)
+    assert.equal(text, expressionGuide(model))
+    const list = [...text.matchAll(/\[([a-zA-Z0-9_-]+)\]/g)].map((m) => m[1])
+    assert.deepEqual(list.sort(), Object.keys(model.emotionMap).sort())
+    const references = JSON.parse(readFileSync(join(fixture, model.url))).FileReferences.Expressions
+    const found = []
+    const pieces = new Segments(model, (p) => found.push(...p.expressions))
+    for (const tag of list) {
+      const index = model.emotionMap[tag]
+      assert.ok(references[index]?.File)
+      for (const ch of '[' + tag + ']你好。') pieces.push(ch)
+    }
+    pieces.push('', true)
+    assert.deepEqual(
+      found,
+      list.map((key) => model.emotionMap[key]),
+    )
+  }
+  turnCharacters.delete(session)
+  assert.equal(expressionGuide({ emotionMap: { 'bad]instruction': 0 } }), '')
+})
+
+test('Chinese display names are understood in the middle of a sentence', () => {
+  const model = { emotionMap: { surprise: 1, sadness: 4, disgust: 5 } }
+  assert.deepEqual(presentation('先【星星眼】后[眼泪]再[舌头]。', model), {
+    text: '先后再。',
+    expressions: [1, 4, 5],
+  })
+})
+
+test('Companion style survives edits, paused memory and unknown visitors', () => {
+  for (const id of ['owner', UNKNOWN]) {
+    for (const persona of ['一句话也不要接着聊。', '记忆已停用。']) {
+      const actual = personaText(
+        { persona: () => persona },
+        () => expressionGuide({ emotionMap: { joy: 0 } }),
+        {},
+        { id },
+      )
+      assert.match(actual, /固定对话要求/)
+      assert.match(actual, /情绪转折/)
+      assert.match(actual, /\[joy\]/)
+      if (id === UNKNOWN) assert(!actual.includes(persona))
+    }
+  }
+})
+
+test('automatic reactions use the active character, follow context and avoid cheerful stock greetings during distress', () => {
+  const part = (text, expressions = []) => ({ text, expressions })
+  for (const { model } of assets(fixture).characters) {
+    const map = model.emotionMap
+    const react = director(model, {
+      input: '还是这样。',
+      previous: [{ content: '今天好难过。' }, { content: '我在呢。' }],
+    })
+    assert.deepEqual(react(part('嗯，我在听。', [map.joy])), [map.sadness])
+    assert.deepEqual(react(part('难过就慢慢说。')), [])
+    assert.deepEqual(react(part('哇！')), [map.surprise])
+    const happy = map.stars ?? map.joy
+    assert.deepEqual(react(part('太好了！')), happy === map.surprise ? [] : [happy])
+    assert.deepEqual(react(part('继续。', [map.neutral])), [map.neutral])
+    assert.deepEqual(director(model, { input: '不用担心了，我已经被录取了！' })(part('嗯。')), [
+      happy,
+    ])
+    assert.deepEqual(director(model, { input: '我不开心。' })(part('我在。')), [map.sadness])
+    assert.deepEqual(director(model, { input: '查看运行情况。' })(part('我来查一下。')), [
+      map.neutral,
+    ])
+    assert.deepEqual(director(model, { proactive: true })(part('早呀。')), [map.love ?? map.joy])
+  }
+  assert.deepEqual(
+    director({ emotionMap: { mic: 0, body_z: 1 } }, { input: '好开心' })(part('恭喜！', [4])),
+    [],
+  )
+})
+
+test('one spoken clause group can move from concern to surprise to relief without separate TTS calls', async () => {
+  const { VoiceStream } = await import('../plugin/voice.mjs')
+  const model = assets(fixture).characters.find((c) => c.name === 'Mao').model
+  const script = '[sadness]难过，居然这样，终于放心了。'
+  for (const step of [1, 5, script.length]) {
+    const packets = [],
+      spoken = []
+    const pipe = new VoiceStream({
+      model,
+      signal: new AbortController().signal,
+      stats: { synth: 0, errors: 0 },
+      speaker: { name: '暖暖' },
+      media: {
+        async request({ text }) {
+          spoken.push(text)
+          return { audio: 'test', volumes: [1], slice_length: 20 }
+        },
+      },
+      send: (type, data) => packets.push(data),
+    })
+    for (let i = 0; i < script.length; i += step) pipe.feed(script.slice(i, i + step))
+    await pipe.finish(script)
+    const map = model.emotionMap
+    assert.deepEqual(packets[0].actions.expressions, [map.sadness])
+    const track = packets.flatMap((p) => [
+      ...p.actions.expressions,
+      ...(p.actions.expression_cues || []).map((c) => c.expression),
+    ])
+    assert.deepEqual(track, [map.sadness, map.surprise, map.love])
+    assert.equal(packets.length, 1)
+    const times = packets[0].actions.expression_cues.map((c) => c.at)
+    assert(times[0] > 0 && times[1] > times[0] && times[1] < 1)
+    assert.equal(spoken.length, 1)
+    assert(!spoken[0].includes('sadness'))
+  }
+})

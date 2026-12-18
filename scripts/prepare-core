@@ -1,0 +1,33 @@
+#!/bin/bash
+# Use the developer's official Cubism SDK for Web 5 R1. No SDK file is committed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dest=desktop/src/renderer/WebSDK/Core
+valid_core() {
+  [ -f "$1/live2dcubismcore.js" ] && [ -f "$1/live2dcubismcore.d.ts" ] && (
+    cd "$1"
+    printf '%s\n' '2d0b155609878e24a0ac4c032494da8a86d15d92438899eac08af06f172e3b97  live2dcubismcore.js' 'fa914858b76cf0589be2a120dfbd6733951f725f79139342d4908af05c3ed2dd  live2dcubismcore.d.ts' | shasum -a 256 -c - >/dev/null 2>&1
+  )
+}
+if valid_core "$dest";then exit 0;fi
+mkdir -p run
+stage=$(mktemp -d "$PWD/run/core.XXXXXXXX")
+trap 'rm -rf "$stage"' EXIT
+archive="${CUBISM_SDK_ZIP:-$HOME/Downloads/CubismSdkForWeb-5-r.1.zip}"
+if [ -n "${CUBISM_CORE_DIR:-}" ];then
+  cp "$CUBISM_CORE_DIR"/live2dcubismcore.{js,d.ts} "$stage/"
+else
+  if [ ! -f "$archive" ] && [ "${CUBISM_SDK_ACCEPTED:-}" = 1 ]; then
+    archive="$stage/sdk.zip"
+    curl -q -fL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 600 --max-filesize 180000000 -o "$archive" https://cubism.live2d.com/sdk-web/bin/CubismSdkForWeb-5-r.1.zip
+  fi
+  if [ ! -f "$archive" ]; then
+    echo '请先查看 https://www.live2d.com/en/sdk/download/web/ 的条款并取得 Cubism SDK for Web 5 R1。设置 CUBISM_CORE_DIR 指向 Core 文件夹，或设置 CUBISM_SDK_ZIP 指向下载的 SDK。' >&2
+    exit 1
+  fi
+  for file in live2dcubismcore.js live2dcubismcore.d.ts;do
+    unzip -p "$archive" "*/Core/$file" >"$stage/$file" || unzip -p "$archive" "Core/$file" >"$stage/$file"
+  done
+fi
+valid_core "$stage" || { echo 'Cubism Core 文件校验失败，请确认是 SDK for Web 5 R1。' >&2;exit 1; }
+cp "$stage"/live2dcubismcore.{js,d.ts} "$dest/"

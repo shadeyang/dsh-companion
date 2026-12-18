@@ -1,0 +1,11 @@
+body, html {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background-color: transparent;
+}
+
+#root {
+    height: 100%;
+    width: 100%;
+}

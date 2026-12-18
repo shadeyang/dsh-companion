@@ -1,0 +1,418 @@
+import { director } from './reactions.mjs'
+import {
+  OWNER,
+  UNKNOWN,
+  guestUid,
+  sessionSpeaker,
+  participant,
+  identifySpeaker,
+  RecentVoice,
+  registered,
+  publicPeople,
+} from './speakers.mjs'
+import { watchTurn } from './turn-timeout.mjs'
+import { rememberCharacter } from './expressions.mjs'
+import { randomUUID } from 'node:crypto'
+import { Dialogue, presentation } from './agent.mjs'
+import { join } from 'node:path'
+
+const labels = {
+  SPEAKER_UPDATE: '请重新打开 DSH 桌面端，载入声纹隔离功能后再试。',
+  BAD_ROSTER: '声纹档案异常，请在声纹管理中检查。',
+  MODEL_UNAVAILABLE: '所选模型当前不可用，请在对话框或菜单中重新选择 DSH 模型。',
+  QUOTA: '模型余额不足',
+  ACCOUNT_QUOTA: 'DeepSeek 账号额度不足',
+  ACCOUNT_SIGN_IN_REQUIRED: '请在 DeepSeek Harness 登录',
+  ACCOUNT_TOKEN_INVALID: '请重新登录 DeepSeek Harness',
+  TIMEOUT: 'DSH 请求超时，请检查当前模型或网络。',
+  VOICE_MISSING: '缺少语音资源，请从状态栏选择「检查语音资源更新」。',
+  ASR_TIMEOUT: '语音识别超时，本次录音未发送。请重新说一次。',
+  MODEL_IDLE: '模型连续 3 分钟没有返回进展，本次请求已停止。请查看会话记录后再决定是否重试。',
+  TOOL_IDLE: '工具或授权连续 6 分钟没有进展，已停止等待。请先核对操作结果，避免重复执行。',
+  TURN_LIMIT: '任务已达到 30 分钟上限。请先查看完成情况，再继续剩余步骤。',
+  TRANSPORT: '网络连接失败',
+  RATE_LIMIT: '请求过于频繁，请稍后再试',
+  NO_SPEECH: '没有识别到语音',
+  BAD_INPUT: '内容为空或超出限制',
+  ARCHIVED: '该会话在 DSH 已归档，请先取消归档',
+  POLICY_UNAVAILABLE: '工具授权策略未加载，为保护你的文件，已暂停操作。请重新打开 DSH Companion。',
+  HOST_UNAVAILABLE: 'DSH 桌面端正在启动或插件不可用，请稍后重试',
+  OTHER_PRESET: '此会话已切换到其他 DSH 预设，请新建桌宠会话',
+  WRONG_WORKSPACE: '工作区不匹配，已停止发送',
+  SESSION_BUSY: '该会话正在使用中',
+}
+import { speech, VoiceStream, PlaybackWindow } from './voice.mjs'
+export { speech }
+export class Peer {
+  id = randomUUID()
+  queue = Promise.resolve()
+  samples = []
+  generation = 0
+  constructor(ws, env) {
+    this.ws = ws
+    Object.assign(this, env)
+    this.character =
+      this.assets.characters.find((c) => c.name === this.pet) ||
+      this.assets.characters.find((c) => c.name === 'mianyin') ||
+      this.assets.characters[0]
+    this.dialogue = new Dialogue(this.ctx, join(this.root, 'run/history'))
+    this.configure()
+    this.notifyPeople()
+    ws.on('error', () => ws.terminate())
+    ws.on('message', (raw, binary) => {
+      try {
+        if (binary) throw new Error()
+        this.receive(JSON.parse(raw))
+      } catch {
+        this.send('error', { message: '无法解析请求' })
+      }
+    })
+    ws.once('close', () => {
+      this.recentVoice.clear()
+      this.stop()
+      this.enqueue(() => this.dialogue.close())
+    })
+  }
+  send(type, data = {}) {
+    if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ type, ...data }))
+  }
+  speakers = new Map()
+  recentVoice = new RecentVoice()
+  lastVoice = null
+  notifyPeople() {
+    let people = []
+    try {
+      people = publicPeople(this.root)
+    } catch {
+      /* Never fall back to owner for a bad registry. */
+    }
+    if (this.lastVoice && !people.some((p) => p.id === this.lastVoice)) this.lastVoice = UNKNOWN
+    const state = { people, lastVoice: this.lastVoice }
+    const key = JSON.stringify(state)
+    if (key !== this.lastPeople) {
+      this.lastPeople = key
+      this.send('speaker-state', state)
+    }
+  }
+  async switchSpeaker(target, voice, typed) {
+    const current = this.dialogue.record
+    const prev = sessionSpeaker(this.root, current.uid).id
+    // A removed person's session also resolves to UNKNOWN. Never inherit it,
+    // even when its history is still open. Only continue a guest thread we
+    // created as anonymous on this connection.
+    if (target === prev && (target !== UNKNOWN || (!voice && this.anonymous === current.uid)))
+      return
+    if (prev !== UNKNOWN && current.messages.length) this.speakers.set(prev, current.uid)
+    const saved = this.speakers.get(target)
+    const resume = saved && this.dialogue.hasHistory(saved)
+    await this.dialogue.select(
+      resume ? saved : null,
+      !resume && target !== OWNER ? guestUid(this.root, target) : undefined,
+    )
+    const { uid, messages } = this.dialogue.record
+    this.anonymous = target === UNKNOWN ? uid : null
+    this.send('speaker-session', { history_uid: uid, messages, text: typed })
+  }
+  configure() {
+    const { model, name } = this.character
+    if (this.streaming) rememberCharacter(this.root, name)
+    this.send('set-model-and-conf', {
+      model_info: model,
+      conf_name: name,
+      conf_uid: 'dsh-' + name,
+      client_uid: this.id,
+    })
+  }
+  enqueue(task) {
+    this.queue = this.queue.then(task).catch((err) => {
+      this.stats.errors++
+      console.error(
+        'companion operation failed',
+        Object.hasOwn(labels, err.message) ? err.message : err.name,
+      )
+      this.send('error', {
+        message: labels[err.message] || '操作失败，请查看服务日志',
+        ...(err.message === 'MODEL_UNAVAILABLE' ? { modelUnavailable: true } : {}),
+      })
+    })
+    return this.queue
+  }
+  end() {
+    clearTimeout(this.ackTimer)
+    this.ackTimer = undefined
+    this.send('control', { text: 'conversation-chain-end', stream_id: this.turnId })
+    this.turnId = undefined
+  }
+  stop(notify = false) {
+    this.generation++
+    this.samples = []
+    this.controller?.abort()
+    this.busy = false
+    if (this.streaming && this.turnId)
+      this.send('stream-reset', { stream_id: this.turnId, reason: 'interrupted' })
+    if (notify) this.send('interrupt-signal')
+    this.end()
+  }
+  receive(m) {
+    switch (m.type) {
+      case 'presence':
+        return this.schedule?.presence(this, m)
+      case 'fetch-configs':
+        return this.send('config-files', {
+          configs: this.assets.characters.map(({ name, filename }) => ({ name, filename })),
+        })
+      case 'fetch-backgrounds':
+        return this.send('background-files', { files: this.assets.backgrounds })
+      case 'fetch-history-list':
+        return this.enqueue(() => this.send('history-list', { histories: this.dialogue.history() }))
+      case 'delete-history':
+        return this.enqueue(async () =>
+          this.send('history-deleted', {
+            success: await this.dialogue.archiveShared(m.history_uid),
+          }),
+        )
+      case 'create-new-history':
+      case 'fetch-and-set-history': {
+        this.stop()
+        const id = m.type === 'create-new-history' ? undefined : m.history_uid
+        return this.enqueue(async () => {
+          await this.dialogue.select(id)
+          this.speakers.clear()
+          this.anonymous = null
+          this.recentVoice.clear()
+          this.lastVoice = null
+          this.notifyPeople()
+          const { uid, messages } = this.dialogue.record
+          this.send(id ? 'history-data' : 'new-history-created', { history_uid: uid, messages })
+        })
+      }
+      case 'switch-config': {
+        const next = this.assets.characters.find((c) => c.filename === m.file)
+        if (!next) return this.send('error', { message: '角色不存在' })
+        this.stop()
+        this.character = next
+        this.configure()
+        return this.send('config-switched')
+      }
+      case 'interrupt-signal':
+        this.stats.interrupts++
+        return this.stop()
+      case 'playback-window':
+        this.paced = this.streaming
+        return
+      case 'audio-consumed':
+        if (m.stream_id === this.turnId) this.playback?.acknowledge(m.delivery)
+        return
+      case 'audio-play-start':
+        this.stats.playStarts++
+        return
+      case 'frontend-playback-complete':
+        if (this.ackTimer && (!this.streaming || m.stream_id === this.turnId)) {
+          this.stats.played++
+          this.ctx.emit('companion/played', { client: this.id, session: this.dialogue.record.uid })
+          this.end()
+        }
+        return
+      case 'mic-audio-data':
+        if (
+          !Array.isArray(m.audio) ||
+          m.audio.length > 8192 ||
+          this.samples.length + m.audio.length > 960000 ||
+          !m.audio.every((x) => Number.isFinite(x) && Math.abs(x) <= 1.1)
+        ) {
+          this.samples = []
+          return this.send('error', { message: '录音无效或超过 60 秒' })
+        }
+        this.samples.push(...m.audio)
+        return
+      case 'mic-audio-end': {
+        const samples = this.samples
+        this.samples = []
+        return this.turn({ samples })
+      }
+      case 'ai-speak-signal':
+        return this.turn({ text: '请主动和我打个招呼，聊一个轻松的话题。', proactive: true })
+      case 'text-input':
+        return this.turn({ text: m.text, person: m.person })
+      case 'ping':
+        return this.send('pong')
+    }
+  }
+  turn(input) {
+    if (!input.proactive && !input.push) this.schedule?.touch(this)
+    if (this.busy || this.ackTimer) this.stop(true)
+    // Capture at submission so a change during transcription or speech applies to the next turn.
+    const selection = this.choice.selected
+    const ticket = ++this.generation
+    this.busy = true
+    return this.enqueue(async () => {
+      if (ticket !== this.generation) return
+      const ctl = new AbortController()
+      this.busy = true
+      this.controller = ctl
+      let deadline
+      const { signal } = ctl
+      this.turnId = randomUUID()
+      const stream_id = this.turnId
+      this.send('control', { text: 'conversation-chain-start', stream_id })
+      let awaiting = false
+      try {
+        let { text } = input
+        let target = OWNER
+        if (input.samples) {
+          if (!input.samples.length) throw new Error('NO_SPEECH')
+          const [asr, match] = await Promise.all([
+            this.media.request({ op: 'asr', samples: input.samples }, signal),
+            identifySpeaker(this.root, input.samples, signal, this.recentVoice),
+          ])
+          signal.throwIfAborted()
+          text = asr.text
+          if (!text) throw new Error('NO_SPEECH')
+          this.stats.asr++
+          target = match.id
+          if (target === UNKNOWN || target !== this.lastVoice) this.recentVoice.clear()
+          if (target !== UNKNOWN && match.voiced >= 16000)
+            this.recentVoice.remember(target, match.vector, match.version)
+          this.lastVoice = target
+          this.notifyPeople()
+          if (registered(this.root)) {
+            const p = participant(this.root, target)
+            this.send('speaker-heard', {
+              text: p.alias
+                ? '当前说话人 · ' + p.alias
+                : match.voiced < 16000
+                  ? '短句未确认 · 请再多说几个字'
+                  : '未确认声纹 · 使用访客称呼',
+            })
+          }
+        } else if (!input.push && !input.proactive) {
+          const chosen = input.person === 'auto' ? this.lastVoice || UNKNOWN : input.person || OWNER
+          target = participant(this.root, chosen).id
+        }
+        if (typeof text !== 'string' || !text.trim() || text.length > 4096) throw Error('BAD_INPUT')
+        if (!input.push && !input.proactive) {
+          await this.switchSpeaker(target, !!input.samples, input.samples ? undefined : text)
+          signal.throwIfAborted()
+          if (this.streaming)
+            this.send('turn-input', {
+              stream_id,
+              input_kind: input.samples ? 'voice' : 'text',
+              text: text.trim(),
+            })
+          if (input.samples) this.send('user-input-transcription', { text })
+        }
+        const { model, speaker: original } = this.character
+        const speaker = this.soul?.enabled() ? { ...original, name: '暖暖' } : original
+        this.playback = this.paced ? new PlaybackWindow() : undefined
+        const context = {
+          input: input.push || input.proactive ? '' : text.trim(),
+          previous: this.dialogue.record.messages.slice(-4),
+          proactive: !!input.proactive,
+        }
+        const pipe = this.streaming
+          ? new VoiceStream({
+              model,
+              speaker,
+              signal,
+              send: this.send.bind(this),
+              media: this.media,
+              stats: this.stats,
+              turn: stream_id,
+              context,
+              onCaption: (packet) => this.send('reply-text', packet),
+              playback: this.playback,
+            })
+          : null
+        if (pipe) this.send('force-new-message')
+        if (!input.push) deadline = watchTurn(ctl)
+        let toolCount = 0
+        const progress = (stage, info) => {
+          if (signal.aborted || ticket !== this.generation) return
+          deadline?.progress(stage)
+          // An assistant step may end without punctuation, followed by minutes of tool work.
+          if (stage === 'tool' && info?.count > toolCount) {
+            toolCount = info.count
+            pipe?.flushStep()
+          }
+          if (this.streaming && (info?.count || stage === 'approval' || stage === 'tool')) {
+            this.send('task-progress', {
+              stream_id,
+              stage,
+              count: info?.count || 0,
+              pending: info?.pending || 0,
+              category: info?.category || 'other',
+            })
+          }
+        }
+        const answer = input.push
+          ? text
+          : await this.dialogue.request(
+              text.trim(),
+              signal,
+              pipe?.feed.bind(pipe),
+              selection,
+              this.character.name,
+              {
+                fromPet: this.streaming === true && !input.proactive,
+                onProgress: progress,
+                onConsent: ({ application, input }) => {
+                  this.stats.computerApps += application
+                  this.stats.computerInput += input
+                },
+              },
+            )
+        deadline?.stop()
+        signal.throwIfAborted()
+        if (this.streaming) this.send('task-progress', { stream_id, stage: 'done' })
+        const reply = presentation(answer, model)
+        if (!reply.text) throw new Error('EMPTY_ANSWER')
+        if (!input.push) {
+          this.stats.turns++
+          this.dialogue.remember(text, reply.text, speaker)
+          this.send('history-saved', { history_uid: this.dialogue.record.uid })
+        } else this.stats.pushes++
+        let duration
+        if (pipe) {
+          duration = await pipe.finish(answer)
+        } else {
+          this.send('force-new-message')
+          this.send('full-text', { text: reply.text })
+          let payload = { audio: null, volumes: [], slice_length: 20 }
+          const spoken = speech(reply.text)
+          if (spoken) {
+            try {
+              payload = await this.media.request({ op: 'tts', text: spoken }, signal)
+              this.stats.synth++
+            } catch {
+              signal.throwIfAborted()
+              this.stats.errors++
+              this.send('error', { message: '本地语音不可用，已切换为字幕' })
+            }
+          }
+          signal.throwIfAborted()
+          this.send('audio', {
+            ...payload,
+            display_text: { ...speaker, text: reply.text },
+            actions: { expressions: director(model, context)(reply) },
+          })
+          duration = payload.volumes.length * payload.slice_length
+        }
+        this.send('backend-synth-complete', { stream_id })
+        this.ackTimer = setTimeout(() => this.end(), Math.max(10000, duration + 10000))
+        awaiting = true
+      } catch (err) {
+        if (ticket === this.generation) {
+          if (!signal.aborted) ctl.abort(err)
+          if (this.streaming) this.send('stream-reset', { stream_id, reason: 'failed' })
+          throw signal.reason || err
+        }
+      } finally {
+        deadline?.stop()
+        this.controller = undefined
+        this.playback = undefined
+        this.busy = false
+        if (!awaiting && ticket === this.generation) this.end()
+      }
+    })
+  }
+}

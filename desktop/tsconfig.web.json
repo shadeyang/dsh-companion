@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.web.tsbuildinfo",
+    "baseUrl": ".",
+    "skipLibCheck": true,
+    "strict": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": false,
+    "paths": {
+      "@/*": ["src/renderer/src/*"],
+      "@framework/*": ["src/renderer/WebSDK/Framework/src/*"],
+      "@cubismsdksamples/*": ["src/renderer/WebSDK/src/*"]
+    }
+  },
+  "include": [
+    "src/renderer/src"
+  ],
+  "exclude": [
+    "src/renderer/WebSDK"
+  ]
+}

@@ -1,0 +1,123 @@
+import {
+  createContext,
+  useContext,
+  ReactNode,
+  useEffect,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
+import { useLocalStorage } from '@/hooks/utils/use-local-storage';
+import { useWebSocket } from './websocket-context';
+import { useVAD } from './vad-context';
+import { useAiState, AiStateEnum } from '@/context/ai-state-context';
+
+interface ProactiveSpeakSettings {
+  allowButtonTrigger: boolean;
+  allowProactiveSpeak: boolean;
+  idleSecondsToSpeak: number;
+  onIdle: boolean;
+  daily: boolean;
+  dailyTime: string;
+  quietStart: number;
+  quietEnd: number;
+}
+
+interface ProactiveSpeakContextType {
+  settings: ProactiveSpeakSettings;
+  updateSettings: (newSettings: ProactiveSpeakSettings) => void;
+}
+
+const defaultSettings: ProactiveSpeakSettings = {
+  allowProactiveSpeak: false,
+  idleSecondsToSpeak: 1800,
+  onIdle: true,
+  daily: false,
+  dailyTime: '09:00',
+  quietStart: 22,
+  quietEnd: 8,
+  allowButtonTrigger: false,
+};
+
+export const ProactiveSpeakContext = createContext<ProactiveSpeakContextType | null>(null);
+
+export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
+  const [stored, setSettings] = useLocalStorage<ProactiveSpeakSettings>(
+    'proactiveSpeakSettings',
+    defaultSettings,
+  );
+
+  const { aiState } = useAiState();
+  const settings = useMemo(() => ({ ...defaultSettings, ...stored }), [stored]);
+  const { sendMessage, wsState } = useWebSocket();
+  const { voiceActive, autoStopMic, setAutoStopMic } = useVAD();
+  const locked = useRef(false);
+  useEffect(() => {
+    const ipc = window.electron?.ipcRenderer;
+    ipc?.send('companion-feature-state', !autoStopMic, settings.allowProactiveSpeak);
+    const toggle = (_event: unknown, key: string, value: boolean) => {
+      if (key === 'duplex') setAutoStopMic(!value);
+      if (key === 'proactive') setSettings({ ...settings, allowProactiveSpeak: value });
+    };
+    ipc?.on('companion-feature', toggle);
+    return () => {
+      ipc?.removeAllListeners('companion-feature');
+    };
+  }, [settings, autoStopMic, setAutoStopMic]);
+  useEffect(() => {
+    if (wsState !== 'OPEN') return undefined;
+    const presence = () => {
+      const ready =
+        aiState === AiStateEnum.IDLE &&
+        !voiceActive &&
+        !document.hidden &&
+        !locked.current &&
+        !document.querySelector('[contenteditable=true]:focus') &&
+        !document.querySelector<HTMLInputElement>('input:focus,textarea:focus')?.value.trim();
+      sendMessage({ ...settings, type: 'presence', ready });
+    };
+    const lock = (_event: unknown, paused: boolean) => {
+      locked.current = paused;
+      presence();
+    };
+    window.electron?.ipcRenderer.on('companion-locked', lock);
+    presence();
+    const timer = settings.allowProactiveSpeak ? setInterval(presence, 5000) : undefined;
+    const events = settings.allowProactiveSpeak
+      ? ['visibilitychange', 'focusin', 'focusout', 'input']
+      : [];
+    events.forEach((e) => document.addEventListener(e, presence));
+    return () => {
+      clearInterval(timer);
+      window.electron?.ipcRenderer.removeAllListeners('companion-locked');
+      events.forEach((e) => document.removeEventListener(e, presence));
+    };
+  }, [settings, voiceActive, aiState, sendMessage, wsState]);
+
+  const updateSettings = useCallback(
+    (newSettings: ProactiveSpeakSettings) => {
+      setSettings(newSettings);
+    },
+    [setSettings],
+  );
+
+  const contextValue = useMemo(
+    () => ({
+      settings,
+      updateSettings,
+    }),
+    [settings, updateSettings],
+  );
+
+  return (
+    <ProactiveSpeakContext.Provider value={contextValue}>{children}</ProactiveSpeakContext.Provider>
+  );
+}
+
+export function useProactiveSpeak() {
+  const context = useContext(ProactiveSpeakContext);
+  if (!context) {
+    throw new Error('useProactiveSpeak must be used within a ProactiveSpeakProvider');
+  }
+  return context;
+}

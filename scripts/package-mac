@@ -1,0 +1,33 @@
+#!/bin/bash
+# Only the installed copy is indexed by Finder.
+set -eu
+cd "$(dirname "$0")/.."
+test "$(uname -sm)" = "Darwin arm64" || { echo "Apple Silicon macOS required";exit 1; }
+mkdir -p run release
+scripts/prepare-core
+scripts/icon
+scripts/payload
+scripts/electron-runtime
+(
+  cd desktop
+  npm run build
+  CSC_IDENTITY_AUTO_DISCOVERY=false ./node_modules/.bin/electron-builder --mac --dir --arm64 --config companion-builder.yml --publish never
+)
+app="run/build.noindex/mac-arm64/DSH Companion.app"
+# electron-builder filters node_modules in extraResources. DSH loads its own
+# filesystem plugin, so its runtime dependency must live beside that plugin.
+mkdir -p "$app/Contents/Resources/companion/node_modules"
+cp -R run/payload/node_modules/ws "$app/Contents/Resources/companion/node_modules/"
+chmod -R a+rX "$app"
+codesign --force --deep --sign - --timestamp=none "$app"
+codesign --verify --strict --deep "$app"
+cmp desktop/resources/companion.icns "$app/Contents/Resources/icon.icns"
+test -e "$app/Contents/Resources/companion/node_modules/ws/package.json"
+test -x "$app/Contents/Resources/companion/voice/voice"
+test -x "$app/Contents/Resources/companion/voice/semantic"
+test "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" = true
+version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+zip="release/DSH-Companion-$version-arm64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"
+(cd release && shasum -a 256 "${zip##*/}" > "${zip##*/}.sha256")
+echo "Verified $zip"

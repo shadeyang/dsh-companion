@@ -1,0 +1,94 @@
+// Run the packaged DSH plugin in an isolated profile. No user credentials or real conversations.
+import { service } from '../portable/host.mjs'
+import {
+  prepareCharacters,
+  ensureBackground,
+  installCharacter,
+  catalog,
+} from '../portable/characters.mjs'
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { tmpdir, homedir } from 'node:os'
+import { createServer } from 'node:net'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { spawn } from 'node:child_process'
+import WebSocket from 'ws'
+
+const app = resolve(
+  process.env.COMPANION_TEST_APP || 'run/build.noindex/mac-arm64/DSH Companion.app',
+)
+const payload = join(app, 'Contents/Resources/companion')
+assert(existsSync(join(payload, 'characters.json')), 'Run npm run build first')
+const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-clean-')))
+const root = join(home, '.dsh-companion')
+const profile = join(home, '.dsh/profiles/desktop')
+const cli = ['/Applications', join(homedir(), 'Applications')]
+  .map((p) => join(p, 'DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh'))
+  .find(existsSync)
+const probe = createServer()
+probe.listen(0, '127.0.0.1')
+await once(probe, 'listening')
+const port = probe.address().port
+await new Promise((ok) => probe.close(ok))
+const base = 'http://127.0.0.1:' + port
+const svc = service({ home, root, payload, cli, port })
+const options = { root, payload, offline: process.env.COMPANION_TEST_ASSETS }
+try {
+  assert(cli, 'Install DeepSeek Harness before testing the service')
+  mkdirSync(profile, { recursive: true })
+  writeFileSync(join(profile, 'package.json'), '{}')
+  await prepareCharacters(options)
+  assert(!existsSync(join(root, 'assets/live2d-models/Haru')))
+  const token = await svc.command('server')
+  const headers = { authorization: 'Bearer ' + token }
+  const health = async () => (await fetch(base + '/health', { headers })).json()
+  const state = await health()
+  assert.equal(state.cwd, join(root, 'run/work'))
+  assert.equal(state.toolApproval, 'ask')
+  assert.equal(state.persona, 'DSH Companion')
+  assert(!existsSync(join(root, 'run/nuannuan/seed.json')))
+  console.log('PASS isolated service, workspace and confirmation defaults')
+  const ws = new WebSocket('ws://127.0.0.1:' + port + '/client-ws?pet=Mao', 'dsh.' + token)
+  try {
+    const [data] = await once(ws, 'message', { signal: AbortSignal.timeout(8000) })
+    assert.equal(JSON.parse(data).conf_name, 'Mao')
+    await ensureBackground(options)
+    await installCharacter(options, 'Haru')
+    const events = once(ws, 'message', { signal: AbortSignal.timeout(8000) })
+    ws.send(JSON.stringify({ type: 'fetch-configs' }))
+    let [raw] = await events
+    while (JSON.parse(raw).type !== 'config-files')
+      [raw] = await once(ws, 'message', { signal: AbortSignal.timeout(4000) })
+    assert.deepEqual(
+      JSON.parse(raw).configs.map((c) => c.name),
+      ['Mao', 'Haru'],
+    )
+    for (const { model, files } of catalog(payload).models) {
+      const url = new URL(model.url, base)
+      for (const file of Object.keys(files)) {
+        const res = await fetch(new URL(file, url))
+        assert.equal(res.status, 200, file)
+        assert.equal((await res.arrayBuffer()).byteLength, files[file].size)
+      }
+      console.log('PASS', model.name, 'files', Object.keys(files).length)
+    }
+  } finally {
+    ws.terminate()
+  }
+  await svc.command('restart-server')
+  assert.notEqual((await health()).pid, state.pid)
+  console.log('PASS isolated restart')
+  if (process.env.COMPANION_RENDER_TEST) {
+    const child = spawn(
+      'desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',
+      ['tests/renderer.cjs', app, home, String(port)],
+      { stdio: 'inherit', env: { ...process.env, COMPANION_KEY: token } },
+    )
+    const [code] = await once(child, 'exit')
+    assert.equal(code, 0)
+  }
+} finally {
+  await svc.close()
+  rmSync(home, { recursive: true, force: true })
+}
