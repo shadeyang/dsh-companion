@@ -149,7 +149,7 @@ function speakerStep(ui: Screen): Promise<Answer> {
         'p',
         content,
         '将永久删除这份声纹和称呼。已有聊天及记忆保留。' +
-          (ui.people.length === 1 ? '删除最后一份后，语音将恢复为未启用声纹时的本人模式。' : ''),
+          (ui.people.length === 1 ? '删除最后一份后，未识别的语音将按访客处理。' : ''),
       );
       button(foot, '确认删除', () => send('confirm', person), 'red');
       return;

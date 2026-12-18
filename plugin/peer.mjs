@@ -17,6 +17,8 @@ import { Dialogue, presentation } from './agent.mjs'
 import { join } from 'node:path'
 
 const labels = {
+  ACCESS_UNAVAILABLE:
+    'DSH 无法确认当前身份的权限，已停止发送。请刷新状态栏权限菜单或重启 DSH 桌面端。',
   SPEAKER_UPDATE: '请重新打开 DSH 桌面端，载入声纹隔离功能后再试。',
   BAD_ROSTER: '声纹档案异常，请在声纹管理中检查。',
   MODEL_UNAVAILABLE: '所选模型当前不可用，请在对话框或菜单中重新选择 DSH 模型。',

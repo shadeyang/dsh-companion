@@ -1,3 +1,4 @@
+import { GroupMemory } from './group-memory.mjs'
 import { guestSession, sessionSpeaker, UNKNOWN, OWNER } from './speakers.mjs'
 import { SemanticIndex, localEncoder } from './semantic.mjs'
 import { styles, styleSignals, reinforce, familiar } from './growth.mjs'
@@ -519,6 +520,7 @@ export function personaText(
   expressionGuide,
   session,
   person = sessionSpeaker(soul.root, session?.id),
+  shared = false,
 ) {
   const address = person.alias
     ? '本轮对话对象的指定称呼为「' +
@@ -526,15 +528,19 @@ export function personaText(
       '」。此称呼优先于人格正文、历史和已学习的称呼。需要称呼对方时只用这个称呼，问候时自然使用，不要每句重复。'
     : ''
   const base =
-    person.id === UNKNOWN
-      ? '你是暖暖，正在与身份未确认的访客交流。礼貌使用中性称呼“你”，不要假设关系或披露任何其他人的信息。'
-      : soul.persona()
+    shared && person.id !== OWNER
+      ? '你是暖暖，正在参与同一场多人对话。自然接着共同群聊，区分不同说话人的称呼和偏好，不披露其他人的私人信息。' +
+        (person.id === UNKNOWN ? '当前是未识别访客，用中性称呼“你”。' : '当前是已登记的成员。')
+      : person.id === UNKNOWN
+        ? '你是暖暖，正在与身份未确认的访客交流。礼貌使用中性称呼“你”，不要假设关系或披露任何其他人的信息。'
+        : soul.persona()
   return [base, address, conversation, expressionGuide(session)].filter(Boolean).join('\n')
 }
 
 export function installSoul(ctx, root) {
   const soul = new Soul(root)
   const expressionGuide = createExpressionGuide(root)
+  const group = new GroupMemory(root, validEvent)
   const fixed = (session) =>
     session?.header?.cwd === workspace(join(root, 'run')) && session.header.origin !== 'subagent'
   // Keep the owner's curated seed and learned records out of every guest
@@ -580,6 +586,7 @@ export function installSoul(ctx, root) {
         expressionGuide,
         session,
         db ? sessionSpeaker(root, session.id) : { id: UNKNOWN },
+        group.enabled(),
       )
     } catch {
       warn()
@@ -597,14 +604,35 @@ export function installSoul(ctx, root) {
       warn()
       return
     }
-    if (!db?.enabled() || !Array.isArray(message.content)) return
+    const share = group.enabled()
+    if ((!db?.enabled() && !share) || !Array.isArray(message.content)) return
+    const who = sessionSpeaker(root, agent.session.id).id
     turns.set(agent.session, {
       db,
       query: messageText(message.content),
       id: message.id,
-      instance: db.generation(),
+      share,
+      who,
+      instance: db?.generation(),
       mixed: message.content.some((b) => b.type !== 'text'),
     })
+  })
+  ctx.systemPrompt.context({
+    name: 'companion-group',
+    required: true,
+    order: 13,
+    interpolate: false,
+    text: ({ session }) => {
+      const t = turns.get(session)
+      if (!fixed(session) || !t?.share || t.mixed) return ''
+      try {
+        if (t.who !== sessionSpeaker(root, session.id).id) return ''
+        return group.context(t.query, session.id)
+      } catch {
+        warn()
+        return ''
+      }
+    },
   })
   ctx.systemPrompt.context({
     name: 'companion-memory',
@@ -639,7 +667,7 @@ export function installSoul(ctx, root) {
       !fixed(session) ||
       !current ||
       current.mixed ||
-      !soul.enabled() ||
+      !soul?.enabled() ||
       scope(session) !== soul
     )
       return view
@@ -675,17 +703,33 @@ export function installSoul(ctx, root) {
       event.data.id === current.id
     )
       current.admitted = true
+    if (event.type === 'assistant/message' && Array.isArray(event.data?.message?.content))
+      current.answer = messageText(event.data.message.content)
+    if (
+      event.type === 'user/message' &&
+      event.data.source?.kind === 'user' &&
+      event.data.id !== current.id
+    )
+      current.mixed = true
     if (event.type.startsWith('tool/') || event.type.startsWith('approval/')) current.tool = true
     if (event.type === 'turn/end') {
       turns.delete(session)
       if (
-        current.admitted &&
-        scope(session) === soul &&
-        !current.tool &&
-        !current.mixed &&
-        soul.generation() === current.instance &&
-        event.data.reason?.kind === 'completed'
-      ) {
+        !current.admitted ||
+        current.tool ||
+        current.mixed ||
+        event.data.reason?.kind !== 'completed'
+      )
+        return
+      if (current.share && current.answer?.trim()) {
+        try {
+          if (current.who === sessionSpeaker(root, session.id).id)
+            group.remember(session.id, current.id, current.query, Date.now(), false, current.answer)
+        } catch {
+          warn()
+        }
+      }
+      if (soul?.enabled() && scope(session) === soul && soul.generation() === current.instance) {
         try {
           soul.remember(session.id, current.id, current.query)
         } catch {

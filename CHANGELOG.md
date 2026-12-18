@@ -1,5 +1,19 @@
 # 更新记录
 
+## 3.6.1 · 2026-12-19
+
+- 桌宠右键菜单只保留常用交互。权限、语音资源、服务和退出等操作统一放在菜单栏。
+- 从 DSH 读取可用权限及当前会话的实际档位。本人、已登记成员和访客可分别设置默认值。执行中的任务保持原权限。
+- 新增可选群聊记忆，跨说话人共享筛选后的日常对话。旧会话只提取话题。工具结果和自动批准保持隔离。
+- 未登记或未识别的语音按访客处理。新安装的访客默认 Read Only，群聊记忆默认关闭。
+
+### English
+
+- Right-click the character for frequent actions. Manage permissions, speech resources, services and quitting from the menu bar.
+- Inspect DSH permission presets and the live session. Choose separate defaults for the owner, enrolled members and visitors. Running tasks keep their original permissions.
+- Opt in to group memory for selected everyday remarks across speakers. Older sessions contribute topic labels only. Tool output and approval preferences stay separate.
+- Unenrolled or unidentified voices use the visitor role. New installations start visitors at Read Only and keep group memory off.
+
 ## 3.6.0 · 2026-12-18
 
 ### 安装与迁移

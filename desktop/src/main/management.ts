@@ -2,8 +2,25 @@ import { app, BrowserWindow, shell, type MenuItemConstructorOptions } from 'elec
 import { join } from 'node:path';
 
 import { readToolMode, saveToolMode } from '../../../plugin/approval-mode.mjs';
+import { choose, preferences } from '../../../plugin/access.mjs';
+import { desktop } from '../../../plugin/desktop-client.mjs';
 import { showPrompt } from './prompt';
 import { micStatus, requestMic } from './permissions';
+
+const modes: Record<string, string> = {
+  'read-only': 'Read Only',
+  'workspace-write': 'Workspace Write',
+  'danger-full-access': 'Full Access',
+};
+const roles: Record<string, string> = { owner: '本人', member: '已登记成员', visitor: '访客' };
+type Access = {
+  id?: string;
+  role: string;
+  current?: string;
+  last?: string;
+  available: string[];
+  busy?: boolean;
+};
 
 let manage: (op: string) => Promise<unknown>;
 let resources: () => void;
@@ -33,6 +50,9 @@ export class Management {
   private root = process.env.COMPANION_ROOT!;
   private status = '正在连接服务…';
   private running = false;
+  private access?: Access;
+  private connected = false;
+  private revision = 0;
   private busy = false;
   private timer?: NodeJS.Timeout;
 
@@ -41,12 +61,15 @@ export class Management {
     void this.refresh();
     this.timer = setInterval(() => {
       if (!this.busy) void this.refresh();
-    }, 6000);
+    }, 3000);
   }
   dispose() {
     clearInterval(this.timer);
   }
   private async refresh() {
+    const revision = ++this.revision;
+    let access: Access | undefined;
+    let connected = false;
     let label = '服务已停止';
     let up = false;
     try {
@@ -55,7 +78,13 @@ export class Management {
         headers: { authorization: 'Bearer ' + process.env.COMPANION_KEY },
       });
       if (response.ok) {
-        const data = (await response.json()) as { desktop: string; clients: number };
+        const data = (await response.json()) as {
+          desktop: string;
+          clients: number;
+          access?: Access;
+        };
+        access = data.access;
+        connected = data.desktop === 'connected';
         up = true;
         label = !data.clients
           ? '桌宠正在连接'
@@ -66,7 +95,14 @@ export class Management {
               : '请检查 DSH 桌面插件';
       }
     } catch {}
-    if (this.status !== label || this.running !== up) {
+    if (this.revision !== revision) return;
+    this.connected = connected;
+    if (
+      this.status !== label ||
+      this.running !== up ||
+      JSON.stringify(access) !== JSON.stringify(this.access)
+    ) {
+      this.access = access;
       this.status = label;
       this.running = up;
       this.changed();
@@ -102,6 +138,99 @@ export class Management {
       await this.refresh();
       this.changed();
     }
+  }
+
+  private changingAccess = false;
+
+  private async changeAccess(role: string, preset: string) {
+    const active = this.access;
+    if (this.changingAccess || !active?.available?.includes(preset)) return;
+    this.changingAccess = true;
+    try {
+      if (
+        role !== 'owner' &&
+        preset === 'danger-full-access' &&
+        preferences(this.root)[role] !== preset
+      ) {
+        const { response } = await showPrompt({
+          message: '为' + roles[role] + '开启 Full Access？',
+          detail: '这会放宽 DSH 的文件与命令范围。声纹可能误认，成员和访客仍需逐次确认工具请求。',
+          buttons: ['取消', '切换权限'],
+          cancelId: 0,
+        });
+        if (response !== 1) return;
+      }
+      choose(this.root, role, preset);
+      // Change an idle live session immediately. Never mutate an in-flight turn.
+      if (active.id && active.role === role && active.current && !active.busy && this.connected) {
+        const result = await desktop(join(this.root, 'run'), { op: 'apply-access', id: active.id });
+        if (result?.current !== preset || result.role !== role) throw Error('ACCESS_UNAVAILABLE');
+      }
+    } catch {
+      await showPrompt({
+        message: '未能确认本轮 DSH 权限',
+        detail: '请刷新权限并核对默认项。进行中的任务保留原权限，下次发送时会重新核验。',
+        buttons: ['好'],
+      });
+    } finally {
+      this.changingAccess = false;
+      await this.refresh();
+      this.changed();
+    }
+  }
+
+  private accessItem(): MenuItemConstructorOptions {
+    const state = this.access;
+    const settings = preferences(this.root);
+    const role = state?.role ?? 'owner';
+    const options = state?.available ?? [];
+    const label = state?.current
+      ? '当前 · ' + (modes[state.current] ?? state.current)
+      : state?.last
+        ? '上次 · ' + (modes[state.last] ?? state.last)
+        : options.length
+          ? '下轮 · ' + modes[settings[role]]
+          : '等待 DSH';
+    return {
+      id: 'companion-dsh-access',
+      label: 'DSH 权限 · ' + roles[role] + ' · ' + label,
+      submenu: [
+        {
+          label: state?.busy ? '当前任务执行中，更改从下一轮生效' : '每轮按说话人应用默认权限',
+          enabled: false,
+        },
+        ...Object.entries(roles).map(([key, title]) => ({
+          label: title + ' · ' + modes[settings[key]],
+          enabled: !!options.length && !this.changingAccess,
+          submenu: options.map((value) => ({
+            type: 'radio' as const,
+            label: modes[value] + (state?.role === key && state.current === value ? ' · 当前' : ''),
+            checked: settings[key] === value,
+            click: () => void this.changeAccess(key, value),
+          })),
+        })),
+        { type: 'separator' },
+        { label: '刷新 DSH 权限', click: () => void this.refresh() },
+        { label: '工具自动批准仅对本人有效', enabled: false },
+      ],
+    };
+  }
+
+  private groupItem(): MenuItemConstructorOptions {
+    return {
+      id: 'companion-group-memory',
+      label: '群聊记忆 · 包括访客',
+      type: 'checkbox',
+      checked: preferences(this.root).shared,
+      click: (item) => {
+        try {
+          choose(this.root, 'shared', item.checked);
+        } catch {
+          void showPrompt({ message: '无法保存群聊设置', buttons: ['好'] });
+        }
+        this.changed();
+      },
+    };
   }
 
   private switchingApproval = false;
@@ -169,7 +298,9 @@ export class Management {
     return [
       { label: this.busy ? '正在管理服务…' : this.status, enabled: false },
       { label: '工作区 · DSH Companion', enabled: false },
+      this.accessItem(),
       this.approvalItem(),
+      this.groupItem(),
       ...(resources
         ? [
             ...resourceMenu(),

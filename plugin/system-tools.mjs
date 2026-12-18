@@ -66,7 +66,7 @@ export function installPolicy(ctx, root, approve = requestOnce) {
   ctx.systemPrompt.variable('companion_tool_policy', ({ session }) => {
     if (session?.header?.cwd !== cwd || session.header.origin === 'subagent') return ''
     if (guestSession(session.id))
-      return '当前为独立说话人会话。需要时直接调用已启用的工具。系统概览可直接查询，命令、文件和电脑操作由 DSH 逐次请求批准，不继承本人的自动批准。根据真实工具结果回复，拒绝或取消后停止，不要口头索取授权或猜测权限。'
+      return '当前使用其他成员或访客的操作权限。需要时直接调用已启用的工具。系统概览可直接查询，命令、文件和电脑操作由 DSH 逐次请求批准，不继承本人的自动批准。根据真实工具结果回复，拒绝或取消后停止，不要口头索取授权或猜测权限。'
     return readToolMode(root) === 'auto'
       ? '桌宠已自动批准当前启用的本机命令和文件操作，不需要再次向用户索取桌宠授权。仅处理用户要求的任务，遵守 DSH 和系统权限。'
       : '每次执行命令或读写文件都需要用户在桌宠确认卡片中单独批准。'

@@ -2,13 +2,13 @@
 
 # Install DSH Companion on a Mac
 
-Start with step 1. If you already have a trusted `DSH-Companion-3.6.0-arm64.zip`, skip the build in step 2. GitHub's automatically generated source archives do not contain an app.
+Start with step 1. If you already have a trusted `DSH-Companion-3.6.1-arm64.zip`, skip the build in step 2. GitHub's automatically generated source archives do not contain an app.
 
 ## 1. Check DeepSeek Harness
 
 - In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
 - Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
-- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.6.0 was tested with DSH 0.3.0-rc.4.
+- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.6.1 was tested with DSH 0.3.0-rc.4.
 
 ## 2. Build from source
 
@@ -48,7 +48,7 @@ Setup uses both npm lockfiles. The build verifies Core, prepares Electron, retri
 Run this **in the directory containing the ZIP**. For builds supplied by others, verify the source of both the archive and its checksum.
 
 ```sh
-shasum -a 256 -c DSH-Companion-3.6.0-arm64.zip.sha256
+shasum -a 256 -c DSH-Companion-3.6.1-arm64.zip.sha256
 ```
 
 Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc signature and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. The packaged app runs without a separate Node.js installation, compiler or SDK.
@@ -63,6 +63,8 @@ Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or yo
 | Switching to Haru | Additional character and motions | On demand |
 
 Look for the cat in the menu bar. Pet mode keeps the Dock clear. Send a text message and look for the session under **DSH Companion** in DSH. If the workspace is missing, quit and reopen DSH to load the plugin. Try the microphone after speech assets finish downloading. Choose **检查语音资源更新** to retry a paused download.
+
+Open DSH 权限 in the menu bar. Check 下轮 (next turn) before sending a message, then 当前 (current) or 上次 (last). If 等待 DSH persists, check the service under 管理对话服务, reopen DSH and select 刷新 DSH 权限. Group memory requires opt-in. See the [user guide](usage.md).
 
 ## Updates, mirrors and offline files
 

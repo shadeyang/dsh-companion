@@ -5,7 +5,7 @@ import {
 } from 'electron';
 import { ChatModels } from './chat-models';
 import { identityMenu } from './identity';
-import { Management, resourceMenu } from './management';
+import { Management } from './management';
 import trayIcon from '../../resources/tray-icon.png?asset';
 
 // Resource progress and tool permission windows have their own lifecycle.
@@ -136,6 +136,10 @@ export class MenuManager {
             click: () => petWindows().forEach(win => win.webContents.send('toggle-input-subtitle')),
           },
           {
+            label: '滚轮缩放开关',
+            click: () => petWindows().forEach(win => win.webContents.send('toggle-scroll-to-resize')),
+          },
+          {
             label: '鼠标穿透开关',
             click: () => {
               const windows = petWindows();
@@ -184,96 +188,33 @@ export class MenuManager {
   }
 
   getContextMenuItems(event: Electron.IpcMainEvent): MenuItemConstructorOptions[] {
-    const template: MenuItemConstructorOptions[] = [
-      this.versionItem(),
+    const send = (channel: string) => () => event.sender.send(channel);
+    const items: MenuItemConstructorOptions[] = [
+      { label: '麦克风开关', click: send('mic-toggle') },
+      { label: '打断', click: send('interrupt') },
       this.models.menu(),
-      {label:'声纹与称呼…',click:()=>void openSpeakers()},
-      identityMenu(),
-      this.optionsMenu(),
-      this.management.approvalItem(),
-      ...resourceMenu(),
-      { type: 'separator' },
-      // === 语音控制 ===
-      {
-        label: '麦克风开关',
-        click: () => {
-          event.sender.send('mic-toggle');
-        },
-      },
-      {
-        label: '打断',
-        click: () => {
-          event.sender.send('interrupt');
-        },
-      },
-      { type: 'separator' as const },
-      // === 窗口操作 (pet模式) ===
-      ...(this.currentMode === 'pet'
-        ? [
-          {
-            label: '滚轮缩放开关',
-            click: () => {
-              event.sender.send('toggle-scroll-to-resize');
-            },
-          },
-          {
-            label: '显示或隐藏对话框',
-            click: () => petWindows().forEach(win => win.webContents.send('toggle-input-subtitle')),
-          },
-          {
-            label: '鼠标穿透开关',
-            click: () => {
-              event.sender.send('toggle-force-ignore-mouse');
-            },
-          },
-          { type: 'separator' as const },
-          {
-            label: '切换角色',
-            submenu: this.configFiles.map((config) => ({
-              label: config.name,
-              click: () => {
-                event.sender.send('switch-character', config.filename);
-              },
-            })),
-          },
-          { type: 'separator' as const },
-          {
-            label: '重新加载桌宠',
-            click: () => {
-              const win = BrowserWindow.fromWebContents(event.sender);
-              if (win) {
-                win.webContents.session.clearCache().then(() => {
-                  win.webContents.reloadIgnoringCache();
-                });
-              }
-            },
-          },
-        ]
-        : [
-          // === 窗口模式: 仅显示调整大小 ===
-          {
-            label: '滚轮缩放开关',
-            click: () => {
-              event.sender.send('toggle-scroll-to-resize');
-            },
-          },
-        ]),
-      { type: 'separator' as const },
-      // === 视图控制 ===
-      ...this.getModeMenuItems(),
-      { type: 'separator' as const },
-      {
-        label: '隐藏桌宠',
-        click: () => {
-          const windows = petWindows();
-          windows.forEach((window) => {
-            window.hide();
-          });
-        },
-      },
-      this.management.exitItem(),
     ];
-    return template;
+    if (this.currentMode === 'pet') {
+      items.push(
+        { type: 'separator' },
+        { label: '显示或隐藏对话框', click: send('toggle-input-subtitle') },
+        {
+          label: '切换角色',
+          enabled: this.configFiles.length > 0,
+          submenu: this.configFiles.map(config => ({
+            label: config.name,
+            click: () => event.sender.send('switch-character', config.filename),
+          })),
+        },
+      );
+    }
+    items.push(
+      { label: this.currentMode === 'pet' ? '窗口模式 · 查看历史' : '桌宠模式',
+        click: () => this.setMode(this.currentMode === 'pet' ? 'window' : 'pet') },
+      { type: 'separator' },
+      { label: '隐藏桌宠', click: () => petWindows().forEach(win => win.hide()) },
+    );
+    return items;
   }
 
   private setupContextMenu(): void {

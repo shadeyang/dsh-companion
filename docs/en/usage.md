@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Start with the cat icon in the menu bar or right-click the character. The menu bar remains available when the pet is hidden or ignores mouse input. Chinese labels below match the controls in 3.6.0.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.1.
 
 ![Mao beside a Chinese demo conversation with the model selector, typed speaker and playback counter.](../images/mao-chat.png)
 
@@ -30,9 +30,19 @@ Under 语音与主动交流, turn **全双工语音打断** on to speak over a r
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.0 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.1 remain in Chinese. The speech model is independent of the interface language.
 - **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
+
+## Continue a group conversation
+
+In the menu bar, enable 群聊记忆 · 包括访客 (group memory including visitors). It is off by default and works without a persona. Ask participants first. Everyone, including unidentified visitors, may hear other speakers’ remarks and names.
+
+As the owner, say “We’re going on a picnic this weekend. I’ll bring blueberry cake.” Wait for the reply, switch to another enrolled speaker and say “I’ll bring orange juice for the picnic.” A third speaker can now ask “What are we bringing?” Companion uses recent remarks and relevant older topics to keep track of who said what.
+
+- Completed turns that pass the filters can contribute short, verbatim user remarks. The initial scan of older sessions keeps only topic labels, so specific details may be missing.
+- Turns involving tools or approvals are excluded. Filters try to exclude credentials, finances, health issues and server operations. They can miss sensitive details. Shared context may reach the selected model. Turn sharing off and start a new session before discussing private matters.
+- Turning this option off stops new collection and retrieval. Existing local entries and context already in DSH sessions remain. Persona exports omit group memory.
 
 ## Memory and migration
 
@@ -44,7 +54,25 @@ DSH sessions hold conversation context. An optional persona adds cross-session r
 
 An export includes the persona, visible memories and preferences. Raw conversations, credentials, tool grants and voiceprints stay behind. Import trusted `.dshsoul` files only. Generic archives are unsupported. Recall depends on the current question and may omit past events.
 
+## Choose DSH permissions by speaker
+
+Open the menu bar icon → DSH 权限, choose a role, then pick an available DSH preset. The radio selection marks the saved default. Companion applies the speaker’s default at the start of each turn it submits.
+
+| Role | Fresh installation | How it is selected |
+| --- | --- | --- |
+| 本人 (owner) | Workspace Write | Default for typed messages or an enrolled owner voice match |
+| 已登记成员 (member) | Workspace Write | A different enrolled speaker, selected or recognized |
+| 访客 (visitor) | Read Only | Unenrolled, unidentified or removed speaker |
+
+**Read Only** suits lookups. **Workspace Write** supports changes in the workspace. **Full Access** can extend commands and file access to the limits of your OS account. DSH and macOS still control tool availability. A voice match can be wrong and anyone using the computer can select 本人. Take care with Full Access and automatic approvals on a shared Mac.
+
+- 当前 (current) shows the live session value from DSH. 上次 (last) shows the most recent verified standalone value. 下轮 (next) indicates the default to try when no session value is available.
+- For an idle connected desktop session, Companion applies and verifies a change to the active speaker immediately. Changes during a task apply on the next turn. Another role’s changes apply when that speaker next sends a message.
+- Choose 刷新 DSH 权限 to refresh. If 等待 DSH persists or verification fails, check the connection and plugin version, then pick an available preset. A manual change in DSH may be replaced by the saved default on the next Companion turn.
+
 ## Tools and approvals
+
+工具授权 controls approvals separately. Only the owner can use automatic command and file approvals or silent Computer Use approval. Enrolled members and visitors do not inherit those settings, even when assigned Full Access.
 
 Try “Check current CPU, memory and disk usage.” The built-in status tool uses fixed local APIs without asking to run a shell command or read a file.
 

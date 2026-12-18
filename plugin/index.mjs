@@ -1,3 +1,4 @@
+import { accessStatus } from './access.mjs'
 import { Schedule } from './schedule.mjs'
 import { createServer } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -79,13 +80,29 @@ export function apply(ctx) {
     if (req.method === 'GET' && env.assets.serve(req, res)) return
     if (req.headers.authorization !== 'Bearer ' + token) return json(401, { error: 'unauthorized' })
     if (req.method === 'GET' && req.url === '/health') {
+      const clients = [...peers]
+      const peer = clients.find((p) => p.busy) || clients.find((p) => p.streaming) || clients[0]
+      const id = peer?.dialogue.record.uid
       const current = await desktop(
         join(root, 'run'),
-        { op: 'status' },
+        { op: 'status', id },
         AbortSignal.timeout(1200),
       ).catch(() => ({ error: true }))
+      const status = current
+        ? current.access
+        : accessStatus(ctx, root, id, id && ctx.agents.get(id))
+      const previous = peer?.dialogue.lastAccess
+      if (
+        !current &&
+        !status.current &&
+        previous &&
+        previous.id === id &&
+        previous.role === status.role
+      )
+        status.last = previous.current
       return json(200, {
         name,
+        access: status,
         pid: process.pid,
         persona: soul.enabled() ? '暖暖' : 'DSH Companion',
         clients: peers.size,

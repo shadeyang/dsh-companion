@@ -270,7 +270,7 @@ export class RecentVoice {
 }
 // The DSH worker has no decryption API. The local socket returns only a match ID.
 export async function identifySpeaker(root, samples, signal, recent) {
-  if (!registered(root)) return { id: OWNER }
+  if (!registered(root)) return { id: UNKNOWN }
   try {
     const version = revision(root)
     const { vector, voiced } = await extractSpeaker(

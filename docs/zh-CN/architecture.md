@@ -79,6 +79,16 @@ sequenceDiagram
 
 DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地视图。当前面板内容自动清空不会删除历史。切换说话人时按会话归属选择上下文，声纹匹配和文字身份均不构成系统身份认证。
 
+## 会话权限与群聊记忆
+
+[菜单栏](../../desktop/src/main/management.ts)约每三秒读取一次需要令牌的 `/health`。服务优先查询桌面插件，桌面端离线时使用独立运行时。[权限模块](../../plugin/access.mjs)将 DSH `permissionPresets.names` 与支持的三个档位取交集。只有匹配当前会话和工作区的活动 Agent 才能提供「当前」值。没有活动 Agent 时，界面区分上次已核实的值与下轮默认值。
+
+[说话人映射](../../plugin/speakers.mjs)将会话归到本人、已登记成员或访客。每轮提交前，插件核对工作区、会话和空闲状态，必要时调用 `set`，再用 `current` 核实结果。档位不可用或读回不一致时，该轮停止。切换角色权限不会把本人的自动批准传给其他人。
+
+[群聊记忆](../../plugin/group-memory.mjs)由[会话事件](../../plugin/soul.mjs)驱动。只收录一条用户纯文本、有可见回复且正常结束的轮次，排除工具、审批、混合输入以及筛选命中的敏感内容。新对话可保留不超过 150 个字符的用户短句，助手回复只贡献话题。桌面插件在启用共享后启动时，会对固定工作区中未归档的 Companion 会话做一次[历史话题提取](../../plugin/moments.mjs)，成功后写入标记。
+
+本机保留最近 240 条共享记录。每轮选最近 7 条和最多 3 条与问题相关的旧记录，按时间顺序提供给模型。群聊上下文包含说话人称呼，与私人分身记忆分开检索。内容筛选有局限，不能保证移除全部隐私信息。[回归测试](../../tests/group-access.test.mjs)覆盖角色切换、菜单刷新、延迟生效、群聊筛选和重启后的偏好。
+
 ## 数据路径与信任边界
 
 以下相对路径以 `~/.dsh-companion/` 为根。
@@ -88,6 +98,8 @@ DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地�
 | `run/work/`、`run/history/` | 固定工作区与桌宠侧会话视图 |
 | `run/dsh/profiles/companion/` | 独立 DSH 配置及到应用内插件的链接 |
 | `run/chat-model.json`、`run/tool-approval.json`、`run/computer-approval.json` | 模型和两组独立的授权偏好 |
+| `run/access.json`、`run/speaker-sessions/` | 三类身份的权限默认值、共享开关及会话与成员的对应关系 |
+| `run/group-memory/`、`run/group-index.v1.json` | 群聊短句和话题、历史扫描计数。独立于分身导出。 |
 | `run/nuannuan/`、`speakers.json` | 可选分身、记忆与说话人登记信息。声纹特征加密保存。 |
 | `assets/`、`voice/`、`downloads.json` | 角色、语音资源、镜像与发布仓库设置 |
 | `backups/`、`run/server.log` | 配置和分身备份、服务诊断日志，均应保密 |

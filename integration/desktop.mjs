@@ -1,3 +1,4 @@
+import { accessStatus, applyAccess } from './access.mjs'
 import { guestSession } from './speakers.mjs'
 // User profile plugin. Keep DSH in charge of Agent ownership, workspace changes and the UI feed.
 import { createServer } from 'node:http'
@@ -15,7 +16,8 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { standaloneCatalog, requireModel, selectForTurn } from './models.mjs'
 import { readToolMode } from './approval-mode.mjs'
-import { Soul } from './soul.mjs'
+import { Soul, validEvent } from './soul.mjs'
+import { GroupMemory } from './group-memory.mjs'
 import { indexConversation } from './moments.mjs'
 import { ask, messageText } from './turn.mjs'
 
@@ -55,6 +57,7 @@ export function apply(ctx, { root }) {
       cwd,
       version: 2,
       speakerScopes: true,
+      speakerAccess: true,
       ...extra,
     }
     if (status === 'ready') Object.assign(data, { socket, access })
@@ -88,19 +91,21 @@ export function apply(ctx, { root }) {
   }
   // Read only the fixed workspace's unarchived Companion preset conversations.
   // Never re-read old logs after a profile import or after the first successful pass.
-  async function seedTopics() {
-    const soul = new Soul(root)
-    const marker = join(soul.dir, 'history-index.v1.json')
+  async function seedTopics(shared = false) {
+    const soul = shared ? new GroupMemory(root, validEvent) : new Soul(root)
+    const marker = shared
+      ? join(run, 'group-index.v1.json')
+      : join(soul.dir, 'history-index.v1.json')
     if (!soul.enabled() || existsSync(marker)) return
-    const generation = soul.generation()
-    const active = () => !closed && soul.enabled() && soul.generation() === generation
+    const generation = soul.generation?.()
+    const active = () => !closed && soul.enabled() && soul.generation?.() === generation
     let sessions = 0,
       saved = 0,
       failed = 0
     for (const id of [...workspace.sessionIds]) {
       if (!active()) return
       if (
-        guestSession(id) ||
+        (!shared && guestSession(id)) ||
         !valid.test(id) ||
         ctx.workspaceRegistry.archivedSessionIds.includes(id)
       )
@@ -233,8 +238,22 @@ export function apply(ctx, { root }) {
       }
       return info
     }
-    if (op === 'status')
+    if (op === 'status' || op === 'apply-access') {
+      const eligible =
+        valid.test(id) &&
+        workspace.sessionIds.includes(id) &&
+        !ctx.workspaceRegistry.archivedSessionIds.includes(id)
+      const live = eligible && ctx.agents.get(id)
+      const agent =
+        live && ctx.agentPresets.presetForSession(live.session) === preset ? live : undefined
+      if (op === 'apply-access') {
+        if (!agent || active.has(id)) fail('SESSION_BUSY')
+        const access = applyAccess(ctx, root, agent)
+        await ctx.sessions.flush(agent.session)
+        return access
+      }
       return {
+        access: accessStatus(ctx, root, valid.test(id) ? id : undefined, agent),
         id: workspace.id,
         title: workspace.title,
         cwd,
@@ -242,6 +261,7 @@ export function apply(ctx, { root }) {
         toolApproval: readToolMode(root),
         computerApproval: readToolMode(root, 'computer'),
       }
+    }
     if (op === 'visible') {
       const { items } = await ctx.sessionController.list({}, signal)
       return {
@@ -334,6 +354,7 @@ export function apply(ctx, { root }) {
       signal.throwIfAborted()
       const agent = await getAgent(id, resume, selection)
       signal.throwIfAborted()
+      applyAccess(ctx, root, agent)
       let approvals
       const reply = await ctx.agents.withInitiator(agent, () =>
         ask(ctx, agent, text, signal, onText, body.character, {
@@ -448,6 +469,7 @@ export function apply(ctx, { root }) {
         server.listen(socket, () => {
           chmodSync(socket, 0o600)
           announce('ready')
+          void seedTopics(true).catch(() => console.warn('[companion] group topics unavailable'))
           void seedTopics().catch(() => console.warn('[companion] local topics unavailable'))
         })
     } catch (e) {

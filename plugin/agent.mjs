@@ -1,3 +1,4 @@
+import { applyAccess } from './access.mjs'
 import { workspace } from './workspace.mjs'
 import { randomUUID } from 'node:crypto'
 import {
@@ -100,6 +101,7 @@ export class Dialogue {
     })
   }
   async request(text, signal, onText, selected, character, options = {}) {
+    this.lastAccess = null
     const selection = route(selected)
     const { uid: id } = this.record
     const resume = existsSync(this.path(id))
@@ -135,6 +137,7 @@ export class Dialogue {
       signal.throwIfAborted()
       if (handle.agent.session.header.cwd !== process.cwd()) throw new Error('WRONG_WORKSPACE')
       selectForTurn(handle.agent, agentOptions)
+      this.lastAccess = applyAccess(this.ctx, dirname(this.run), handle.agent)
       return await ask(this.ctx, handle.agent, text, signal, onText, character, {
         onProgress: options.onProgress,
         fromPet: options.fromPet,

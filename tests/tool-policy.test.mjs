@@ -248,6 +248,8 @@ test('menu choices persist without an extra approval and returning to ask takes 
         return { response: 0 }
       },
     },
+    '../../../plugin/access.mjs': await import('../plugin/access.mjs'),
+    '../../../plugin/desktop-client.mjs': await import('../plugin/desktop-client.mjs'),
     '../../../plugin/approval-mode.mjs': { readToolMode, saveToolMode },
   }
   Function(

@@ -14,6 +14,7 @@ export async function desktop(run, body, signal = AbortSignal.timeout(5000), onT
     if (err.code === 'ENOENT') return null
     throw err
   }
+  if (body.op === 'ask' && body.selection && !host.speakerAccess) throw Error('ACCESS_UNAVAILABLE')
   if (body.op === 'ask' && guestSession(body.id) && !host.speakerScopes)
     throw Error('SPEAKER_UPDATE')
   if (

@@ -52,6 +52,8 @@ export function overlay(profile, payload, root) {
       'expressions',
       'system-tools',
       'approval-mode',
+      'access',
+      'group-memory',
       'approval-bridge',
       'computer-consent',
       'soul',

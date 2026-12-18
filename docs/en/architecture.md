@@ -79,6 +79,16 @@ sequenceDiagram
 
 DSH owns the conversation context. `run/history/` provides a local view for the history drawer. Clearing the floating panel leaves saved history intact. Speaker changes can select a different session. Neither voice recognition nor typed speaker selection authenticates a system user.
 
+## Session permissions and group memory
+
+The [menu bar](../../desktop/src/main/management.ts) polls the authenticated `/health` endpoint about every three seconds. The service prefers the desktop plugin and uses the standalone runtime when desktop is offline. The [access module](../../plugin/access.mjs) intersects `permissionPresets.names` from DSH with the three supported presets. Only a live agent matching the session and workspace supplies the current value. Without one, the UI distinguishes a previous verified value from the next default.
+
+[Speaker mapping](../../plugin/speakers.mjs) resolves the owner, an enrolled member or a visitor. Before submitting a turn, the plugin checks the workspace, session and idle state, calls `set` if needed and verifies the result with `current`. An unavailable preset or a mismatch stops that turn. Changing presets does not transfer the owner’s automatic approvals.
+
+[Group memory](../../plugin/group-memory.mjs) listens to [session events](../../plugin/soul.mjs). A turn must finish successfully with one plain-text user message and a visible answer. Tool calls, approvals, mixed inputs and content flagged by the filters are excluded. New turns may retain user remarks of up to 150 characters. Assistant replies contribute topics only. On startup with sharing enabled, the desktop plugin [extracts topic labels](../../plugin/moments.mjs) from unarchived Companion sessions in the fixed workspace. A marker prevents a second scan after success.
+
+The local store keeps 240 records. Each turn uses the latest seven plus up to three relevant older matches in chronological order. Group context includes speaker aliases and is retrieved separately from private persona memories. Filtering can miss sensitive information. [Regression tests](../../tests/group-access.test.mjs) cover role changes, menu refresh, deferred changes, group filtering and saved preferences.
+
 ## Storage and trust boundaries
 
 All relative paths below start at `~/.dsh-companion/`.
@@ -88,6 +98,8 @@ All relative paths below start at `~/.dsh-companion/`.
 | `run/work/`, `run/history/` | Workspace and local history view |
 | `run/dsh/profiles/companion/` | Standalone profile and link to the plugin in the app |
 | `run/chat-model.json`, `run/tool-approval.json`, `run/computer-approval.json` | Model selection and two independent approval preferences |
+| `run/access.json`, `run/speaker-sessions/` | Role defaults, group opt-in and session-to-member mappings |
+| `run/group-memory/`, `run/group-index.v1.json` | Shared remarks, topics and historical scan counts. Excluded from persona exports. |
 | `run/nuannuan/`, `speakers.json` | Optional persona, memories and speaker registry. Voiceprint templates are encrypted. |
 | `assets/`, `voice/`, `downloads.json` | Character and speech files, mirror and release settings |
 | `backups/`, `run/server.log` | Private profile and persona backups, diagnostic logs |
