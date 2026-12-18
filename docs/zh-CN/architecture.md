@@ -1,0 +1,101 @@
+[首页](../../README.md) › [安装与构建](install.md) · [使用指南](usage.md) · **架构设计** · [English](../en/architecture.md)
+
+# DSH Companion 3.6 的运行架构
+
+桌宠是交互入口。DSH 负责模型调用、会话和工具执行。即使 DSH 桌面窗口已关闭，Companion 仍会用官方安装包内的 CLI 启动独立 DSH 进程。桌面插件可用时，独立进程把会话操作交给它处理。
+
+## 组件边界
+
+```mermaid
+flowchart TB
+  UI["React · Live2D · 对话框"] <-->|IPC| Main["Electron 主进程<br/>菜单、资源与确认"]
+  Main -->|启动和停止| Bridge["DSH CLI · companion 配置<br/>本机对话服务"]
+  UI <-->|WebSocket| Bridge
+  Bridge <-->|本机进程| Media["语音识别、合成与声纹"]
+  Bridge -->|桌面端可用| Desktop["DSH 桌面插件<br/>固定工作区"]
+  Bridge -->|桌面端离线| Local["独立 DSH Agent"]
+  Desktop --> Session["DSH 会话和模型服务"]
+  Local --> Session
+  Session --> Provider["所选模型服务商"]
+  Session --> Tools["DSH 工具和电脑操作"]
+  Tools -. 审批请求 .-> Main
+```
+
+| 模块 | 职责与入口 |
+| --- | --- |
+| 桌面宿主 | [启动与资源](../../desktop/src/main/portable.ts)、[菜单](../../desktop/src/main/menu-manager.ts)、[审批窗口](../../desktop/src/main/tool-approval.ts)。主进程管理窗口、系统权限与子进程。 |
+| 渲染层 | [预加载接口](../../desktop/src/preload/index.ts)提供受限的主进程调用。[消息处理](../../desktop/src/renderer/src/services/websocket-handler.tsx)驱动 Live2D、字幕与音频队列。 |
+| 服务与路由 | [宿主](../../portable/host.mjs)组装配置。[插件入口](../../plugin/index.mjs)启动回环服务。[Peer](../../plugin/peer.mjs)管理连接、说话人、轮次和打断。 |
+| DSH 集成 | [桌面插件](../../integration/desktop.mjs)负责工作区与会话接入。[会话路由](../../plugin/agent.mjs)选择桌面或独立执行。[工具策略](../../plugin/system-tools.mjs)限制可用操作。 |
+| 本机处理 | [语音工作进程](../../media/voice.mm)运行 sherpa-onnx。[语义检索](../../media/semantic.swift)使用 macOS Natural Language。[分身模块](../../plugin/soul.mjs)选择相关记忆与偏好。 |
+
+## 启动与升级
+
+1. Electron 在两个「应用程序」目录查找 DSH 和其中的 CLI，检查桌面用户配置。启动器准备默认角色并校验资源。
+2. [配置安装器](../../portable/host.mjs)在 `~/.dsh/profiles/desktop/dsh-companion/<版本摘要>/` 写入插件模块。在 `cordis.patch.yml` 的 BEGIN/END 标记内登记插件，变更前保留备份。标记不完整时停止写入。
+3. 以 `~/.dsh-companion/run/work` 为固定工作目录启动 `dsh --profile companion`。服务使用独立配置目录，并接入 DSH 的凭据和会话存储。桌宠不会改写官方 App 包。DSH 升级后仍应验证 CLI 路径、插件接口和会话兼容性。
+4. 渲染层连接本机服务。语音模型独立准备，先支持文本交互。退出桌宠并停止服务时，主进程回收其启动的子进程。
+
+## 一轮消息如何返回
+
+```mermaid
+sequenceDiagram
+  participant UI as 桌宠
+  participant P as 本机插件
+  participant D as DSH
+  participant V as 本地语音
+  UI->>P: 输入文字或语音
+  opt 语音输入
+    P->>V: 识别语音与可选声纹
+    V-->>P: 转写和说话人结果
+  end
+  P-->>UI: 回显本轮输入
+  P->>D: 会话 ID、模型、角色和用户请求
+  loop 模型生成和工具调用
+    D-->>P: 可见文字、工具进度或审批状态
+    P-->>UI: 字幕片段与进度气泡
+    opt 有可朗读的片段
+      P->>V: 规范化文本并分段合成
+      V-->>P: 音频
+      P-->>UI: 音频与表情时间点
+      UI-->>P: 播放消费确认
+    end
+  end
+  D-->>P: 本轮完成
+  P-->>UI: 结束信号，等播放队列排空
+```
+
+- [桌面连接](../../plugin/desktop-client.mjs)通过本机 Unix 套接字发出请求，检查工作区与连接信息，用逐行 JSON 返回文字增量和状态。仅在桌面端不存在或连接建立前确认其离线时，才转交独立 Agent。已提交的请求发生断连时不会自动重发，避免同一工具执行两次。
+- [会话执行](../../plugin/turn.mjs)将可见回答送入[语音流](../../plugin/voice.mjs)，推理与内部事件留在 DSH。[播放进度](../../desktop/src/renderer/src/utils/spoken-turn.ts)按流与片段编号更新，允许字幕预读最多三个可读字符。[音频管理](../../desktop/src/renderer/src/utils/audio-manager.ts)按实际播放更新口型，打断后停止旧音频。
+- [超时策略](../../plugin/turn-timeout.mjs)按有效事件刷新。模型无进展 3 分钟、工具或审批无进展 6 分钟会终止该轮，整轮上限 30 分钟。工具自身的审批期限可能更短。进度气泡与连接保活不会重置这些期限。
+
+## 桌面端与独立模式
+
+| 行为 | DSH 桌面端已连接 | 桌面端离线 |
+| --- | --- | --- |
+| 模型发现 | 从桌面插件获取服务商和模型 | 由独立配置加载可用模型，[适配器](../../portable/providers.mjs)只采纳支持的服务商字段，不复制内联密钥或自定义请求头 |
+| 会话 | 在固定工作区关联、创建与恢复 DSH 会话 | 通过同一 DSH 存储创建或恢复会话，轮次结束后释放句柄 |
+| 工具 | 依赖 DSH 已提供的工具与应用授权 | 受独立运行时能力限制，依赖桌面端的电脑操作可能不可用 |
+
+DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地视图。当前面板内容自动清空不会删除历史。切换说话人时按会话归属选择上下文，声纹匹配和文字身份均不构成系统身份认证。
+
+## 数据路径与信任边界
+
+以下相对路径以 `~/.dsh-companion/` 为根。
+
+| 位置 | 用途 |
+| --- | --- |
+| `run/work/`、`run/history/` | 固定工作区与桌宠侧会话视图 |
+| `run/dsh/profiles/companion/` | 独立 DSH 配置及到应用内插件的链接 |
+| `run/chat-model.json`、`run/tool-approval.json`、`run/computer-approval.json` | 模型和两组独立的授权偏好 |
+| `run/nuannuan/`、`speakers.json` | 可选分身、记忆与说话人登记信息。声纹特征加密保存。 |
+| `assets/`、`voice/`、`downloads.json` | 角色、语音资源、镜像与发布仓库设置 |
+| `backups/`、`run/server.log` | 配置和分身备份、服务诊断日志，均应保密 |
+
+- **连接与审批**。服务默认绑定 `127.0.0.1:12493`，WebSocket 会校验本机令牌。[审批桥](../../plugin/approval-bridge.mjs)使用单独的套接字和密钥把决策交给主进程。普通工具与[电脑操作](../../plugin/computer-consent.mjs)分别检查授权。固定工作目录不限制已获准命令能够访问的全部路径。
+- **记忆与语音**。分身启用时，[本地检索](../../plugin/semantic.mjs)使用简体中文词向量和可用的句向量辅助排序。适用的片段、称呼、转写和工具结果可能发往模型。[导出](../../portable/identity.mjs)使用 scrypt 派生密钥和 AES-256-GCM 保护备份。导出加密不代表所有运行数据都已加密。
+- **资源与版本**。[角色清单](../../portable/characters.json)锁定上游提交、大小和哈希。[语音资源](../../portable/resources.mjs)校验并试运行模型后再替换。声纹模型锁定版本。[应用更新](../../portable/channel.mjs)单独查询 GitHub 正式发布。
+
+## 修改后的验证
+
+在已构建的源码目录运行 `npm test` 检查协议、授权、分身、语音和长任务。`npm run test:app` 检查隔离服务、资源与重启。`npm run test:desktop` 还会加载 Mao、Haru 和语音活动检测。模拟麦克风测试不覆盖真实输入设备、服务商登录或 macOS 授权。最后按照[使用指南](usage.md)核对实际会话和语音。

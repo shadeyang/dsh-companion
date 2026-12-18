@@ -8,14 +8,22 @@ const paths = execFileSync(
 )
   .split('\0')
   .filter(Boolean)
+const screenshots = new Set([
+  'docs/images/mao-chat.png',
+  'docs/images/haru-chat.png',
+  'docs/images/downloads.png',
+])
 const failures = []
 for (const path of paths) {
   if (
     !/^(?:desktop|scripts|plugin|portable|profile|media|design|licenses|integration|tests)\//.test(
       path,
     ) &&
+    !/^docs\/(?:zh-CN|en)\/(?:install|usage|architecture)\.md$/.test(path) &&
+    !screenshots.has(path) &&
     ![
       'README.md',
+      'README.en.md',
       'CHANGELOG.md',
       'LICENSE',
       'THIRD_PARTY.md',
@@ -35,6 +43,7 @@ for (const path of paths) {
   else if (path.endsWith('.png')) {
     if (
       ![
+        ...screenshots,
         'design/companion.png',
         'desktop/resources/companion.png',
         'desktop/resources/tray-icon.png',

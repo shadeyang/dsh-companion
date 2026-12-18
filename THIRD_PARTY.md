@@ -6,7 +6,7 @@
 | --- | --- |
 | 桌宠前端 | 基于 Open-LLM-VTuber 定制。见 [Open-LLM-VTuber License 1.0](desktop/LICENSE) 中的附加条款。 |
 | Live2D Cubism Web Framework、Core 与示例代码 | 见 desktop/src/renderer/WebSDK 各子目录中的声明、LICENSE.md 和 Core/RedistributableFiles.txt。Core 属于单独授权组件。发布前应核对 [SDK 许可](https://www.live2d.com/en/download/cubism-sdk/release-license/)。 |
-| Mao、Haru、示例背景 | 不随源码或安装包分发。客户端从 [CubismWebSamples](https://github.com/Live2D/CubismWebSamples) 下载清单锁定的资源。使用和再分发请核对 [示例数据条款](https://www.live2d.com/en/learn/sample/)。 |
+| Mao、Haru、示例背景 | 模型文件和示例背景不随源码或安装包分发。文档的桌宠截图展示了 Mao 和 Haru（© Live2D Inc.），使用演示对话，角色形象保留各自授权。客户端从 [CubismWebSamples](https://github.com/Live2D/CubismWebSamples) 下载清单锁定的资源。使用和再分发请核对 [示例数据条款](https://www.live2d.com/en/learn/sample/)。 |
 | Electron、React、ws、js-yaml 及前端依赖 | 版本见两份 package-lock.json。Electron、ws 和 js-yaml 声明在 licenses 目录。 |
 | sherpa-onnx | [1.10.46](https://pypi.org/project/sherpa-onnx/1.10.46/)，构建时提取 C API、运行库和 LICENSE。 |
 | ONNX Runtime、Silero VAD、vad-web | 见 licenses 目录。 |

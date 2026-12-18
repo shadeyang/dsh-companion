@@ -1,0 +1,102 @@
+[Home](../../README.en.md) › **Install & build** · [User guide](usage.md) · [Architecture](architecture.md) · [简体中文](../zh-CN/install.md)
+
+# Install DSH Companion on a Mac
+
+Start with step 1. If you already have a trusted `DSH-Companion-3.6.0-arm64.zip`, skip the build in step 2. GitHub's automatically generated source archives do not contain an app.
+
+## 1. Check DeepSeek Harness
+
+- In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
+- Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
+- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.6.0 was tested with DSH 0.3.0-rc.4.
+
+## 2. Build from source
+
+You need Git, Xcode Command Line Tools (Swift, Clang and the macOS SDK), [Node.js](https://nodejs.org/) 22.12 or newer, and npm. Check the tools in Terminal.
+
+```sh
+uname -m
+xcode-select -p
+xcrun swiftc --version
+node --version
+npm --version
+```
+
+If Apple's tools are missing, run `xcode-select --install` and finish the installer. If an Apple silicon Mac reports `x86_64`, reopen your terminal in native arm64 mode.
+
+**Get Cubism Core.** Review the [Live2D SDK for Web terms](https://www.live2d.com/en/sdk/download/web/) and obtain **Cubism SDK for Web 5 R1**. Place the original `CubismSdkForWeb-5-r.1.zip` in `~/Downloads/`. Alternatively, set one of the following in the shell you use to build.
+
+| Source | Setting |
+| --- | --- |
+| SDK archive elsewhere | `export CUBISM_SDK_ZIP="/path/to/CubismSdkForWeb-5-r.1.zip"` |
+| Extracted Core folder | `export CUBISM_CORE_DIR="/path/to/Core"` containing `live2dcubismcore.js` and `live2dcubismcore.d.ts` |
+| Official download after accepting the terms for this SDK version | `export CUBISM_SDK_ACCEPTED=1` |
+
+```sh
+git clone https://github.com/shadeyang/dsh-companion.git
+cd dsh-companion
+npm run setup
+npm run typecheck
+npm run build
+npm test
+```
+
+Setup uses both npm lockfiles. The build verifies Core, prepares Electron, retrieves pinned native sherpa-onnx libraries from PyPI, compiles the voice and retrieval workers, packages the app and checks its signature. You need network access on the first build. No Python installation or existing VTuber checkout is required. Find the arm64 ZIP and its `.sha256` file in `release/`. Building leaves the installed app untouched.
+
+## 3. Verify and install
+
+Run this **in the directory containing the ZIP**. For builds supplied by others, verify the source of both the archive and its checksum.
+
+```sh
+shasum -a 256 -c DSH-Companion-3.6.0-arm64.zip.sha256
+```
+
+Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc signature and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. The packaged app runs without a separate Node.js installation, compiler or SDK.
+
+## 4. First run
+
+| When | What the app fetches | Approximate download |
+| --- | --- | --- |
+| Initial startup | Mao and a background | 4.6 MB |
+| In the background | Local speech synthesis and recognition | 330 MB |
+| First voice enrollment | Speaker recognition model | 28 MB |
+| Switching to Haru | Additional character and motions | On demand |
+
+Look for the cat in the menu bar. Pet mode keeps the Dock clear. Send a text message and look for the session under **DSH Companion** in DSH. If the workspace is missing, quit and reopen DSH to load the plugin. Try the microphone after speech assets finish downloading. Choose **检查语音资源更新** to retry a paused download.
+
+## Updates, mirrors and offline files
+
+<img src="../images/downloads.png" width="458" alt="Download settings showing the GitHub release repository and the optional resource mirror">
+
+Open **下载与更新设置…** (Download and update settings). The first field takes the GitHub repository `shadeyang/dsh-companion`. Leave it blank to use the build default. The update checker queries the latest public release and opens the release page for manual installation. Until a stable release is published, the check will report that it cannot check for updates. Chat and resource downloads operate independently.
+
+The second field accepts a trusted HTTPS mirror root. Leave it empty for upstream downloads. Host the original files at `<root>/<upstream-host>/<upstream-path>`. Keep credentials and query parameters out of the address. Failed downloads fall back to the original source. Version queries still use the GitHub API.
+
+- Run `npm run assets:offline` in an online source checkout and put the resulting `release/DSH-Assets` directory beside the app. An optional `DSH-Voice` directory should contain matching `tts/` and `asr/` files. This prepares local resources. Hosted models still need network access.
+- At build time, `SHERPA_PYPI_MIRROR` sets the PyPI file mirror. The default release repository is resolved from `COMPANION_REPOSITORY`, `GITHUB_REPOSITORY`, then the GitHub `origin`. Keep access tokens out of these settings.
+
+## Verify and troubleshoot
+
+After building with DSH installed, run the checks from the repository root. The last two use a temporary home directory and a random loopback port to test the service, characters, rendering and a synthetic microphone. To use an existing offline bundle, point `COMPANION_TEST_ASSETS` at `DSH-Assets`.
+
+```sh
+npm run check:source
+npm run test:app
+npm run test:desktop
+```
+
+| Symptom | What to check |
+| --- | --- |
+| DSH or desktop profile missing | Verify the app name, location and first login. Installing only the CLI leaves the desktop profile missing. |
+| Core checksum mismatch | Use the original **5 R1** files. Remove environment overrides for other SDK versions. Keep checksum verification enabled. |
+| Missing assets | Check connectivity, free space and mirror settings. Retry from the corresponding menu in the [user guide](usage.md). |
+| Service failed to start | Choose 管理对话服务 → 查看服务日志. Check whether another instance is using local port 12493. Keep raw logs private. |
+
+## Upgrade, roll back or uninstall
+
+1. Export any active persona in 分身与记忆. Choose 退出桌宠并停止服务 to quit Companion and stop its service, then quit DSH. Back up the old app, `~/.dsh-companion` and the DSH user profile privately. Include `~/.dsh/sessions` if you need chat history.
+2. Replace the app in the same location and reopen it. To roll back, stop both apps first and restore the former app and matching data. Compare the DSH configuration with the backup to preserve unrelated changes.
+3. To uninstall completely, quit both apps and move Companion out of Applications. In `~/.dsh/profiles/desktop/cordis.patch.yml` remove only the complete block from `# BEGIN local.dsh-companion managed workspace` through `# END local.dsh-companion managed workspace`. Move the adjacent `dsh-companion/` directory aside. If either marker is missing, compare with `~/.dsh-companion/backups/` first.
+4. Reopen DSH and verify previous sessions. Decide whether to remove Companion's data only after verifying your backup. Preserve the rest of the DSH profile, credentials and sessions.
+
+Continue with the [user guide](usage.md) or explore the [startup and session architecture](architecture.md).

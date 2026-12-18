@@ -1,0 +1,42 @@
+<p align="center">
+  <img src="desktop/resources/companion.png" width="86" alt="DSH Companion">
+</p>
+<h1 align="center">DSH Companion</h1>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
+<p align="center">Chat with a Live2D character on your Mac and pick up the same conversation in DeepSeek Harness.</p>
+<p align="center"><a href="docs/en/install.md">Install &amp; build</a> · <a href="docs/en/usage.md">User guide</a> · <a href="docs/en/architecture.md">Architecture</a> · <a href="CHANGELOG.md">Changelog (中文)</a></p>
+
+![Haru beside an English conversation, with playback progress and model and speaker controls.](docs/images/haru-chat.png)
+
+*Captured from the 3.6.0 renderer with a demo conversation and background in an isolated profile. Haru © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
+
+DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.deepseek.com/harness/en/) (DSH). Type a message, interrupt a spoken answer, or follow a long task from the corner of your screen. DSH runs the model, sessions and tools. Companion handles speech, animation and desktop controls without modifying the DSH app bundle.
+
+## Get started
+
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.0 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
+
+1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
+2. Follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app. If you already have a trusted build, unzip and install it directly.
+3. The first launch downloads Mao and a background. Look for the cat in the menu bar, then ask the character to introduce itself. Speech resources download in the background.
+4. Open the **DSH Companion** workspace in DSH and look for that conversation. If DSH hasn't picked up the plugin yet, quit and reopen DSH.
+
+## What you can do
+
+| Goal | How to start |
+| --- | --- |
+| Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
+| Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
+| Switch characters | Download Haru from 角色资源. Drag and resize the character independently of the chat panel. |
+| Identify speakers | Enroll a speaker in 声纹与称呼. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
+| Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
+
+The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubleshooting and Chinese menu labels. The [architecture guide](docs/en/architecture.md) traces a turn through DSH and explains why the model list can change when DSH desktop quits.
+
+## Data and permissions
+
+New installations ask before running commands or accessing files. Automatic approval can allow commands and file changes without another prompt. The selected model may receive messages, transcripts, retrieved memories, tool output and authorized screen content. Keep private data directories, raw logs, persona exports, credentials and unredacted screenshots out of issues.
+
+## Licensing
+
+Original additions are licensed under [MIT](LICENSE). The desktop client incorporates [Open-LLM-VTuber](desktop/LICENSE) code with additional terms. The Live2D SDK, characters shown in screenshots, speech models and other dependencies retain their respective terms. See [third-party notices](THIRD_PARTY.md).

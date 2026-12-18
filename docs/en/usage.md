@@ -1,0 +1,71 @@
+[Home](../../README.en.md) › [Install & build](install.md) · **User guide** · [Architecture](architecture.md) · [简体中文](../zh-CN/usage.md)
+
+# Use the desktop companion
+
+Start with the cat icon in the menu bar or right-click the character. The menu bar remains available when the pet is hidden or ignores mouse input. Chinese labels below match the controls in 3.6.0.
+
+![Mao beside a Chinese demo conversation with the model selector, typed speaker and playback counter.](../images/mao-chat.png)
+
+*Captured in an isolated 3.6.0 profile with sample dialogue. Mao © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
+
+## Send your first message
+
+1. Choose **显示或隐藏对话框** (toggle chat) if the panel is hidden. Pick a model on the left of the toolbar. The menu's 对话模型 selector uses the same choice for your next message.
+2. Choose 本人 (myself) as the speaker. Try “Plan a Saturday afternoon with a walk and some reading.” Press Enter to send or Shift + Enter for a newline. The panel shows the received message above the reply.
+3. Choose **窗口模式 · 查看历史** (window mode and history) or open the matching session in the **DSH Companion** workspace in DSH. Ask “Can we swap reading for music?” in that session to check continuity.
+4. Choose 桌宠模式 to return to the floating character. The current exchange clears from the panel after about five minutes of inactivity. You can still find it in history.
+
+### Controls during a reply
+
+| Control | Action |
+| --- | --- |
+| Microphone | Allow microphone access when prompted by macOS. Start talking. Listening resumes after a reply. Click again to end voice mode. |
+| Arrow or square | With no draft, the square stops a reply. With a draft, the arrow interrupts the reply and sends your new message. |
+| Esc | With the input focused, interrupt the reply and keep your draft. This shortcut waits for any input method composition to finish. |
+| Playback counter | Shows characters spoken / characters received so far. The total grows as more text arrives. Captions can lead the audio slightly. Silent captions do not advance the spoken count. |
+| Drag and resize | Drag a blank part of the panel or drag the character. Enable 滚轮缩放开关 to zoom with the scroll wheel. The app remembers position and panel visibility. |
+
+Under 语音与主动交流, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. The scheduler limits greetings to three per day, at least 30 minutes apart.
+
+## Characters, language and speakers
+
+- **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.0 remain in Chinese. The speech model is independent of the interface language.
+- **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples.
+- **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
+
+## Memory and migration
+
+DSH sessions hold conversation context. An optional persona adds cross-session recall and preferences. A fresh installation can chat without a persona.
+
+1. On the Mac with the existing persona, choose 分身与记忆 → 导出分身… (export). Set a password of at least eight characters. Store the `.dshsoul` file separately from the password. A lost password cannot be recovered.
+2. On the destination Mac, install and sign in, finish any active task and choose 导入分身… (import). Check the decrypted preview and counts. Confirmation backs up and replaces the local persona while preserving current chats, model choices and approval settings.
+3. Use 查看与编辑人格… to inspect the active persona text. Open 查看和管理记忆… to review or hide memories and pause the persona. Hidden entries are omitted from future exports.
+
+An export includes the persona, visible memories and preferences. Raw conversations, credentials, tool grants and voiceprints stay behind. Import trusted `.dshsoul` files only. Generic archives are unsupported. Recall depends on the current question and may omit past events.
+
+## Tools and approvals
+
+Try “Check current CPU, memory and disk usage.” The built-in status tool uses fixed local APIs without asking to run a shell command or read a file.
+
+| Layer | What to expect |
+| --- | --- |
+| Companion 工具授权 | New profiles ask for each command or file operation. 仅允许这一次 grants one request. Denying, closing or ignoring this local prompt for 60 seconds prevents execution. Automatic approval can allow commands and file changes that cause data loss. |
+| DSH | Supported decisions can be accepted or denied from the pet. If you see 留在 DSH 处理, open the session in DSH to review it. Unsupported tools can be denied without a prompt. |
+| Computer Use and macOS | 电脑操作静默授权 separately controls application and keyboard/mouse requests initiated from the pet. DSH must support and permit the action. macOS may still require a decision from you. |
+
+Approval preferences survive restarts. Your chosen provider may receive permitted file contents, window images, tool output, messages, transcripts and related memories. Review permissions before working with sensitive files or sharing your screen.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Missing character or panel | Try 显示桌宠 (show pet), 显示或隐藏对话框 (toggle panel) and 鼠标穿透开关 (mouse pass-through). |
+| Fewer models when DSH quits | Standalone mode can load fewer providers. Reopen DSH, then select 刷新模型列表 (refresh) or pick another available model. |
+| Conversation seems missing | Check the workspace, active speaker and session. After first installation, restart DSH and reopen the session from history. |
+| Text without sound | Check 检查语音资源更新 (speech downloads), the audio output device and the progress indicator. Microphone access affects input only. |
+| Microphone does nothing | Open 系统设置 · 麦克风… to review permission. Check the default input device and recognition model download. |
+| Long task seems stuck | Look for progress bubbles and approval prompts. Check the same session in DSH for completed actions before retrying. |
+| Service disconnected | Inspect status and logs under 管理对话服务. Once no tasks are running, select 重启服务 to restart. |
+
+When reporting an issue, include the macOS, Companion and DSH versions, reproducible steps and a redacted error. Keep real chat history, recordings, raw configuration, private keys and full logs out of the report.

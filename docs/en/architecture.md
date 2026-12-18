@@ -1,0 +1,101 @@
+[Home](../../README.en.md) › [Install & build](install.md) · [User guide](usage.md) · **Architecture** · [简体中文](../zh-CN/architecture.md)
+
+# How DSH Companion 3.6 works
+
+The pet handles interaction. DSH runs the model, tools and sessions. Companion launches a separate DSH process using the CLI in the official app bundle. This process can run when the desktop app has quit. When the desktop plugin is available, Companion delegates session operations to it.
+
+## Components
+
+```mermaid
+flowchart TB
+  UI["React · Live2D · Chat"] <-->|IPC| Main["Electron main process<br/>Menus, assets and approvals"]
+  Main -->|Lifecycle| Bridge["DSH CLI · companion profile<br/>Local chat service"]
+  UI <-->|WebSocket| Bridge
+  Bridge <-->|Local workers| Media["Speech and speaker recognition"]
+  Bridge -->|Desktop available| Desktop["DSH desktop plugin<br/>Fixed workspace"]
+  Bridge -->|Desktop offline| Local["Standalone DSH agent"]
+  Desktop --> Session["DSH sessions and model services"]
+  Local --> Session
+  Session --> Provider["Selected model provider"]
+  Session --> Tools["DSH tools and Computer Use"]
+  Tools -. Approval requests .-> Main
+```
+
+| Component | Responsibility and code |
+| --- | --- |
+| Desktop host | [Startup and resources](../../desktop/src/main/portable.ts), [menus](../../desktop/src/main/menu-manager.ts) and [approval UI](../../desktop/src/main/tool-approval.ts). The main process owns windows, OS permission requests and child processes. |
+| Renderer | The [preload interface](../../desktop/src/preload/index.ts) exposes selected main process operations. The [event handler](../../desktop/src/renderer/src/services/websocket-handler.tsx) drives Live2D, captions and the audio queue. |
+| Service | The [host](../../portable/host.mjs) prepares profiles. The [plugin entry point](../../plugin/index.mjs) starts the loopback service. Each [Peer](../../plugin/peer.mjs) manages a client connection, speaker, turns and interruptions. |
+| DSH integration | The [desktop plugin](../../integration/desktop.mjs) attaches sessions to the workspace. The [router](../../plugin/agent.mjs) selects desktop or standalone execution. [Tool policy](../../plugin/system-tools.mjs) limits supported actions. |
+| Local processing | The [speech worker](../../media/voice.mm) runs sherpa-onnx. [Semantic search](../../media/semantic.swift) uses macOS Natural Language. The [persona module](../../plugin/soul.mjs) retrieves relevant memories and preferences. |
+
+## Startup and upgrades
+
+1. Electron searches the system and user Applications folders for DSH and its CLI, checks the desktop profile, and prepares verified assets for the default character.
+2. The [profile installer](../../portable/host.mjs) places plugin modules under `~/.dsh/profiles/desktop/dsh-companion/<content-id>/`. It backs up the profile before updating its marked BEGIN/END block in `cordis.patch.yml`. Incomplete markers stop the write.
+3. The host starts `dsh --profile companion` with the fixed working directory `~/.dsh-companion/run/work`. The service has its own profile and uses the DSH credential and session stores. The official DSH app bundle remains intact. After a DSH upgrade, recheck the CLI path, plugin interfaces and session compatibility.
+4. The renderer connects to the local service. Speech resources are prepared separately so text chat can start first. Quitting Companion and stopping its service shuts down the child process.
+
+## One conversation turn
+
+```mermaid
+sequenceDiagram
+  participant UI as Pet
+  participant P as Local plugin
+  participant D as DSH
+  participant V as Speech worker
+  UI->>P: Text or audio
+  opt Voice input
+    P->>V: Recognize speech and optional voiceprint
+    V-->>P: Transcript and speaker result
+  end
+  P-->>UI: Show received input
+  P->>D: Session ID, model, character and request
+  loop Generation and tool calls
+    D-->>P: Visible text, tool progress or approval
+    P-->>UI: Caption parts and status bubbles
+    opt Speakable segment
+      P->>V: Normalize and synthesize
+      V-->>P: Audio
+      P-->>UI: Audio and expression cues
+      UI-->>P: Playback acknowledgement
+    end
+  end
+  D-->>P: Turn complete
+  P-->>UI: Finish after queued audio drains
+```
+
+- The [desktop client](../../plugin/desktop-client.mjs) validates the workspace and connection descriptor. It sends requests over a local Unix socket and receives text deltas and progress as newline-delimited JSON. A missing host or a refusal before connection allows standalone execution. An interrupted request that may already have been submitted is never automatically replayed, avoiding duplicate tool actions.
+- [Turn handling](../../plugin/turn.mjs) sends visible text to the [speech stream](../../plugin/voice.mjs). Reasoning and internal events stay in DSH. [Playback tracking](../../desktop/src/renderer/src/utils/spoken-turn.ts) keys updates by stream and part. Captions can lead by up to three readable characters. The [audio manager](../../desktop/src/renderer/src/utils/audio-manager.ts) drives mouth movement from actual playback and stops previous audio on interruption.
+- The [timeout policy](../../plugin/turn-timeout.mjs) counts genuine progress. Model inactivity expires after three minutes, tool or approval inactivity after six. A turn has a 30-minute ceiling. Individual prompts can expire sooner. Status bubbles and connection keepalives do not extend the deadline.
+
+## Desktop and standalone modes
+
+| Behavior | DSH desktop connected | DSH desktop offline |
+| --- | --- | --- |
+| Model discovery | Reads providers and models via the desktop plugin | Loads available models from a standalone profile. The [adapter](../../portable/providers.mjs) accepts supported provider fields and excludes inline keys and custom headers. |
+| Sessions | Attaches, creates or resumes sessions in the fixed workspace | Creates or resumes sessions in the shared DSH store and releases the handle after each turn |
+| Tools | Depends on DSH tools and application grants | Depends on standalone capabilities. Desktop-dependent Computer Use operations may be unavailable. |
+
+DSH owns the conversation context. `run/history/` provides a local view for the history drawer. Clearing the floating panel leaves saved history intact. Speaker changes can select a different session. Neither voice recognition nor typed speaker selection authenticates a system user.
+
+## Storage and trust boundaries
+
+All relative paths below start at `~/.dsh-companion/`.
+
+| Location | Purpose |
+| --- | --- |
+| `run/work/`, `run/history/` | Workspace and local history view |
+| `run/dsh/profiles/companion/` | Standalone profile and link to the plugin in the app |
+| `run/chat-model.json`, `run/tool-approval.json`, `run/computer-approval.json` | Model selection and two independent approval preferences |
+| `run/nuannuan/`, `speakers.json` | Optional persona, memories and speaker registry. Voiceprint templates are encrypted. |
+| `assets/`, `voice/`, `downloads.json` | Character and speech files, mirror and release settings |
+| `backups/`, `run/server.log` | Private profile and persona backups, diagnostic logs |
+
+- **Connections and approvals.** The service binds to `127.0.0.1:12493` by default. The WebSocket handshake checks a local token. A separate [approval bridge](../../plugin/approval-bridge.mjs) uses its own socket and key to reach the main process. Ordinary tools and [Computer Use](../../plugin/computer-consent.mjs) have separate approval checks. The fixed working directory does not confine every path an approved command can access.
+- **Memory and speech.** With a persona enabled, [local retrieval](../../plugin/semantic.mjs) uses Simplified Chinese word embeddings and, where available, sentence embeddings to help rank memories. Selected snippets, names, transcripts and tool results can reach the model. [Persona exports](../../portable/identity.mjs) use scrypt key derivation and AES-256-GCM. Export encryption does not cover all runtime data.
+- **Assets and versions.** The [character manifest](../../portable/characters.json) pins an upstream commit, sizes and hashes. The [speech resource manager](../../portable/resources.mjs) verifies and tests models before replacement. Speaker model versions are pinned. The [app updater](../../portable/channel.mjs) separately checks stable GitHub releases.
+
+## Verification after changes
+
+Run `npm test` after building to exercise protocols, approvals, persona handling, speech and long tasks. `npm run test:app` checks the isolated service, assets and restart. `npm run test:desktop` also loads Mao, Haru and voice activity detection. A synthetic microphone cannot validate physical devices, provider login or OS grants. Follow the [user guide](usage.md) for a live conversation and speech check.
