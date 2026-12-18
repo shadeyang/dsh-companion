@@ -294,3 +294,26 @@ test('tray distinguishes previous, next and missing permissions and preserves gr
   assert.equal(item().submenu[1].enabled, false)
   assert.deepEqual(requests, [])
 })
+
+test('both user guides demonstrate remarks that reach a different speaker', (t) => {
+  const { root, owner, member, visitor } = fixture(t)
+  const db = new GroupMemory(root, validEvent)
+  choose(root, 'shared', true)
+  for (const [lang, plan, addition, question] of [
+    ['zh-CN', '周六去公园野餐，我带蓝莓蛋糕', '我带橙汁', '野餐都准备了什么？'],
+    [
+      'en',
+      'Picnic tomorrow! I’ll bring cake.',
+      'Picnic drinks? I’ll bring juice.',
+      'What are we bringing?',
+    ],
+  ]) {
+    const guide = readFileSync(join('docs', lang, 'usage.md'), 'utf8')
+    for (const text of [plan, addition, question]) assert.ok(guide.includes(text))
+    assert.ok(db.remember(owner.id, randomUUID(), plan))
+    assert.ok(db.remember(member.id, randomUUID(), addition))
+    const context = db.context(question, visitor.id)
+    assert.ok(context.includes(plan))
+    assert.ok(context.includes(addition))
+  }
+})

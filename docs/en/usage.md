@@ -38,9 +38,9 @@ Under 语音与主动交流, turn **全双工语音打断** on to speak over a r
 
 In the menu bar, enable 群聊记忆 · 包括访客 (group memory including visitors). It is off by default and works without a persona. Ask participants first. Everyone, including unidentified visitors, may hear other speakers’ remarks and names.
 
-As the owner, say “We’re going on a picnic this weekend. I’ll bring blueberry cake.” Wait for the reply, switch to another enrolled speaker and say “I’ll bring orange juice for the picnic.” A third speaker can now ask “What are we bringing?” Companion uses recent remarks and relevant older topics to keep track of who said what.
+As the owner, say “Picnic tomorrow! I’ll bring cake.” Wait for the reply, switch to another enrolled speaker and say “Picnic drinks? I’ll bring juice.” A third speaker can now ask “What are we bringing?” Companion uses recent remarks and relevant older topics to keep track of who said what.
 
-- Completed turns that pass the filters can contribute short, verbatim user remarks. The initial scan of older sessions keeps only topic labels, so specific details may be missing.
+- Completed turns that pass the filters can contribute short, verbatim user remarks. The initial scan of older sessions keeps only topic labels, so specific details may be missing. The privacy filter can also skip ordinary English sentences when it finds a long sequence of letters after removing spaces.
 - Turns involving tools or approvals are excluded. Filters try to exclude credentials, finances, health issues and server operations. They can miss sensitive details. Shared context may reach the selected model. Turn sharing off and start a new session before discussing private matters.
 - Turning this option off stops new collection and retrieval. Existing local entries and context already in DSH sessions remain. Persona exports omit group memory.
 
