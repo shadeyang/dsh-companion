@@ -1,5 +1,17 @@
 # 更新记录
 
+## 3.6.3 · 2026-12-19
+
+- 太短、嘈杂或无法确认的语音只在桌宠气泡提示。保留原播报、字幕、说话人和正在进行的任务。
+- 语音识别与合成分开运行。全双工插话等本机识别通过后生效，停止按钮仍可立即打断。
+- 关闭麦克风、切换会话或发送文字时取消待识别的片段，避免迟到的结果抢占对话。
+
+### English
+
+- Short, noisy or unconfirmed input shows a brief bubble. Playback, captions, speaker selection and active tasks continue.
+- Speech recognition and synthesis run separately. Full-duplex interruption waits for local validation. The stop button remains immediate.
+- Turning off the microphone, changing sessions or sending text cancels pending recognition.
+
 ## 3.6.2 · 2026-12-19
 
 - **升级前请核对权限。** 所有设为 Full Access 的身份均自动批准桌宠支持的操作，包括访客。修复 DSH 在此档位立即拒绝额外审批的问题。全新安装的访客仍为 Read Only。

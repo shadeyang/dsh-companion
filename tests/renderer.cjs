@@ -65,8 +65,10 @@ app
     })
     const base = pathToFileURL(renderer + '/').href
     const shim = `<base href="${base}"><script>
+    window.sentTypes=[];
     window.WebSocket=class extends WebSocket {
-      constructor(url,protocols){super(url.replace(':12493/',':${Number(port)}/'),protocols)}
+      constructor(url,protocols){super(url.replace(':12493/',':${Number(port)}/'),protocols);window.testSocket=this}
+      send(raw){window.sentTypes.push(JSON.parse(raw).type);super.send(raw)}
     }
     window.fakeInput=new AudioContext();
     navigator.mediaDevices.getUserMedia=async()=>fakeInput.createMediaStreamDestination().stream
@@ -96,6 +98,22 @@ app
     await run('document.querySelector("[data-voice-state]").click()')
     await until('document.querySelector("[data-voice-state]")?.dataset.voiceState==="listening"')
     console.log('PASS VAD', [...loaded].join(','))
+    // Send a clipped syllable through the isolated service. The real handler
+    // must render a notice without a transcript, interrupt or mic state change.
+    await until('window.testSocket?.readyState===1')
+    await run(`(()=>{
+      window.sentTypes.length=0;
+      window.testSocket.send(JSON.stringify({type:'mic-audio-data',audio:Array(1600).fill(0.03)}));
+      window.testSocket.send(JSON.stringify({type:'mic-audio-end'}));
+    })()`)
+    await until(`document.querySelector('[data-bubble-title]')?.textContent.includes('语音太短')`)
+    if (
+      !(await run(`document.querySelector('[data-voice-state]')?.dataset.voiceState==='listening' &&
+        !window.sentTypes.includes('interrupt-signal') &&
+        !window.sentTypes.includes('text-input')`))
+    )
+      throw Error('Rejected speech changed the microphone or submitted a message')
+    console.log('PASS short input bubble and continued listening')
     win.destroy()
     app.exit(0)
   })

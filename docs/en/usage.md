@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.2.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.3.
 
 ![Mao beside a Chinese demo conversation with the model selector, typed speaker and playback counter.](../images/mao-chat.png)
 
@@ -27,16 +27,22 @@ Right-click the pet to toggle the microphone, interrupt, pick a model, toggle th
 
 Under 语音与主动交流, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. The scheduler limits greetings to three per day, at least 30 minutes apart.
 
+### When speech is unclear
+
+A brief bubble reports a short or noisy clip, an unusable transcript or an unconfirmed short voice match. Try a few more words at your normal speaking volume. Playback and ongoing tasks continue and the microphone stays on. The clip does not switch speakers, enter chat history or reach the model. Notices are at least three seconds apart. Detected playback echo alone is ignored silently.
+
+In full duplex mode the previous reply may continue briefly while you speak. Interruption waits for the end of the phrase and local recognition. Use the stop button for an immediate interruption. Clear, sufficiently long speech from an unidentified visitor can still enter the conversation.
+
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.2 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.3 remain in Chinese. The speech model is independent of the interface language.
 - **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
 
 ## Continue a group conversation
 
-In the menu bar, enable 群聊记忆 · 包括访客 (group memory including visitors). It is off by default and works without a persona. Ask participants first. Reopen DSH after enabling sharing to start the initial backfill. Upgrading to 3.6.2 with sharing enabled also triggers a fresh scan of unarchived Companion sessions. Everyone, including unidentified visitors, may hear other speakers’ remarks and names.
+In the menu bar, enable 群聊记忆 · 包括访客 (group memory including visitors). It is off by default and works without a persona. Ask participants first. Reopen DSH after enabling sharing to start the initial backfill. Upgrading from 3.6.1 or earlier with sharing enabled also triggers a fresh scan of unarchived Companion sessions. Everyone, including unidentified visitors, may hear other speakers’ remarks and names.
 
 As the owner, say “Picnic tomorrow! I’ll bring cake.” Wait for the reply, switch to another enrolled speaker and say “Picnic drinks? I’ll bring juice.” A third speaker can now ask “What are we bringing?” Companion uses recent remarks and relevant older topics to keep track of who said what.
 

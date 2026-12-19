@@ -99,7 +99,7 @@ export class Schedule {
     }
   }
   tick(peers, now = Date.now()) {
-    for (const p of peers) if (p.busy || p.ackTimer || p.samples.length) return
+    for (const p of peers) if (p.busy || p.ackTimer || p.checkingVoice || p.samples.length) return
     for (const p of peers) {
       if (!p.lease || !p.idleSince || now > p.lease.until || p.ws.readyState !== 1) continue
       const next = decide(p.lease.opts, this.state, now - p.idleSince, now)

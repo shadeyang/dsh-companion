@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { EventEmitter } from 'node:events'
+import { createRequire } from 'node:module'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Peer } from '../plugin/peer.mjs'
+import {
+  checkClip,
+  transcription,
+  uncertainVoice,
+  shortHint,
+  unclearHint,
+} from '../plugin/speech-input.mjs'
+
+const ts = createRequire(import.meta.url)('../desktop/node_modules/typescript')
+const source = readFileSync('desktop/src/renderer/src/utils/speech-segment.ts', 'utf8')
+const js = ts.transpileModule(source, {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText
+const module = {}
+Function('exports', js)(module)
+const { SpeechSegment } = module
+const pcm = (length) =>
+  Array.from({ length }, (_, i) => 0.12 * Math.sin(0.11 * i) + 0.045 * Math.sin(0.31 * i))
+const silence = (n) => Array(n).fill(0)
+const hiss = (n) => Array.from({ length: n }, (_, i) => (i % 2 ? -0.2 : 0.2))
+
+test('renderer measures confident, continuous speech without pre-roll, tail or speaker echo', () => {
+  const play = (sequence) => {
+    const segment = new SpeechSegment()
+    for (const [count, probability, echo = false] of sequence) {
+      for (let i = 0; i < count; i++) {
+        const frame = new Float32Array(pcm(512))
+        segment.frame(probability, 0.5, frame, echo)
+        if (echo) assert.ok(frame.every((v) => v === 0))
+      }
+    }
+    return segment.result()
+  }
+  assert.equal(
+    play([
+      [10, 0.02],
+      [6, 0.98],
+      [35, 0.03],
+    ]),
+    'short',
+  )
+  assert.equal(play([[18, 0.9, true]]), 'echo')
+  assert.equal(play([[18, 0.59]]), 'unclear')
+  assert.equal(
+    play(
+      Array(8)
+        .fill([
+          [2, 0.95],
+          [4, 0.02],
+        ])
+        .flat(),
+    ),
+    'unclear',
+  )
+  assert.equal(
+    play([
+      [12, 0.95, true],
+      [9, 0.93],
+      [35, 0.01],
+    ]),
+    'speech',
+  )
+})
+
+test('local PCM and transcript checks keep short meaningful commands and reject noise', () => {
+  assert.equal(checkClip([...silence(5120), ...pcm(2000), ...silence(17000)]), shortHint)
+  assert.equal(checkClip(silence(16000)), unclearHint)
+  assert.equal(checkClip(hiss(10000)), unclearHint)
+  assert.equal(
+    checkClip(Array.from({ length: 14900 }, (_, i) => 0.1 * Math.sin(0.092 * i))),
+    unclearHint,
+  )
+  assert.equal(checkClip(pcm(8800)), undefined)
+  for (const text of [
+    '',
+    '......',
+    '嗯，啊',
+    '哈哈哈哈',
+    '<|zh|><|Noise|>',
+    '[音乐声]',
+    '呃呃呃',
+    '。？',
+  ])
+    assert.equal(transcription(text), '')
+  for (const text of ['继续', '停', '等一下', 'stop', '好的', '今天吃什么', '听不清', 'music'])
+    assert.equal(transcription(text), text)
+  assert.equal(uncertainVoice({ id: 'unknown', voiced: 5000 }), '短句未确认，请再多说几个字')
+  assert.match(uncertainVoice({ id: 'unknown', voiced: 23000, reason: 'ambiguous' }), /区分/)
+  assert.equal(uncertainVoice({ id: 'unknown', voiced: 23000, reason: 'weak' }), undefined)
+  assert.equal(uncertainVoice({ id: 'owner', voiced: 5300 }), undefined)
+})
+
+async function playing(t) {
+  const root = mkdtempSync(join(tmpdir(), 'speech-input-'))
+  const sent = []
+  const ws = Object.assign(new EventEmitter(), {
+    readyState: 1,
+    send: (raw) => sent.push(JSON.parse(raw)),
+  })
+  const peer = new Peer(ws, {
+    root,
+    ctx: new EventEmitter(),
+    streaming: true,
+    assets: { characters: [{ name: 'Mao', model: {}, speaker: { name: 'Mao' } }] },
+    choice: { selected: {} },
+    stats: { asr: 0, turns: 0, errors: 0, synth: 0, pushes: 0 },
+    media: { request: async () => ({ audio: 'mock', volumes: [1, 0], slice_length: 20 }) },
+    recognition: { request: async () => ({ text: '' }) },
+  })
+  t.after(async () => {
+    peer.stop()
+    await peer.dialogue.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+  await peer.turn({ push: true, text: '第一句还在播报。' })
+  assert.ok(peer.ackTimer)
+  sent.length = 0
+  const speak = (samples) => {
+    for (let i = 0; i < samples.length; i += 4096)
+      peer.receive({ type: 'mic-audio-data', audio: samples.slice(i, i + 4096) })
+    return peer.receive({ type: 'mic-audio-end' })
+  }
+  return { sent, peer, speak }
+}
+
+test('rejected audio emits only a bubble and preserves pending playback, speaker and history', async (t) => {
+  const { peer, speak, sent } = await playing(t)
+  const { ackTimer, turnId, generation, lastVoice, dialogue } = peer
+  const uid = dialogue.record.uid
+  let requests = 0
+  peer.recognition.request = async () => {
+    requests++
+    return { text: '啊啊啊' }
+  }
+  await speak(pcm(1300))
+  await speak(hiss(15000))
+  await speak(pcm(12000))
+  assert.equal(requests, 1)
+  peer.recognition.request = async () => {
+    throw Error('ASR_TIMEOUT')
+  }
+  await speak(pcm(9000))
+  assert.deepEqual(
+    sent.map((m) => m.type),
+    Array(4).fill('voice-rejected'),
+  )
+  assert.equal(peer.turnId, turnId)
+  assert.equal(peer.generation, generation)
+  assert.equal(peer.ackTimer, ackTimer)
+  assert.equal(peer.lastVoice, lastVoice)
+  assert.equal(peer.dialogue.record.uid, uid)
+  assert.equal(peer.dialogue.record.messages.length, 0)
+  assert.deepEqual([peer.stats.turns, peer.stats.asr, peer.stats.errors], [0, 0, 0])
+  peer.receive({ type: 'frontend-playback-complete', stream_id: turnId })
+  assert.equal(sent.at(-1).text, 'conversation-chain-end')
+})
+
+test('a delayed transcript cannot cut off playback after the mic closes or a new session begins', async (t) => {
+  const { peer, sent, speak } = await playing(t)
+  for (const type of ['mic-audio-cancel', 'create-new-history']) {
+    const delayed = Promise.withResolvers()
+    peer.recognition.request = () => delayed.promise
+    const pending = speak(pcm(10000))
+    assert.equal(sent.length, 0)
+    await peer.receive({ type })
+    if (type === 'mic-audio-cancel') assert.ok(peer.ackTimer)
+    sent.length = 0
+    delayed.resolve({ text: '稍等一下' })
+    await pending
+    assert.deepEqual(sent, [])
+  }
+})
+
+test('only a clear local transcription can interrupt and start one new voice turn', async (t) => {
+  const { peer, sent, speak } = await playing(t)
+  const delayed = Promise.withResolvers()
+  const id = peer.turnId
+  peer.recognition.request = () => delayed.promise
+  let prompts = 0
+  peer.dialogue.request = async (text) => {
+    assert.equal(text, '继续')
+    prompts++
+    return '好的。'
+  }
+  const pending = speak(pcm(11000))
+  assert.ok(peer.ackTimer)
+  assert.deepEqual(sent, [])
+  delayed.resolve({ text: '继续' })
+  await pending
+  assert.equal(prompts, 1)
+  assert.equal(sent.filter((m) => m.type === 'interrupt-signal').length, 1)
+  assert.ok(sent.some((m) => m.type === 'stream-reset' && m.stream_id === id))
+  assert.equal(sent.filter((m) => m.type === 'user-input-transcription').length, 1)
+  assert.notEqual(peer.turnId, id)
+  assert.equal(peer.stats.asr, 1)
+  assert.equal(peer.stats.turns, 1)
+})
+
+test('a rejected segment does not abort ongoing DSH work or stop the speech synthesizer', async (t) => {
+  const { peer, sent, speak } = await playing(t)
+  peer.receive({ type: 'frontend-playback-complete', stream_id: peer.turnId })
+  const start = Promise.withResolvers(),
+    finish = Promise.withResolvers()
+  peer.dialogue.request = async (_, signal) => {
+    start.resolve(signal)
+    return finish.promise
+  }
+  const pending = peer.turn({ text: '长任务' })
+  const signal = await start.promise
+  const current = peer.turnId
+  sent.length = 0
+  await speak(pcm(11000))
+  assert.ok(!signal.aborted)
+  assert.equal(peer.turnId, current)
+  assert.equal(peer.busy, true)
+  assert.deepEqual(
+    sent.map((m) => m.type),
+    ['voice-rejected'],
+  )
+  finish.resolve('已经完成。')
+  await pending
+  assert.ok(sent.some((m) => m.type === 'audio' && m.stream_id === current))
+  assert.equal(peer.stats.turns, 1)
+})

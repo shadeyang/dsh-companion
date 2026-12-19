@@ -14,7 +14,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.2 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.3 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. Follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app. If you already have a trusted build, unzip and install it directly.

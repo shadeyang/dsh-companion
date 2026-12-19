@@ -14,7 +14,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.6.2 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.6.3 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
 2. 按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。已有可信构建的用户可直接解压并打开 App。

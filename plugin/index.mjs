@@ -62,6 +62,7 @@ export function apply(ctx) {
     soul,
     assets: assets(join(root, 'assets')),
     media: new Worker(),
+    recognition: new Worker(),
   }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 524288, perMessageDeflate: false })
   const local = (req) =>
@@ -69,7 +70,8 @@ export function apply(ctx) {
     (!req.headers.origin || req.headers.origin === 'null' || req.headers.origin === 'file://')
   ctx.on('companion/say', ({ text }) => {
     if (typeof text !== 'string' || !text.trim() || text.length > 280) return
-    for (const peer of peers) if (!peer.busy && !peer.ackTimer) peer.turn({ text, push: true })
+    for (const peer of peers)
+      if (!peer.busy && !peer.ackTimer && !peer.checkingVoice) peer.turn({ text, push: true })
   })
   const server = createServer(async (req, res) => {
     const json = (code, value) => {
@@ -108,7 +110,7 @@ export function apply(ctx) {
         clients: peers.size,
         toolApproval: readToolMode(root),
         computerApproval: current?.computerApproval,
-        busy: [...peers].some((p) => p.busy || p.ackTimer),
+        busy: [...peers].some((p) => p.busy || p.ackTimer || p.checkingVoice),
         desktop: current?.error ? 'unavailable' : current ? 'connected' : 'offline',
         workspace: current?.id,
         cwd: process.cwd(),
@@ -144,7 +146,8 @@ export function apply(ctx) {
     }
     if (req.method === 'POST' && req.url === '/say') {
       if (!peers.size) return json(409, { error: 'no client' })
-      if ([...peers].some((p) => p.busy || p.ackTimer)) return json(409, { error: 'busy' })
+      if ([...peers].some((p) => p.busy || p.ackTimer || p.checkingVoice))
+        return json(409, { error: 'busy' })
       let body = ''
       try {
         for await (const chunk of req.setEncoding('utf8')) {
@@ -185,6 +188,7 @@ export function apply(ctx) {
     clearInterval(tick)
     for (const peer of peers) peer.ws.terminate()
     env.media.close()
+    env.recognition.close()
     wss.close()
     server.close()
   }

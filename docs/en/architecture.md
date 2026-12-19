@@ -48,6 +48,9 @@ sequenceDiagram
   opt Voice input
     P->>V: Recognize speech and optional voiceprint
     V-->>P: Transcript and speaker result
+    break Short or unclear speech
+      P-->>UI: Bubble only, keep the current task and playback
+    end
   end
   P-->>UI: Show received input
   P->>D: Session ID, model, character and request
@@ -65,6 +68,7 @@ sequenceDiagram
   P-->>UI: Finish after queued audio drains
 ```
 
+- The [speech segment check](../../desktop/src/renderer/src/utils/speech-segment.ts) counts voiced audio without echo or silence padding. A candidate needs about 250 ms of speech and sufficient continuity and confidence. [Local input checks](../../plugin/speech-input.mjs) filter hiss, clipping, steady tones, unusable transcripts and ambiguous voice matches. Recognition and synthesis run in separate processes. Only accepted speech may start a turn and interrupt playback. Turning off the mic, changing sessions or submitting text cancels pending recognition.
 - The [desktop client](../../plugin/desktop-client.mjs) validates the workspace and connection descriptor. It sends requests over a local Unix socket and receives text deltas and progress as newline-delimited JSON. A missing host or a refusal before connection allows standalone execution. An interrupted request that may already have been submitted is never automatically replayed, avoiding duplicate tool actions.
 - [Turn handling](../../plugin/turn.mjs) sends visible text to the [speech stream](../../plugin/voice.mjs). Reasoning and internal events stay in DSH. [Playback tracking](../../desktop/src/renderer/src/utils/spoken-turn.ts) keys updates by stream and part. Captions can lead by up to three readable characters. The [audio manager](../../desktop/src/renderer/src/utils/audio-manager.ts) drives mouth movement from actual playback and stops previous audio on interruption.
 - The [timeout policy](../../plugin/turn-timeout.mjs) counts genuine progress. Model inactivity expires after three minutes, tool or approval inactivity after six. A turn has a 30-minute ceiling. Individual prompts can expire sooner. Status bubbles and connection keepalives do not extend the deadline.

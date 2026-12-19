@@ -92,6 +92,14 @@ export function showBubbleToast(
   publish();
 }
 
+let lastVoiceHint = -Infinity;
+export function voiceHint(text: string) {
+  const now = performance.now();
+  if (now - lastVoiceHint < 3000) return;
+  lastVoiceHint = now;
+  showBubbleToast(text, 'info', 2200);
+}
+
 export function taskProgress(
   id?: string,
   frame?: {

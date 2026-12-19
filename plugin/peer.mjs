@@ -1,3 +1,4 @@
+import { checkClip, transcription, uncertainVoice, unclearHint } from './speech-input.mjs'
 import { director } from './reactions.mjs'
 import {
   OWNER,
@@ -34,7 +35,6 @@ const labels = {
   TURN_LIMIT: '任务已达到 30 分钟上限。请先查看完成情况，再继续剩余步骤。',
   TRANSPORT: '网络连接失败',
   RATE_LIMIT: '请求过于频繁，请稍后再试',
-  NO_SPEECH: '没有识别到语音',
   BAD_INPUT: '内容为空或超出限制',
   ARCHIVED: '该会话在 DSH 已归档，请先取消归档',
   POLICY_UNAVAILABLE: '工具授权策略未加载，为保护你的文件，已暂停操作。请重新打开 DSH Companion。',
@@ -145,9 +145,44 @@ export class Peer {
     this.send('control', { text: 'conversation-chain-end', stream_id: this.turnId })
     this.turnId = undefined
   }
+  cancelVoice() {
+    this.samples = []
+    this.discardAudio = false
+    this.checkingVoice?.abort()
+    this.checkingVoice = undefined
+  }
+  async checkVoice(samples) {
+    // This work must run independently of the active dialogue, playback
+    // acknowledgements and speech synthesis. Only a validated turn can stop them.
+    const reject = (text) => this.send('voice-rejected', { text })
+    const problem = checkClip(samples)
+    if (problem) return reject(problem)
+    if (this.checkingVoice) return reject('正在辨认上一句，请稍后再说')
+    const ctl = new AbortController()
+    const { signal } = ctl
+    this.checkingVoice = ctl
+    const selection = this.choice.selected
+    try {
+      const result = await this.recognition.request({ op: 'asr', samples }, signal)
+      signal.throwIfAborted()
+      const text = transcription(result?.text)
+      if (!text) return reject(unclearHint)
+      const match = await identifySpeaker(this.root, samples, signal, this.recentVoice)
+      signal.throwIfAborted()
+      const hint = uncertainVoice(match)
+      if (hint) return reject(hint)
+      this.checkingVoice = undefined
+      this.stats.asr++
+      return this.turn({ text, match, selection })
+    } catch (err) {
+      if (!signal.aborted) reject(labels[err.message] || '暂时无法识别语音，请稍后再试')
+    } finally {
+      if (this.checkingVoice === ctl) this.checkingVoice = undefined
+    }
+  }
   stop(notify = false) {
     this.generation++
-    this.samples = []
+    this.cancelVoice()
     this.controller?.abort()
     this.busy = false
     if (this.streaming && this.turnId)
@@ -215,7 +250,10 @@ export class Peer {
           this.end()
         }
         return
+      case 'mic-audio-cancel':
+        return this.cancelVoice()
       case 'mic-audio-data':
+        if (this.discardAudio) return
         if (
           !Array.isArray(m.audio) ||
           m.audio.length > 8192 ||
@@ -223,14 +261,19 @@ export class Peer {
           !m.audio.every((x) => Number.isFinite(x) && Math.abs(x) <= 1.1)
         ) {
           this.samples = []
-          return this.send('error', { message: '录音无效或超过 60 秒' })
+          this.discardAudio = true
+          return this.send('voice-rejected', { text: '录音无效或超过 60 秒' })
         }
         this.samples.push(...m.audio)
         return
       case 'mic-audio-end': {
         const samples = this.samples
         this.samples = []
-        return this.turn({ samples })
+        if (this.discardAudio) {
+          this.discardAudio = false
+          return
+        }
+        return this.checkVoice(samples)
       }
       case 'ai-speak-signal':
         return this.turn({ text: '请主动和我打个招呼，聊一个轻松的话题。', proactive: true })
@@ -241,10 +284,11 @@ export class Peer {
     }
   }
   turn(input) {
+    this.cancelVoice()
     if (!input.proactive && !input.push) this.schedule?.touch(this)
     if (this.busy || this.ackTimer) this.stop(true)
     // Capture at submission so a change during transcription or speech applies to the next turn.
-    const selection = this.choice.selected
+    const selection = input.selection ?? this.choice.selected
     const ticket = ++this.generation
     this.busy = true
     return this.enqueue(async () => {
@@ -259,18 +303,9 @@ export class Peer {
       this.send('control', { text: 'conversation-chain-start', stream_id })
       let awaiting = false
       try {
-        let { text } = input
+        const { text, match } = input
         let target = OWNER
-        if (input.samples) {
-          if (!input.samples.length) throw new Error('NO_SPEECH')
-          const [asr, match] = await Promise.all([
-            this.media.request({ op: 'asr', samples: input.samples }, signal),
-            identifySpeaker(this.root, input.samples, signal, this.recentVoice),
-          ])
-          signal.throwIfAborted()
-          text = asr.text
-          if (!text) throw new Error('NO_SPEECH')
-          this.stats.asr++
+        if (match) {
           target = match.id
           if (target === UNKNOWN || target !== this.lastVoice) this.recentVoice.clear()
           if (target !== UNKNOWN && match.voiced >= 16000)
@@ -284,11 +319,7 @@ export class Peer {
                 ? '当前说话人 · ' + p.alias
                 : match.reason === 'service'
                   ? '声纹服务不可用 · 本轮为访客'
-                  : match.reason === 'ambiguous'
-                    ? '多人声纹接近 · 本轮为访客'
-                    : match.voiced < 16000
-                      ? '短句未确认 · 请再多说几个字'
-                      : '声纹匹配偏低 · 本轮为访客',
+                  : '声纹匹配偏低 · 本轮为访客',
             })
           }
         } else if (!input.push && !input.proactive) {
@@ -297,15 +328,15 @@ export class Peer {
         }
         if (typeof text !== 'string' || !text.trim() || text.length > 4096) throw Error('BAD_INPUT')
         if (!input.push && !input.proactive) {
-          await this.switchSpeaker(target, !!input.samples, input.samples ? undefined : text)
+          await this.switchSpeaker(target, !!match, match ? undefined : text)
           signal.throwIfAborted()
           if (this.streaming)
             this.send('turn-input', {
               stream_id,
-              input_kind: input.samples ? 'voice' : 'text',
+              input_kind: match ? 'voice' : 'text',
               text: text.trim(),
             })
-          if (input.samples) this.send('user-input-transcription', { text })
+          if (match) this.send('user-input-transcription', { text })
         }
         const { model, speaker: original } = this.character
         const speaker = this.soul?.enabled() ? { ...original, name: '暖暖' } : original

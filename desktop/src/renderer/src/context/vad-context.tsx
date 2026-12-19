@@ -9,17 +9,14 @@ import {
   useReducer,
   useMemo,
 } from 'react';
-import { useTranslation } from 'react-i18next';
 import { MicVAD } from '@ricky0123/vad-web';
-import { useInterrupt } from '@/components/canvas/live2d';
 import { audioManager } from '@/utils/audio-manager';
-import { audioTaskQueue } from '@/utils/task-queue';
 import { useSendAudio } from '@/hooks/utils/use-send-audio';
-import { SubtitleContext } from './subtitle-context';
 import { AiStateContext, AiState } from './ai-state-context';
 import { useLocalStorage } from '@/hooks/utils/use-local-storage';
-import { toaster } from '@/components/ui/toaster';
-import { showBubbleToast } from '@/components/ui/bubble-toast';
+import { showBubbleToast, voiceHint } from '@/components/ui/bubble-toast';
+import { SpeechSegment } from '@/utils/speech-segment';
+import { wsService } from '@/services/websocket-service';
 
 /**
  * VAD settings configuration interface
@@ -116,11 +113,9 @@ export const VADContext = createContext<VADState | null>(null);
  * @param {React.ReactNode} props.children - Child components
  */
 export function VADProvider({ children }: { children: React.ReactNode }) {
-  const { t } = useTranslation();
   // Refs for VAD instance and state
   const vadRef = useRef<MicVAD | null>(null);
   const previousTriggeredProbabilityRef = useRef(0);
-  const previousAiStateRef = useRef<AiState>('idle');
 
   // Persistent state management
   const [micOn, setMicOn] = useState(false);
@@ -155,17 +150,12 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
   const [, forceUpdate] = useReducer((x) => x + 1, 0);
 
   // External hooks and contexts
-  const { interrupt } = useInterrupt();
   const { sendAudioPartition } = useSendAudio();
-  const { setSubtitleText } = useContext(SubtitleContext)!;
-  const { aiState, setAiState } = useContext(AiStateContext)!;
+  const { aiState } = useContext(AiStateContext)!;
 
   // Refs for callback stability
-  const interruptRef = useRef(interrupt);
   const sendAudioPartitionRef = useRef(sendAudioPartition);
   const aiStateRef = useRef<AiState>(aiState);
-  const setSubtitleTextRef = useRef(setSubtitleText);
-  const setAiStateRef = useRef(setAiState);
 
   const isProcessingRef = useRef(false);
 
@@ -175,20 +165,8 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
   }, [aiState]);
 
   useEffect(() => {
-    interruptRef.current = interrupt;
-  }, [interrupt]);
-
-  useEffect(() => {
     sendAudioPartitionRef.current = sendAudioPartition;
   }, [sendAudioPartition]);
-
-  useEffect(() => {
-    setSubtitleTextRef.current = setSubtitleText;
-  }, [setSubtitleText]);
-
-  useEffect(() => {
-    setAiStateRef.current = setAiState;
-  }, [setAiState]);
 
   useEffect(() => {
     autoStopMicRef.current = autoStopMic;
@@ -210,83 +188,42 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
     forceUpdate();
   }, []);
 
-  /**
-   * Handle speech start event (initial detection)
-   */
-  const distinct = useRef(0);
-  const confirmed = useRef(false);
-  const real = useRef(false);
+  // A detection is only a candidate. The server confirms intelligible speech
+  // before emitting stream-reset/start. Until then leave playback and UI alone.
+  const segment = useRef(new SpeechSegment());
   const handleSpeechStart = useCallback(() => {
-    previousAiStateRef.current = aiStateRef.current;
     isProcessingRef.current = true;
-    real.current = false;
-    confirmed.current = false;
   }, []);
-
-  const acceptVoice = useCallback(() => {
-    if (!isProcessingRef.current || confirmed.current || !real.current) return;
-    if (!autoStopMicRef.current && distinct.current < 4) return;
-    confirmed.current = true;
-    if (reply.current || aiStateRef.current === 'thinking-speaking') {
-      interruptRef.current(true, true);
-    }
-    aiStateRef.current = 'listening';
-    setAiStateRef.current('listening');
-  }, []);
-
-  const handleSpeechRealStart = useCallback(() => {
-    real.current = true;
-    acceptVoice();
-  }, [acceptVoice]);
 
   const handleFrameProcessed = useCallback(
     (probs: { isSpeech: number }, frame: Float32Array) => {
-      if (!autoStopMicRef.current) {
-        const voiced = probs.isSpeech >= settings.positiveSpeechThreshold / 100;
-        // MicVAD enqueues this frame after invoking onFrameProcessed.
-        // Erase matched playback from both the pre-roll and the ASR segment.
-        if (audioManager.isEcho(frame)) {
-          frame.fill(0);
-          distinct.current = 0;
-        } else if (voiced) {
-          distinct.current++;
-          acceptVoice();
-        } else if (!confirmed.current) distinct.current = Math.max(0, distinct.current - 1);
-      }
-      if (probs.isSpeech > previousTriggeredProbabilityRef.current) {
+      const echo = !autoStopMicRef.current && audioManager.isEcho(frame);
+      segment.current.frame(probs.isSpeech, settings.positiveSpeechThreshold / 100, frame, echo);
+      if (probs.isSpeech > previousTriggeredProbabilityRef.current)
         setPreviousTriggeredProbability(probs.isSpeech);
-      }
     },
-    [acceptVoice, settings],
+    [settings, setPreviousTriggeredProbability],
   );
 
   const resetDetection = useCallback(() => {
-    distinct.current = 0;
-    confirmed.current = false;
-    real.current = false;
+    segment.current = new SpeechSegment();
     isProcessingRef.current = false;
     setPreviousTriggeredProbability(0);
-  }, []);
+  }, [setPreviousTriggeredProbability]);
 
   const handleSpeechEnd = useCallback(
-    (audio: Float32Array) => {
-      if (!confirmed.current || !isProcessingRef.current || !active.current) {
-        resetDetection();
-        return;
-      }
+    (audio?: Float32Array) => {
+      const started = isProcessingRef.current && active.current;
+      const result = segment.current.result();
       resetDetection();
-      audioTaskQueue.clearQueue();
-      if (autoStopMicRef.current) pauseForReply();
-      aiStateRef.current = 'thinking-speaking';
-      setAiStateRef.current('thinking-speaking');
+      if (!started || result === 'echo') return;
+      if (!audio || result === 'short') return voiceHint('语音太短，请再说一次');
+      if (result === 'unclear') return voiceHint('声音太杂，没听清');
+      if (audio.length > 960000) return voiceHint('语音太长，请分段说');
       sendAudioPartitionRef.current(audio);
     },
     [resetDetection],
   );
-
-  const handleVADMisfire = useCallback(() => {
-    resetDetection();
-  }, [resetDetection]);
 
   const updateSettings = useCallback((newSettings: VADSettings) => {
     setSettings(newSettings);
@@ -321,7 +258,10 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
     return MicVAD.new({
       stream,
       model: 'v5',
-      ortConfig: (runtime) => { runtime.env.wasm.numThreads = 1; runtime.env.wasm.simd = true; },
+      ortConfig: (runtime) => {
+        runtime.env.wasm.numThreads = 1;
+        runtime.env.wasm.simd = true;
+      },
       preSpeechPadFrames: 10,
       minSpeechFrames: 5,
       positiveSpeechThreshold: settings.positiveSpeechThreshold / 100,
@@ -332,9 +272,6 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
       onSpeechStart: () => {
         if (generation === micGeneration.current) handleSpeechStart();
       },
-      onSpeechRealStart: () => {
-        if (generation === micGeneration.current) handleSpeechRealStart();
-      },
       onFrameProcessed: (value, frame) => {
         if (generation === micGeneration.current) handleFrameProcessed(value, frame);
       },
@@ -342,7 +279,7 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
         if (generation === micGeneration.current) handleSpeechEnd(value);
       },
       onVADMisfire: () => {
-        if (generation === micGeneration.current) handleVADMisfire();
+        if (generation === micGeneration.current) handleSpeechEnd();
       },
     });
   };
@@ -364,6 +301,7 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const stopMic = useCallback(() => {
+    if (active.current) wsService.cancelVoiceInput();
     clearTimeout(resumeTimer.current);
     waiting.current = false;
     active.current = false;
@@ -395,7 +333,11 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
         ) {
           if (!stale()) {
             stopMic();
-            showBubbleToast('麦克风未开启，可从桌宠菜单「系统设置 · 麦克风」检查权限', 'info', 4500);
+            showBubbleToast(
+              '麦克风未开启，可从桌宠菜单「系统设置 · 麦克风」检查权限',
+              'info',
+              4500,
+            );
           }
           return;
         }
@@ -431,11 +373,7 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
         if (!stale()) {
           stopMic();
           console.error('Failed to start VAD:', error);
-          showBubbleToast(
-            '语音输入启动失败，请检查输入设备和「系统设置 · 麦克风」',
-            'error',
-            4000,
-          );
+          showBubbleToast('语音输入启动失败，请检查输入设备和「系统设置 · 麦克风」', 'error', 4000);
         }
       } finally {
         pendingMic.current = false;

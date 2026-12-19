@@ -305,6 +305,11 @@ class WebSocketService {
     }
   }
 
+  cancelVoiceInput() {
+    if (this.ws?.readyState === WebSocket.OPEN)
+      this.ws.send(JSON.stringify({ type: 'mic-audio-cancel' }));
+  }
+
   sendMessage(message: object) {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(message));

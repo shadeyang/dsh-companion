@@ -18,7 +18,7 @@ import { useBgUrl } from '@/context/bgurl-context';
 import { useConfig } from '@/context/character-config-context';
 import { useChatHistory } from '@/context/chat-history-context';
 import { toaster } from '@/components/ui/toaster';
-import { showBubbleToast, taskProgress } from '@/components/ui/bubble-toast';
+import { showBubbleToast, taskProgress, voiceHint } from '@/components/ui/bubble-toast';
 import { useVAD } from '@/context/vad-context';
 import { AiState, useAiState } from "@/context/ai-state-context";
 import { useLocalStorage } from '@/hooks/utils/use-local-storage';
@@ -89,6 +89,9 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
     switch (message.type) {
       case 'speaker-state':
         setSpeakers(message.people || [], message.lastVoice || null);
+        break;
+      case 'voice-rejected':
+        voiceHint(message.text || '没听清，请再说一次');
         break;
       case 'speaker-heard':
         if(message.text) showBubbleToast(message.text,'info',2300);
