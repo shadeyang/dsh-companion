@@ -1,5 +1,15 @@
 # 更新记录
 
+## 3.6.4 · 2026-12-19
+
+- 桌宠授权卡新增「当前会话允许」。同一说话人后续使用同一工具、同一权限时可免重复确认，包括不同的终端命令。状态栏可撤销。
+- 请求说明保持可见。命令、脚本、参数和底部提示默认收起。成员与访客的请求会标明身份及操作类型，并在可用时附上模型说明。
+
+### English
+
+- Approve subsequent calls to the same tool at the same level for one speaker and session, including different commands. Revoke temporary grants from the menu bar.
+- Request reasons stay visible. Expand the card to inspect code, arguments and handling notes. Member and visitor requests identify the role and action, with a model summary when available.
+
 ## 3.6.3 · 2026-12-19
 
 - 太短、嘈杂或无法确认的语音只在桌宠气泡提示。保留原播报、字幕、说话人和正在进行的任务。

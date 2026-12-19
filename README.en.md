@@ -14,7 +14,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.3 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.4 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. Follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app. If you already have a trusted build, unzip and install it directly.
@@ -37,7 +37,7 @@ The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubles
 
 ## Data and permissions
 
-New installations keep group memory off and ask before running commands or accessing files. The owner and enrolled members start with Workspace Write. Visitors start with Read Only. **Full Access automatically approves supported commands, file operations and Computer Use for any role, including visitors.** Voice matches can be wrong. Review saved presets before upgrading. The selected model may receive messages, transcripts, retrieved memories, tool output and authorized screen content. Keep private data directories, raw logs, persona exports, credentials and unredacted screenshots out of issues.
+New installations keep group memory off and ask before running commands or accessing files. Choose 当前会话允许 on the pet’s card to approve subsequent uses of the same tool at the same permission level for this speaker and session. Revoke it in the menu bar under 工具授权. The owner and enrolled members start with Workspace Write. Visitors start with Read Only. **Full Access automatically approves supported commands, file operations and Computer Use for any role, including visitors.** Voice matches can be wrong. Review saved presets before upgrading. The selected model may receive messages, transcripts, retrieved memories, tool output and authorized screen content. Keep private data directories, raw logs, persona exports, credentials and unredacted screenshots out of issues.
 
 ## Licensing
 

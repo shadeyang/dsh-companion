@@ -1,3 +1,4 @@
+import { clearApprovals } from './approval-bridge.mjs'
 import { checkClip, transcription, uncertainVoice, unclearHint } from './speech-input.mjs'
 import { director } from './reactions.mjs'
 import {
@@ -107,6 +108,7 @@ export class Peer {
     if (prev !== UNKNOWN && current.messages.length) this.speakers.set(prev, current.uid)
     const saved = this.speakers.get(target)
     const resume = saved && this.dialogue.hasHistory(saved)
+    await clearApprovals(join(this.root, 'run'), current.uid)
     await this.dialogue.select(
       resume ? saved : null,
       !resume && target !== OWNER ? guestUid(this.root, target) : undefined,
@@ -213,6 +215,8 @@ export class Peer {
         this.stop()
         const id = m.type === 'create-new-history' ? undefined : m.history_uid
         return this.enqueue(async () => {
+          if (id !== this.dialogue.record.uid)
+            await clearApprovals(join(this.root, 'run'), this.dialogue.record.uid)
           await this.dialogue.select(id)
           this.speakers.clear()
           this.anonymous = null

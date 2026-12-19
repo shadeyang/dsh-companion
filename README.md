@@ -14,7 +14,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.6.3 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.6.4 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
 2. 按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。已有可信构建的用户可直接解压并打开 App。
@@ -37,7 +37,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 数据与授权
 
-新安装默认关闭群聊记忆，命令与文件操作逐次确认。本人和已登记成员默认使用 Workspace Write，访客使用 Read Only。**任何身份选择 Full Access 后，桌宠会自动批准该身份的受支持操作，包括命令、文件和电脑控制。** 访客也适用。声纹可能误认，升级前请检查已保存的档位。文本、语音转写、相关记忆、工具结果和获准访问的屏幕内容可能交给所选模型。请勿在 Issue 中上传数据目录、原始日志、分身、凭据或未脱敏的截图。
+新安装默认关闭群聊记忆，命令与文件操作默认逐次确认。可在桌宠授权卡选择「当前会话允许」，为同一说话人放行本会话后续同类、同权限操作。在状态栏「工具授权」中可随时撤销。本人和已登记成员默认使用 Workspace Write，访客使用 Read Only。**任何身份选择 Full Access 后，桌宠会自动批准该身份的受支持操作，包括命令、文件和电脑控制。** 访客也适用。声纹可能误认，升级前请检查已保存的档位。文本、语音转写、相关记忆、工具结果和获准访问的屏幕内容可能交给所选模型。请勿在 Issue 中上传数据目录、原始日志、分身、凭据或未脱敏的截图。
 
 ## 许可
 

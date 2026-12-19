@@ -199,6 +199,7 @@ async function trayFixture(t) {
   const modules = {
     electron: {},
     './permissions': {},
+    './tool-approval': { revokeSessionGrants() {}, sessionGrantCount: () => 0 },
     './prompt': {
       showPrompt: async (options) => {
         prompts.push(options.message)

@@ -1,8 +1,8 @@
-import { fullAccess } from './access.mjs'
+import { fullAccess, speakerRole } from './access.mjs'
 import { guestSession } from './speakers.mjs'
-import { requestDecision } from './approval-bridge.mjs'
+import { approvalContext, requestDecision } from './approval-bridge.mjs'
 import { workspace } from './workspace.mjs'
-import { consentForProgram, dispatchPetApp } from './computer-consent.mjs'
+import { consentForProgram, dispatchPetApp, reviewingPetTurn } from './computer-consent.mjs'
 import { readToolMode } from './approval-mode.mjs'
 import { installSoul } from './soul.mjs'
 import { cpus, freemem, loadavg, totalmem, uptime } from 'node:os'
@@ -14,6 +14,25 @@ export const name = 'dsh-companion-policy'
 export const inject = ['tools', 'systemPrompt']
 export const statusName = 'companion_system_status'
 const allowed = new Set(['bash', 'read', 'write', 'edit'])
+const actions = new Map([
+  ['bash', '执行终端命令'],
+  ['read', '读取文件'],
+  ['write', '写入文件'],
+  ['edit', '修改文件'],
+  ['cua_run_code', '操作电脑'],
+])
+function approvalReason(root, exec) {
+  const who = speakerRole(root, exec.agent.session.id) === 'member' ? '登记成员' : '访客'
+  const purpose = exec.arguments.description || exec.arguments.justification
+  const summary =
+    typeof purpose === 'string' &&
+    purpose.trim() &&
+    purpose.length <= 240 &&
+    !/[\p{C}]/u.test(purpose)
+      ? '。模型说明「' + purpose.trim() + '」'
+      : ''
+  return who + '请求' + actions.get(exec.name) + summary
+}
 const denied = '未获本次操作的桌宠授权。不要重试或换用其他工具绕过，请告知用户。'
 const refuse = (reason) => ({ kind: 'deny', reason })
 const sum = (cpu) => Object.values(cpu.times).reduce((a, b) => a + b, 0)
@@ -69,10 +88,10 @@ export function installPolicy(ctx, root, approve = requestOnce) {
     if (fullAccess(ctx, root, session))
       return '当前会话为 Full Access。直接使用本轮启用的工具，无需口头询问或额外审批。只执行用户本轮要求的操作。若工具或操作系统拒绝，说明实际原因并停止。'
     if (guestSession(session.id))
-      return '当前使用其他成员或访客的操作权限。需要时直接调用已启用的工具。系统概览可直接查询，命令、文件和电脑操作由 DSH 逐次请求批准，不继承本人的自动批准。根据真实工具结果回复，拒绝或取消后停止，不要口头索取授权或猜测权限。'
+      return '当前使用其他成员或访客的操作权限。需要时直接调用已启用的工具。系统概览可直接查询，命令、文件和电脑操作由 DSH 按当前会话的授权处理，不继承本人的自动批准。根据真实工具结果回复，拒绝或取消后停止，不要口头索取授权或猜测权限。'
     return readToolMode(root) === 'auto'
       ? '桌宠已自动批准当前启用的本机命令和文件操作，不需要再次向用户索取桌宠授权。仅处理用户要求的任务，遵守 DSH 和系统权限。'
-      : '每次执行命令或读写文件都需要用户在桌宠确认卡片中单独批准。'
+      : '命令和文件操作由桌宠按单次或当前会话授权处理。直接调用所需工具，拒绝或取消后停止。'
   })
   const fixed = (exec) => {
     const header = exec.agent?.session?.header
@@ -166,14 +185,27 @@ export function installPolicy(ctx, root, approve = requestOnce) {
         issue(exec)
         return decision.kind === 'ask'
           ? decision
-          : { kind: 'ask', reason: '其他说话人或未识别声纹的请求，请核对后确认本次操作。' }
+          : { kind: 'ask', reason: approvalReason(root, exec) }
       }
       if (readToolMode(root) === 'auto') {
         // Preserve DSH's own decision, including any separate approval or sandbox requirement.
         issue(exec, true)
         return decision
       }
-      const op = { tool: exec.name, session: exec.agent.session.id, cwd, args: exec.arguments }
+      const pet = reviewingPetTurn(exec.agent)
+      // If DSH is already going to ask, the mirrored request is the
+      // confirmation for this pet call. Never issue two cards for one ask.
+      if (pet && decision.kind === 'ask') {
+        issue(exec)
+        return decision
+      }
+      const op = {
+        tool: exec.name,
+        session: exec.agent.session.id,
+        cwd,
+        args: exec.arguments,
+        ...(pet ? approvalContext(exec.agent, run) : {}),
+      }
       if (JSON.stringify(op).length > 1800)
         return refuse('内容过长，不能在确认框完整展示，操作已拒绝。')
       try {

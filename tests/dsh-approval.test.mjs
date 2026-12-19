@@ -2,9 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setImmediate as tick } from 'node:timers/promises'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
-import { approvalBridge } from '../plugin/approval-bridge.mjs'
+import { approvalBridge, requestDecision, clearApprovals } from '../plugin/approval-bridge.mjs'
 import { progressTracker } from '../plugin/turn.mjs'
 import { trackPetTurn } from '../plugin/computer-consent.mjs'
 const require = createRequire(import.meta.url)
@@ -105,7 +107,10 @@ for (const choice of ['allowed-once', 'rejected'])
       assert.equal(f.native.length, 1)
       assert.equal(f.panels[0].op.args.command, 'pwd')
       const view = ui.reviewDSH({ ...f.panels[0].op, nonce: randomUUID() }, cwd)
-      assert.match(view.detail, /pwd/)
+      assert.match(view.disclosure.code, /pwd/)
+      assert.ok(view.detail.includes(f.req.reason))
+      assert.doesNotMatch(view.detail, /pwd|只需在一处选择/)
+      assert.match(view.disclosure.note, /只需在一处选择/)
       assert.match(view.message, /完整权限/)
       assert.equal(view.cancelId, -1)
       f.pet.resolve(choice)
@@ -215,4 +220,185 @@ test('approval reminder survives parallel steps until every outstanding request 
   next('approval/decided', { id: 'b' })
   next('approval/decided', { id: 'a' })
   assert.deepEqual(stages, ['tool', 'approval', 'approval', 'approval', 'approval', 'tool'])
+})
+
+async function socketFixture(t) {
+  const root = realpathSync(mkdtempSync('/tmp/companion-test-'))
+  const run = join(root, 'run')
+  const work = join(run, 'work')
+  mkdirSync(work, { recursive: true })
+  const app = new EventEmitter(),
+    cards = [],
+    host = {}
+  let choice = 2
+  const modules = {
+    electron: { app },
+    './prompt': {
+      showPrompt: async (options) => {
+        cards.push(options)
+        return { response: choice }
+      },
+    },
+  }
+  Function('require', 'exports', compiled)((name) => modules[name] || require(name), host)
+  host.serveApprovals(root)
+  t.after(() => {
+    app.emit('before-quit')
+    rmSync(root, { recursive: true, force: true })
+  })
+  for (let i = 0; i < 100 && !existsSync(join(run, 'approval.key')); i++) await tick()
+  const op = {
+    cwd: work,
+    session: 'session-' + randomUUID(),
+    preset: 'workspace-write',
+    speakerScope: 'owner',
+    speakerId: 'owner',
+    tool: 'bash',
+    args: { command: 'pwd' },
+    approval: randomUUID(),
+    reason: 'inspect the directory',
+  }
+  const submit = (extra = {}, native = true) =>
+    requestDecision(run, { ...op, ...extra }, AbortSignal.timeout(4000), native)
+  const check = (extra = {}) => submit({ ...extra, approval: randomUUID(), phase: 'check' })
+  return {
+    op,
+    run,
+    host,
+    cards,
+    submit,
+    check,
+    select(i) {
+      choice = i
+    },
+  }
+}
+test('a session choice is committed only after the matching DSH decision and covers different commands', async (t) => {
+  const { submit, check, host, cards, op, select } = await socketFixture(t)
+  assert.equal(await check(), 'defer')
+  assert.equal(await submit(), 'session')
+  assert.equal(host.sessionGrantCount(), 0)
+  assert.deepEqual(cards[0].buttons, ['拒绝', '仅允许这一次', '当前会话允许'])
+  assert.equal(cards[0].defaultId, 0)
+  const queued = check({ args: { command: 'ls' } })
+  await submit({ phase: 'settle', approval: randomUUID(), outcome: 'allowed-once' })
+  assert.equal(host.sessionGrantCount(), 0)
+  await submit({ phase: 'settle', outcome: 'allowed-once' })
+  assert.equal(await queued, 'allowed-once')
+  assert.equal(cards.length, 1)
+  for (const change of [
+    { tool: 'read', args: { path: 'file' } },
+    { tool: 'cua_run_code', args: { code: 'example()' } },
+    {
+      args: { command: 'pwd', sandbox_permissions: 'danger-full-access' },
+      reason: 'escalate sandbox to danger-full-access: test',
+    },
+    { args: { command: 'pwd', sandbox_permissions: 'future' } },
+    { args: { command: 'pwd\u202E' } },
+    { args: { command: 'x'.repeat(34000) } },
+    { speakerId: randomUUID(), speakerScope: 'registered' },
+    { speakerId: 'unknown', speakerScope: 'guest' },
+    { preset: 'read-only' },
+    { preset: undefined },
+  ])
+    assert.equal(await check(change), 'defer')
+  assert.equal(await check({ cwd: op.cwd + '/other' }), false)
+  host.revokeSessionGrants()
+  assert.equal(await check(), 'defer')
+  select(1)
+  assert.equal(await submit({ approval: randomUUID() }), 'allowed-once')
+  assert.equal(await check(), 'defer')
+  select(0)
+  assert.equal(await submit({ approval: randomUUID() }), 'rejected')
+  assert.equal(host.sessionGrantCount(), 0)
+})
+test('revocation, rejection and cancellation never leave reusable grants', async (t) => {
+  const { submit, check, host, op, run } = await socketFixture(t)
+  for (const outcome of ['rejected', 'cancelled', 'unavailable', 'revoked']) {
+    const approval = randomUUID()
+    assert.equal(await submit({ approval }), 'session')
+    if (outcome === 'revoked') await clearApprovals(run, op.session)
+    await submit({
+      phase: 'settle',
+      approval,
+      outcome: outcome === 'revoked' ? 'allowed-once' : outcome,
+    })
+    assert.equal(host.sessionGrantCount(), 0)
+    assert.equal(await check(), 'defer')
+  }
+})
+test('guest computer scripts can be approved together, never covering native app and input grants', async (t) => {
+  const { op, submit, check, cards, run } = await socketFixture(t)
+  const script = {
+    tool: 'cua_run_code',
+    speakerId: 'unknown',
+    speakerScope: 'guest',
+    preset: 'read-only',
+    args: { code: 'example()' },
+    reason: '访客请求操作电脑',
+  }
+  assert.equal(await submit(script), 'session')
+  assert.match(cards[0].detail, /访客.*Read Only/)
+  assert.match(cards[0].detail, /请求说明  访客请求操作电脑/)
+  assert.doesNotMatch(cards[0].detail, /example/)
+  assert.match(cards[0].disclosure.code, /example/)
+  await submit({ phase: 'settle', outcome: 'allowed-once' })
+  for (let i = 1; i <= 32; i++)
+    assert.equal(await check({ ...script, args: { code: 'example(' + i + ')' } }), 'allowed-once')
+  assert.equal(cards.length, 1)
+  for (const tool of ['cua-app-access', 'cua-system-input', 'bash'])
+    assert.equal(await check({ ...script, tool, args: { command: 'pwd' } }), 'defer')
+  await clearApprovals(run, op.session)
+  assert.equal(await check(script), 'defer')
+})
+test('Companion-only prompts do not authorize DSH or non-pet turns, switching sessions clears the choice', async (t) => {
+  const { op, submit, check, select, cards, host } = await socketFixture(t)
+  assert.equal(await submit({}, false), true)
+  select(0)
+  assert.equal(await submit({ args: { command: 'ls' } }, false), true)
+  assert.equal(cards.length, 1)
+  assert.equal(await check(), 'defer')
+  assert.equal(await submit({ preset: undefined, speakerId: undefined }, false), false)
+  assert.equal(await submit({ session: 'session-' + randomUUID() }, false), false)
+  assert.equal(host.sessionGrantCount(), 0)
+  assert.equal(await submit({ session: op.session }, false), false)
+})
+test('only the winning pet session decision is acknowledged, and DSH receives only allowed-once', async () => {
+  for (const nativeWins of [false, true]) {
+    const f = fixture()
+    f.agent.ctx.get = () => ({ current: () => 'workspace-write' })
+    const records = []
+    const answer = Promise.withResolvers()
+    const bridge = approvalBridge(
+      f.agent,
+      '/tmp/companion-approval-test',
+      f.owner.signal,
+      () => true,
+      async (_run, op) => {
+        records.push(op)
+        if (op.phase === 'check') return 'defer'
+        return answer.promise
+      },
+    )
+    const id = randomUUID()
+    bridge.observe({
+      type: 'tool/call',
+      data: { callId: f.req.callId, name: 'bash', arguments: { command: 'pwd' } },
+    })
+    bridge.observe({ type: 'approval/asked', data: { ...f.req, id } })
+    const result = f.dispatch()
+    await tick()
+    if (nativeWins) f.remote.resolve('rejected')
+    else answer.resolve('session')
+    const outcome = await result
+    answer.resolve('session')
+    assert.equal(outcome, nativeWins ? 'rejected' : 'allowed-once')
+    bridge.observe({ type: 'approval/decided', data: { id, outcome } })
+    await tick()
+    assert.deepEqual(
+      records.filter((r) => r.phase === 'settle').map((r) => r.approval),
+      nativeWins ? [] : [id],
+    )
+    bridge.stop()
+  }
 })

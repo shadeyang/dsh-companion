@@ -144,7 +144,7 @@ test('the native review defaults to deny and never hides oversized content', () 
   const view = out.review(op, cwd)
   assert.equal(view.defaultId, view.cancelId)
   assert.deepEqual(view.buttons, ['拒绝', '仅允许这一次'])
-  assert.match(view.detail, /example.txt/)
+  assert.match(view.disclosure.code, /example.txt/)
   assert.equal(out.review({ ...op, args: { content: 'a'.repeat(2400) } }, cwd), null)
   assert.equal(out.review({ ...op, args: { path: 'a\u202eb' } }, cwd), null)
   assert.equal(out.review({ ...op, tool: 'other' }, cwd), null)
@@ -157,7 +157,7 @@ test('automatic grants cover every enabled local tool and are rechecked on dispa
     requests++
     return false
   })
-  assert.match(p.prompt({ session }), /单独批准/)
+  assert.match(p.prompt({ session }), /单次或当前会话授权/)
   saveToolMode(root, 'auto')
   assert.equal(readToolMode(root), 'auto')
   assert.match(p.prompt({ session }), /自动批准/)
@@ -177,7 +177,7 @@ test('automatic grants cover every enabled local tool and are rechecked on dispa
   assert.equal(requests, 0)
   saveToolMode(root, 'ask')
   assert.ok(p.guard(pending))
-  assert.match(p.prompt({ session }), /单独批准/)
+  assert.match(p.prompt({ session }), /单次或当前会话授权/)
   assert.equal((await p.pre(op('write'), allow)).kind, 'deny')
   assert.equal(requests, 1)
 })
@@ -243,6 +243,7 @@ test('menu choices persist without an extra approval and returning to ask takes 
   const modules = {
     electron: { app: { isPackaged: true } },
     './permissions': {},
+    './tool-approval': { revokeSessionGrants() {}, sessionGrantCount: () => 0 },
     './prompt': {
       showPrompt: async () => {
         prompts++
@@ -297,7 +298,12 @@ test('other speakers ask DSH once for tools, never inherit local automatic appro
     for (const person of ['unknown', randomUUID()]) {
       const agent = { session: { id: guestUid(root, person), header: { cwd } } }
       const call = (name, args) => ({ ...op(name, args), agent })
-      assert.match(p.prompt(agent), /DSH 逐次请求批准/)
+      assert.match(p.prompt(agent), /DSH 按当前会话的授权处理，不继承本人的自动批准/)
+      const explain = call('cua_run_code', { code: 'example()', description: '查看应用窗口' })
+      assert.match(
+        (await p.pre(explain, allow)).reason,
+        /访客请求操作电脑。模型说明「查看应用窗口」/,
+      )
       assert.equal(p.guard(call(statusName)), undefined)
       assert.equal((await p.pre(call(statusName), allow)).kind, 'allow')
       for (const name of ['bash', 'read', 'write', 'edit', 'cua_run_code']) {

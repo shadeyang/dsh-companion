@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { readToolMode, saveToolMode } from '../../../plugin/approval-mode.mjs';
 import { choose, preferences } from '../../../plugin/access.mjs';
 import { desktop } from '../../../plugin/desktop-client.mjs';
+import { revokeSessionGrants, sessionGrantCount } from './tool-approval';
 import { showPrompt } from './prompt';
 import { micStatus, requestMic } from './permissions';
 
@@ -51,6 +52,7 @@ export class Management {
   private status = '正在连接服务…';
   private running = false;
   private access?: Access;
+  private grants = 0;
   private connected = false;
   private revision = 0;
   private busy = false;
@@ -98,10 +100,12 @@ export class Management {
     if (this.revision !== revision) return;
     this.connected = connected;
     if (
+      this.grants !== sessionGrantCount() ||
       this.status !== label ||
       this.running !== up ||
       JSON.stringify(access) !== JSON.stringify(this.access)
     ) {
+      this.grants = sessionGrantCount();
       this.access = access;
       this.status = label;
       this.running = up;
@@ -114,6 +118,7 @@ export class Management {
     this.busy = true;
     this.changed();
     try {
+      revokeSessionGrants();
       await command(this.root, operation);
       if (quit) {
         app.quit();
@@ -162,6 +167,7 @@ export class Management {
         if (response !== 1) return;
       }
       choose(this.root, role, preset);
+      revokeSessionGrants();
       // Change an idle live session immediately. Never mutate an in-flight turn.
       if (active.id && active.role === role && active.current && !active.busy && this.connected) {
         const result = await desktop(join(this.root, 'run'), { op: 'apply-access', id: active.id });
@@ -242,6 +248,7 @@ export class Management {
     this.changed();
     try {
       saveToolMode(this.root, mode, group);
+      revokeSessionGrants();
     } catch {
       await showPrompt({
         message: '工具授权设置未能保存',
@@ -259,6 +266,7 @@ export class Management {
     const role = this.access?.role || 'owner';
     const selected = preferences(this.root)[role];
     const full = selected === 'danger-full-access' && (!current || current === selected);
+    const grants = sessionGrantCount();
     const auto = readToolMode(this.root) === 'auto';
     const silent = readToolMode(this.root, 'computer') === 'auto';
     return {
@@ -267,13 +275,15 @@ export class Management {
         '工具授权 · ' +
         (full
           ? 'Full Access 自动批准'
-          : role !== 'owner'
-            ? '逐次确认'
-            : auto && silent
-              ? '自动批准'
-              : !auto && !silent
-                ? '按需确认'
-                : '自定义'),
+          : grants
+            ? '本会话已允许 ' + grants + ' 项'
+            : role !== 'owner'
+              ? '逐次确认'
+              : auto && silent
+                ? '自动批准'
+                : !auto && !silent
+                  ? '按需确认'
+                  : '自定义'),
       enabled: !this.switchingApproval,
       submenu: [
         {
@@ -303,7 +313,16 @@ export class Management {
         },
         { label: '以上开关仅适用于本人非 Full Access 时', enabled: false },
         { type: 'separator' },
-        { label: '仅限 Companion · 重启后保留', enabled: false },
+        {
+          label: '撤销当前会话授权',
+          enabled: grants > 0,
+          click: () => {
+            revokeSessionGrants();
+            this.grants = 0;
+            this.changed();
+          },
+        },
+        { label: '会话授权仅本次有效，其他设置重启后保留', enabled: false },
       ],
     };
   }

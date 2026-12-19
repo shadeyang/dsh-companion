@@ -58,6 +58,7 @@ export function apply(ctx, { root }) {
       version: 2,
       speakerScopes: true,
       speakerAccess: true,
+      sessionApprovals: true,
       ...extra,
     }
     if (status === 'ready') Object.assign(data, { socket, access })

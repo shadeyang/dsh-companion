@@ -5,6 +5,10 @@ import { approvalBridge } from './approval-bridge.mjs'
 import { readToolMode } from './approval-mode.mjs'
 import { guestSession } from './speakers.mjs'
 const active = new WeakMap()
+export const reviewingPetTurn = (agent) => {
+  const turn = active.get(agent)
+  return !!turn?.bridge && !turn.signal.aborted
+}
 
 // Only a direct request for separate processes changes the normal reuse rule.
 // A new document or a new window in the same app does not require app.launch().

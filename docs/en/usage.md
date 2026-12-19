@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.3.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.4.
 
 ![Mao beside a Chinese demo conversation with the model selector, typed speaker and playback counter.](../images/mao-chat.png)
 
@@ -36,7 +36,7 @@ In full duplex mode the previous reply may continue briefly while you speak. Int
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.3 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.4 remain in Chinese. The speech model is independent of the interface language.
 - **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
 
@@ -80,7 +80,17 @@ Open the menu bar icon → DSH 权限, choose a role, then pick an available DSH
 
 **Full Access automatically approves supported actions for any role.** Companion skips prompts for commands, file operations and Computer Use. Selecting Full Access for visitors lets unrecognized voices initiate these actions, including file changes or deletion. Upgrades preserve existing selections. Review all three roles. Explicit DSH denials, unavailable services and macOS permission requirements still apply.
 
-At other access levels, 工具授权 controls the owner's command, file and Computer Use approvals. Other speakers use individual DSH approvals. Check any saved owner approval preferences when lowering access.
+At other access levels, 工具授权 controls the owner's command, file and Computer Use approvals. Other speakers use individual DSH approvals by default. Check any saved owner approval preferences when lowering access.
+
+### Allow for this session
+
+1. Check the speaker, access level, working directory and 请求说明 (request reason). The model’s description is only a summary. Select 查看授权详情 to inspect the full command, code, arguments and handling notes. Expanding or collapsing this section does not approve anything.
+2. 仅允许这一次 approves one request. 当前会话允许 covers later uses of the same tool by this speaker in this session at the same permission level. **Approving shell commands for the session includes different commands.** Computer Use scripts, reads, writes and edits each have separate grants. The original DSH app and input permission prompts retain their session options.
+3. Use 工具授权 → 撤销当前会话授权 in the menu bar to clear temporary Companion approvals. Switching conversations or speakers, changing approval preferences or quitting Companion also clears them. Revocation leaves running actions, Full Access, persistent automatic approvals, DSH grants and OS permissions unchanged.
+
+**Why does the same prompt keep appearing?** One task can run many scripts. Approving each one only once prompts for the next. The 自动 option for typed messages follows the last voice match. An unidentified speaker uses visitor permissions. Select 本人 when typing as the owner. Each new unidentified voice turn starts a separate visitor session.
+
+### Other permission checks
 
 Try “Check current CPU, memory and disk usage.” The built-in status tool uses fixed local APIs without asking to run a shell command or read a file.
 

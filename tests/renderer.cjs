@@ -114,6 +114,7 @@ app
     )
       throw Error('Rejected speech changed the microphone or submitted a message')
     console.log('PASS short input bubble and continued listening')
+    await require('./approval-card.cjs')(win)
     win.destroy()
     app.exit(0)
   })

@@ -18,7 +18,108 @@ type Operation = {
   args: Record<string, unknown>;
   session: string;
   nonce: string;
+  preset?: string;
+  speakerId?: string;
+  speakerScope?: 'owner' | 'registered' | 'guest';
 };
+
+const levels = new Map([
+  ['read-only', 'Read Only'],
+  ['workspace-write', 'Workspace Write'],
+  ['danger-full-access', 'Full Access'],
+]);
+const sessionOption = '当前会话允许';
+const choices = (eligible: boolean) =>
+  eligible ? ['拒绝', '仅允许这一次', sessionOption] : ['拒绝', '仅允许这一次'];
+
+// Scope is supplied by the authenticated, admitted pet turn, never by the renderer.
+// Only the requested level is reusable. Do not infer a wider level from free text.
+function grantScope(op: Operation, reason?: string) {
+  const { preset, speakerId, speakerScope, tool, args } = op;
+  if (
+    !preset ||
+    !levels.has(preset) ||
+    !speakerId ||
+    !speakerScope ||
+    !(speakerScope === 'owner'
+      ? speakerId === 'owner'
+      : speakerScope === 'guest'
+        ? speakerId === 'unknown'
+        : speakerScope === 'registered' && uuid.test(speakerId)) ||
+    (!labels.has(tool) && tool !== 'cua_run_code') ||
+    args.run_in_background ||
+    args.host ||
+    (tool === 'bash' && (typeof args.command !== 'string' || !args.command.trim()))
+  )
+    return null;
+  const requested = args.sandbox_permissions === undefined ? preset : args.sandbox_permissions;
+  if (typeof requested !== 'string' || !levels.has(requested)) return null;
+  if (
+    reason?.startsWith('escalate sandbox to ') &&
+    !reason.startsWith('escalate sandbox to ' + requested + ':')
+  )
+    return null;
+  if (reason?.includes('danger-full-access') && requested !== 'danger-full-access') return null;
+  const action =
+    tool === 'bash'
+      ? '所有终端命令'
+      : tool === 'cua_run_code'
+        ? '电脑操作脚本'
+        : ({ read: '文件读取', write: '文件写入', edit: '文件修改' } as Record<string, string>)[
+            tool
+          ];
+  return {
+    key: JSON.stringify([
+      op.cwd,
+      op.session,
+      speakerScope,
+      speakerId,
+      preset,
+      requested,
+      tool,
+      reason !== undefined,
+    ]),
+    hint:
+      '会话授权涵盖后续' +
+      (requested !== preset ? levels.get(requested) + ' 下的' : '') +
+      action +
+      '，可在状态栏撤销。',
+  };
+}
+
+// Kept only in the companion main process. Even a pending choice is invalidated
+// by a switch or revocation. The desktop plugin can live longer than the app.
+const grants = new Set<string>();
+let session = '';
+let revision = 0;
+type Pending = { id: string; done: Promise<void>; settle: (approved: boolean) => void };
+let pending: Pending | undefined;
+
+export const sessionGrantCount = () => grants.size;
+export function revokeSessionGrants() {
+  revision++;
+  pending?.settle(false);
+  grants.clear();
+  session = '';
+}
+
+// Only the matching DSH approval/decided event may commit a pet choice.
+// Wait briefly for that audit event before displaying another queued card.
+function awaitDecision(id: string, key: string) {
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const timer = setTimeout(() => settle(false), 2000);
+  function settle(approved: boolean) {
+    if (pending?.id !== id) return;
+    clearTimeout(timer);
+    pending = undefined;
+    if (approved) grants.add(key);
+    finish();
+  }
+  pending = { id, done, settle };
+}
 
 export function review(op: Operation, cwd: string) {
   if (
@@ -33,6 +134,7 @@ export function review(op: Operation, cwd: string) {
     Array.isArray(op.args)
   )
     return null;
+  const scope = grantScope(op);
   const args = JSON.stringify(op.args, null, 2);
   // Reject oversize, invisible and direction-changing content rather than hiding it with an ellipsis.
   if (
@@ -43,18 +145,21 @@ export function review(op: Operation, cwd: string) {
     return null;
   return {
     type: 'warning' as const,
-    title: 'DSH Companion · 单次授权',
+    title: 'DSH Companion · 工具授权',
+    scope,
     message: '允许' + labels.get(op.tool) + '吗？',
-    detail:
-      '请核对以下完整请求。结果可能发送给当前选择的 DSH 模型。\n' +
-      '工作目录  ' +
-      cwd +
-      '\n会话  ' +
-      op.session.slice(8, 16) +
-      '\n\n' +
-      args +
-      '\n\n仅对本次请求有效。拒绝、关闭或 60 秒未选择均不执行。',
-    buttons: ['拒绝', '仅允许这一次'],
+    detail: [
+      scope?.hint,
+      '操作结果可能发给所选模型。',
+      '工作目录  ' + cwd,
+      '本人  ·  会话  ' +
+        op.session.slice(8, 16) +
+        (op.preset && levels.has(op.preset) ? '  ·  ' + levels.get(op.preset) : ''),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    disclosure: { code: args, note: '拒绝、关闭或 60 秒未选择均不执行。' },
+    buttons: choices(!!scope),
     defaultId: 0,
     cancelId: 0,
     noLink: true,
@@ -64,7 +169,6 @@ export function review(op: Operation, cwd: string) {
 type NativeRequest = Operation & {
   approval: string;
   reason: string;
-  speakerScope?: 'owner' | 'registered' | 'guest';
 };
 const nativeLabels = new Map([
   ...labels,
@@ -91,19 +195,17 @@ export function reviewDSH(op: NativeRequest, cwd: string) {
     return null;
   const sessionGrant = op.tool === 'cua-app-access' || op.tool === 'cua-system-input';
   const speaker =
-    op.speakerScope === 'guest'
-      ? '未确认说话人'
-      : op.speakerScope === 'registered'
-        ? '其他登记人'
-        : '';
+    op.speakerScope === 'guest' ? '访客' : op.speakerScope === 'registered' ? '登记成员' : '本人';
   const sessionInfo = [
     speaker,
-    '会话  ' + (speaker ? op.session.slice(-8) : op.session.slice(8, 16)),
+    '会话  ' + (op.speakerScope === 'owner' ? op.session.slice(8, 16) : op.session.slice(-8)),
     nativeLabels.get(op.tool),
+    op.preset ? levels.get(op.preset) : undefined,
   ]
     .filter(Boolean)
     .join('   ·   ');
   const wide =
+    op.preset === 'danger-full-access' ||
     op.reason.includes('danger-full-access') ||
     op.args.sandbox_permissions === 'danger-full-access';
   const access =
@@ -113,7 +215,7 @@ export function reviewDSH(op: NativeRequest, cwd: string) {
         ? '允许 DSH 在本会话中直接控制键盘和鼠标吗？'
         : wide
           ? '允许本次操作以当前账户的完整权限执行吗？'
-          : '是否允许 DSH 本次' + nativeLabels.get(op.tool) + '？';
+          : '是否允许 DSH ' + nativeLabels.get(op.tool) + '？';
   const args = { ...op.args };
   let body = '';
   if (op.tool === 'bash') {
@@ -121,35 +223,55 @@ export function reviewDSH(op: NativeRequest, cwd: string) {
     body = '命令全文\n' + args.command;
     delete args.command;
   }
+  if (op.tool === 'cua_run_code' && typeof args.code === 'string') {
+    body = '操作代码\n' + args.code;
+    delete args.code;
+  }
   if (Object.keys(args).length)
     body += (body ? '\n\n其他参数\n' : '') + JSON.stringify(args, null, 2);
+  const scope = grantScope(op, op.reason);
   const detail = [
+    sessionInfo,
+    '请求说明  ' + (op.reason || nativeLabels.get(op.tool)),
+    '工作目录  ' + cwd,
     wide
-      ? '本次可访问工作区以外的文件。请核对完整操作，结果可能发给所选模型。'
+      ? '可访问工作区以外的文件，结果可能发给所选模型。'
       : sessionGrant
         ? '屏幕内容可能发给所选模型。'
         : '操作结果可能发给所选模型。',
-    sessionInfo,
-    '工作目录  ' + cwd,
-    op.reason ? '请求说明  ' + op.reason : '',
-    body,
-    '只需在一处选择。关闭或超时不会批准，若 DSH 仍在等待，可在那里处理。',
+    scope?.hint,
   ]
     .filter(Boolean)
-    .join('\n\n');
+    .join('\n');
+  const disclosure = {
+    code: body,
+    note: '只需在一处选择。关闭或超时不会批准，若 DSH 仍在等待，可在那里处理。',
+  };
+  const fullText = [detail, disclosure.code, disclosure.note].join('\n');
   // Never grant an incomplete or visually disguised operation.
   const safe =
-    detail.length <= 32768 &&
+    fullText.length <= 32768 &&
     !/[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/u.test(
-      detail,
+      fullText,
     );
   return {
     type: 'warning' as const,
     title: 'DSH Companion · DSH 授权请求',
     message: safe ? access : '操作内容无法完整显示，请在 DSH 中核对。',
-    detail: safe ? detail : sessionInfo,
+    detail: safe
+      ? detail
+      : [
+          sessionInfo,
+          op.reason && op.reason.length <= 500 && !/[\p{C}]/u.test(op.reason)
+            ? '请求说明  ' + op.reason
+            : '请求说明  请在 DSH 中核对。',
+        ].join('\n'),
+    disclosure: safe ? disclosure : undefined,
+    scope: safe ? scope : null,
     buttons: safe
-      ? ['拒绝', sessionGrant ? '允许本会话' : '仅允许这一次']
+      ? sessionGrant
+        ? ['拒绝', '允许本会话']
+        : choices(!!scope)
       : ['拒绝', '留在 DSH 处理'],
     defaultId: 0,
     cancelId: -1,
@@ -174,6 +296,7 @@ export function serveApprovals(
     if (!lstatSync(socket).isSocket()) throw Error('Unexpected file in approval socket path');
     unlinkSync(socket);
   }
+  revokeSessionGrants();
   const waiting = new Set<AbortController>();
   let tail = Promise.resolve();
   const server = createServer(async (req, res) => {
@@ -217,17 +340,55 @@ export function serveApprovals(
         if (raw.length > (native ? 262144 : 4096)) throw Error('oversize');
       }
       const operation = JSON.parse(raw);
+      if (native && operation.phase === 'clear') {
+        if (operation.session === session) revokeSessionGrants();
+        nonce = operation.nonce;
+        return;
+      }
+      if (native && operation.phase === 'settle') {
+        if (operation.session === session && pending && operation.approval === pending.id)
+          pending.settle(operation.outcome === 'allowed-once');
+        nonce = operation.nonce;
+        return;
+      }
       const cwd = realpathSync(join(run, 'work'));
       const options = native ? reviewDSH(operation, cwd) : review(operation, cwd);
       if (!options || ctl.signal.aborted) return;
       nonce = operation.nonce;
+      const key = options.scope?.key;
+      const check = native && operation.phase === 'check';
+      if (operation.phase !== undefined && !check) return;
+      if (key && operation.session !== session) {
+        revokeSessionGrants();
+        session = operation.session;
+      }
+      const generation = revision;
       const task = tail.then(async () => {
-        if (ctl.signal.aborted) return;
+        await pending?.done;
+        if (ctl.signal.aborted || Date.now() >= deadline || (key && generation !== revision))
+          return;
+        if (key && grants.has(key)) {
+          if (native) decision = 'allowed-once';
+          else once = true;
+          return;
+        }
+        if (check) return;
         const answer = await showPrompt(
           { ...options, signal: ctl.signal },
           Math.max(1, deadline - Date.now()),
         );
-        if (ctl.signal.aborted || Date.now() >= deadline) return;
+        if (ctl.signal.aborted || Date.now() >= deadline || (key && generation !== revision))
+          return;
+        if (answer.response === 2 && key) {
+          if (native) {
+            awaitDecision(operation.approval, key);
+            decision = 'session';
+          } else {
+            grants.add(key);
+            once = true;
+          }
+          return;
+        }
         if (native) {
           if (answer.response === 0) decision = 'rejected';
           if (answer.response === 1 && 'canGrant' in options && options.canGrant)
@@ -262,6 +423,7 @@ export function serveApprovals(
     writeFileSync(keyFile, key, { mode: 0o600 });
   });
   app.once('before-quit', () => {
+    revokeSessionGrants();
     for (const ctl of waiting) ctl.abort();
     server.close();
     server.closeAllConnections();
