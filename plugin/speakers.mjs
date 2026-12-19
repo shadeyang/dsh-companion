@@ -20,6 +20,10 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const label = /^[\p{L}\p{N}·][\p{L}\p{N}· _-]{0,19}$/u
 const file = (root) => join(root, 'speakers.json')
 const revision = (root) => lstatSync(file(root), { throwIfNoEntry: false, bigint: true })?.mtimeNs
+export const everydayProfiles = (root) =>
+  roster(root)
+    .filter((p) => p.everyday)
+    .map((p) => p.id)
 export const shortProfiles = (root) =>
   roster(root)
     .filter((p) => p.short)
@@ -43,6 +47,14 @@ export function roster(root) {
         label.test(p.alias) &&
         typeof p.sealed === 'string' &&
         p.sealed.length > 32 &&
+        (p.everyday === undefined ||
+          (Array.isArray(p.everyday) &&
+            p.everyday.length === 3 &&
+            p.everyday.every((x) => typeof x === 'string' && x.length > 32))) &&
+        (p.examples === undefined ||
+          (Array.isArray(p.examples) &&
+            p.examples.length === 3 &&
+            p.examples.every((x) => typeof x === 'string' && x.length > 32))) &&
         (p.short === undefined ||
           (Array.isArray(p.short) &&
             p.short.length === 3 &&
@@ -89,18 +101,31 @@ export function matchSpeaker(root, vector, codec, { voiced = 16000, recentId = n
   const unknown = { id: UNKNOWN, score: first?.score || 0 }
   if (!first || !Number.isFinite(voiced) || voiced < 2560) return unknown
   const gap = first.score - (second?.score ?? -1)
-  if (voiced >= 16000) return first.score >= 0.71 && gap >= 0.1 ? first : unknown
+  const reject = (reason) => ({ ...unknown, reason })
+  const long = voiced >= 16000
+  if (gap < 0.08 && second && long) return reject('ambiguous')
   // Supplemental templates are opt-in. Compare against the other speakers'
   // short templates too, so a strong conflicting result cannot be ignored.
   const v = normalized(vector)
-  const extra = people
-    .filter((p) => p.short)
-    .map((p) => ({
+  const support = (list) =>
+    (list || []).map((s) => cosine(v, normalized(codec.open(s)))).sort((a, b) => b - a)
+  const refs = people.map((p) => {
+    const short = support(p.short)
+    const examples = support(p.examples)
+    const everyday = support(p.everyday)
+    return {
       id: p.id,
-      score: Math.max(...p.short.map((s) => cosine(v, normalized(codec.open(s))))),
-    }))
+      short,
+      examples,
+      everyday,
+      best: Math.max(short[0] ?? -1, examples[0] ?? -1, everyday[0] ?? -1),
+    }
+  })
+  const extra = refs
+    .filter((p) => p.short.length)
+    .map((p) => ({ id: p.id, score: p.short[0] }))
     .sort((a, b) => b.score - a.score)
-  if (extra[0]?.score >= 0.78) {
+  if (!long && extra[0]?.score >= 0.78) {
     const hit = extra[0]
     const base = ranked.find((p) => p.id === hit.id)
     if (
@@ -109,18 +134,72 @@ export function matchSpeaker(root, vector, codec, { voiced = 16000, recentId = n
       hit.score - (extra[1]?.score ?? -1) < 0.1 ||
       ranked.some((p) => p.id !== hit.id && p.score > hit.score - 0.08)
     )
-      return unknown
+      return reject('ambiguous')
     return hit
   }
+  const own = refs.find((p) => p.id === first.id)
+  const other = Math.max(second?.score ?? -1, ...refs.filter((p) => p !== own).map((p) => p.best))
+  if (refs.some((p) => p !== own && p.everyday[0] >= 0.75 && p.everyday[0] > first.score - 0.05))
+    return reject('ambiguous')
   if (first.score >= 0.71 && gap >= 0.1) return first
-  if (voiced >= 3840 && first.id === recentId && first.score >= 0.65 && gap >= 0.08) return first
-  return unknown
+  if (
+    voiced >= 4800 &&
+    first.score >= 0.54 &&
+    gap >= 0.12 &&
+    own.everyday[0] >= 0.72 &&
+    own.everyday[1] >= 0.58 &&
+    own.everyday[0] - other >= 0.14
+  )
+    return { id: first.id, score: own.everyday[0] }
+  // Intermediate phrases and noisy speech often straddle the 1 s boundary.
+  // Require independent support and a clear lead over all other profiles.
+  // A single short example must never override the primary voice on long input.
+  if (voiced >= 4800 && first.score >= 0.62 && gap >= 0.14) {
+    const short = own.short
+    const examples = own.examples
+    const corroborated =
+      (short[0] >= 0.6 && short[1] >= 0.49 && short[0] - other >= 0.09) ||
+      (examples[0] >= 0.73 && examples[1] >= 0.6 && examples[0] - other >= 0.14)
+    if (corroborated && first.score - other >= 0.09) return first
+  }
+  if (!long && voiced >= 3840 && first.id === recentId && first.score >= 0.65 && gap >= 0.08)
+    return first
+  return reject(gap < 0.1 ? 'ambiguous' : 'weak')
 }
 
 export function checkShortSample(root, id, vector, codec) {
   const ranked = scores(roster(root), vector, codec)
   const own = ranked.find((p) => p.id === id)
   if (!own || own.score < 0.36 || ranked[0].score - own.score > 0.04) throw Error('SHORT_MISMATCH')
+}
+
+// Supplemental recordings are explicitly supplied by the speaker. They
+// never silently adapt to an unverified voice or replace the primary identity.
+export function changeEverydaySamples(root, id, samples, codec) {
+  const people = roster(root)
+  const person = people.find((p) => p.id === id)
+  if (!person) throw Error('MISSING_SPEAKER')
+  if (samples === null) delete person.everyday
+  else {
+    const center = template(samples)
+    const main = normalized(codec.open(person.sealed))
+    if (cosine(center, main) < 0.58) throw Error('INCONSISTENT')
+    for (const sample of samples) {
+      const v = normalized(sample)
+      const own = cosine(main, v)
+      if (
+        own < 0.45 ||
+        scores(
+          people.filter((p) => p.id !== id),
+          v,
+          codec,
+        ).some((r) => r.score > own - 0.08)
+      )
+        throw Error('INCONSISTENT')
+    }
+    person.everyday = samples.map((v) => codec.seal(normalized(v)))
+  }
+  persist(root, people)
 }
 
 export function changeShortSamples(root, id, samples, codec) {
@@ -165,7 +244,11 @@ export function updateSpeaker(root, edit, codec) {
     }
     if (!sealed) throw Error('THREE_SAMPLES')
     const short = edit.samples ? undefined : people[idx]?.short
-    people[idx < 0 ? people.length : idx] = { id, name, alias, sealed, short }
+    const examples = edit.samples
+      ? edit.samples.map((sample) => codec.seal(normalized(sample)))
+      : people[idx]?.examples
+    const everyday = edit.samples ? undefined : people[idx]?.everyday
+    people[idx < 0 ? people.length : idx] = { id, name, alias, sealed, short, examples, everyday }
   }
   persist(root, people)
 }
@@ -282,7 +365,7 @@ export async function identifySpeaker(root, samples, signal, recent) {
     const recentId = voiced < 16000 ? recent?.support(vector, version) : null
     const run = join(root, 'run')
     const key = readFileSync(join(run, 'approval.key'), 'utf8').trim()
-    const id = await new Promise((resolve, reject) => {
+    const match = await new Promise((resolve, reject) => {
       const query = request(
         {
           socketPath: join(run, 'approval.sock'),
@@ -296,7 +379,8 @@ export async function identifySpeaker(root, samples, signal, recent) {
           try {
             let raw = ''
             for await (const chunk of res) raw += chunk
-            resolve(res.statusCode === 200 ? JSON.parse(raw).id : UNKNOWN)
+            if (res.statusCode !== 200) throw Error('SPEAKER_SERVICE')
+            resolve(JSON.parse(raw))
           } catch (e) {
             reject(e)
           }
@@ -305,15 +389,20 @@ export async function identifySpeaker(root, samples, signal, recent) {
       query.on('error', reject)
       query.end(JSON.stringify({ vector, voiced, recentId }))
     })
+    const { id } = match
     if (
       (id === OWNER || uuid.test(id)) &&
       version === revision(root) &&
       publicPeople(root).some((p) => p.id === id)
     )
       return { id, voiced, vector, version }
-    return { id: UNKNOWN, voiced }
+    return { id: UNKNOWN, voiced, reason: match.reason }
   } catch (err) {
     signal.throwIfAborted()
-    return { id: UNKNOWN, voiced: err.message === 'TOO_SHORT' ? 0 : undefined }
+    return {
+      id: UNKNOWN,
+      voiced: err.message === 'TOO_SHORT' ? 0 : undefined,
+      reason: err.message === 'TOO_SHORT' ? 'short' : 'service',
+    }
   }
 }

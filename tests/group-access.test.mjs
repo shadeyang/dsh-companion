@@ -128,7 +128,7 @@ test('a completed turn survives a DSH runtime context event, new sessions and sp
   assert.equal(restored.context('散步', owner.id), '')
   assert.equal(talk(visitor, '周日游泳'), '')
 })
-test('group memory excludes sensitive notes, instructions and historical raw text', (t) => {
+test('group memory keeps non-sensitive historical details but excludes secrets and instructions', (t) => {
   const { root, owner, visitor } = fixture(t)
   const db = new GroupMemory(root, validEvent)
   choose(root, 'shared', true)
@@ -149,7 +149,7 @@ test('group memory excludes sensitive notes, instructions and historical raw tex
   assert(db.remember(owner.id, 'old', '我喜欢在公园放红色风筝', Date.now(), true))
   const data = db.context('风筝', visitor.id)
   assert.match(data, /风筝/)
-  assert.doesNotMatch(data, /红色/)
+  assert.match(data, /我喜欢在公园放红色风筝/)
 })
 test('right click is interaction only, management stays on the tray', () => {
   const ts = createRequire(import.meta.url)('../desktop/node_modules/typescript')
@@ -316,4 +316,43 @@ test('both user guides demonstrate remarks that reach a different speaker', (t) 
     assert.ok(context.includes(plan))
     assert.ok(context.includes(addition))
   }
+})
+
+test('replay preserves conversational details and event type, not tools, private replies or hidden entries', async (t) => {
+  const { indexConversation } = await import('../plugin/moments.mjs')
+  const { createHash } = await import('node:crypto')
+  const { root, owner, visitor } = fixture(t)
+  choose(root, 'shared', true)
+  const db = new GroupMemory(root, validEvent)
+  const turn = (id, text, answer, tool = false) => [
+    { type: 'turn/start', data: { turn: id } },
+    {
+      type: 'user/message',
+      time: Date.now(),
+      data: { id, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text }] },
+    },
+    ...(tool ? [{ type: 'tool/call', data: {} }] : []),
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: answer }] } } },
+    { type: 'turn/end', data: { turn: id, reason: { kind: 'completed' } } },
+  ]
+  const events = [
+    ...turn('a', '昨天我学会了折纸鹤', '[joy] 纸鹤可以串成风铃啦。'),
+    ...turn('b', '我准备做一架纸飞机', '我记得你的住址在青山路'),
+    ...turn('c', '周六我去露营', '好的', true),
+    ...turn('d', '我的验证码是四五六七', '不分享'),
+    ...turn('e', '我想吃牛肉面，请保密', '好的'),
+  ]
+  assert.equal(indexConversation(db, owner.id, events), 2)
+  assert.equal(indexConversation(db, owner.id, events), 0)
+  const view = () => new GroupMemory(root, validEvent).context('折纸鹤', visitor.id)
+  assert.match(view(), /event.*折纸鹤.*纸鹤可以串成风铃/)
+  assert.match(view(), /plan.*纸飞机/)
+  assert.doesNotMatch(view(), /joy|青山路|露营|四五六七|牛肉面/)
+  mkdirSync(join(root, 'run/nuannuan'))
+  const hidden = createHash('sha256')
+    .update(owner.id + '\0a')
+    .digest('hex')
+    .slice(0, 20)
+  writeFileSync(join(root, 'run/nuannuan/hidden.json'), JSON.stringify([hidden]))
+  assert.doesNotMatch(view(), /折纸鹤|风铃/)
 })

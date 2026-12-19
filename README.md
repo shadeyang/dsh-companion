@@ -14,7 +14,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.6.1 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.6.2 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
 2. 按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。已有可信构建的用户可直接解压并打开 App。
@@ -29,7 +29,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 | 边听边说 | 点击麦克风。语音识别与合成都在本机进行，字幕略早于声音，口型跟随播放。 |
 | 切换角色 | 在「角色资源」中下载 Haru。可单独调整角色大小、位置和对话框位置。 |
 | 区分说话人 | 在「声纹与称呼」登记，文字输入可选本人、指定对象或自动跟随语音。 |
-| 接着大家的话题聊 | 在菜单栏启用「群聊记忆 · 包括访客」。可共享经过筛选的日常对话，未识别的访客也能参与。 |
+| 接着大家的话题聊 | 在菜单栏启用「群聊记忆 · 包括访客」。可共享经过筛选的历史发言、回复与事件，未识别的访客也能参与。 |
 | 切换 DSH 权限 | 在菜单栏「DSH 权限」查看会话权限，分别设置本人、已登记成员和访客的默认档位。 |
 | 迁移分身 | 在「分身与记忆」导入自己的加密备份。默认安装不含私人分身。 |
 
@@ -37,7 +37,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 数据与授权
 
-新安装默认关闭群聊记忆，命令与文件操作逐次确认。本人和已登记成员默认使用 Workspace Write，访客使用 Read Only。启用自动批准前，请了解工具可能读写文件和执行命令。文本、语音转写、相关记忆、工具结果和获准访问的屏幕内容可能交给所选模型。请勿在 Issue 中上传数据目录、原始日志、分身、凭据或未脱敏的截图。
+新安装默认关闭群聊记忆，命令与文件操作逐次确认。本人和已登记成员默认使用 Workspace Write，访客使用 Read Only。**任何身份选择 Full Access 后，桌宠会自动批准该身份的受支持操作，包括命令、文件和电脑控制。** 访客也适用。声纹可能误认，升级前请检查已保存的档位。文本、语音转写、相关记忆、工具结果和获准访问的屏幕内容可能交给所选模型。请勿在 Issue 中上传数据目录、原始日志、分身、凭据或未脱敏的截图。
 
 ## 许可
 

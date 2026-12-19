@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { saveToolMode } from '../plugin/approval-mode.mjs'
 import { guestUid } from '../plugin/speakers.mjs'
+import { choose } from '../plugin/access.mjs'
 import { consentForProgram, trackPetTurn } from '../plugin/computer-consent.mjs'
 import { watchTurn } from '../plugin/turn-timeout.mjs'
 
@@ -54,7 +55,7 @@ function fixture(t) {
     ],
   })
   const ask = (req) => handler?.(req, () => Promise.resolve('native'))
-  return { root, agent, exec, turn, ctl, submit, observe, question, ask }
+  return { root, agent, exec, turn, ctl, submit, observe, question, ask, ctx }
 }
 test('unconfirmed and other voices leave app and input access to DSH even in silent mode', async (t) => {
   const f = fixture(t)
@@ -220,4 +221,27 @@ test('only confirmed running handles in the current pet turn suppress duplicate 
     f.turn.stop()
     assert.equal((await launch('A')).value.dispatched, true)
   }
+})
+
+test('visitor Full Access answers application and input only for the active pet and live preset', async (t) => {
+  const f = fixture(t)
+  const full = 'danger-full-access'
+  f.agent.session = { id: guestUid(f.root, 'unknown'), header: { cwd: join(f.root, 'run/work') } }
+  let current = full
+  f.ctx.get = (key) => (key === 'permissionPresets' ? { current: () => current } : undefined)
+  f.observe()
+  assert.equal(f.submit(), undefined)
+  choose(f.root, 'visitor', full)
+  const release = f.submit()
+  for (const app of [true, false]) {
+    const request = f.question(app)
+    assert.deepEqual((await f.ask(request)).answers[0].selected, ['Allow for this session'])
+  }
+  current = 'workspace-write'
+  assert.equal(await f.ask(f.question()), 'native')
+  current = full
+  choose(f.root, 'visitor', 'read-only')
+  assert.equal(await f.ask(f.question()), 'native')
+  release()
+  f.turn.stop()
 })

@@ -91,12 +91,18 @@ export function reviewDSH(op: NativeRequest, cwd: string) {
     return null;
   const sessionGrant = op.tool === 'cua-app-access' || op.tool === 'cua-system-input';
   const speaker =
-    op.speakerScope === 'guest' ? '未确认说话人' : op.speakerScope === 'registered' ? '其他登记人' : '';
+    op.speakerScope === 'guest'
+      ? '未确认说话人'
+      : op.speakerScope === 'registered'
+        ? '其他登记人'
+        : '';
   const sessionInfo = [
     speaker,
     '会话  ' + (speaker ? op.session.slice(-8) : op.session.slice(8, 16)),
     nativeLabels.get(op.tool),
-  ].filter(Boolean).join('   ·   ');
+  ]
+    .filter(Boolean)
+    .join('   ·   ');
   const wide =
     op.reason.includes('danger-full-access') ||
     op.args.sandbox_permissions === 'danger-full-access';
@@ -155,7 +161,10 @@ export function reviewDSH(op: NativeRequest, cwd: string) {
 // A separate, main-process-only socket. The renderer has no API to accept tool calls.
 export function serveApprovals(
   root: string,
-  identify?: (vector: number[], options: { voiced: number; recentId: string | null }) => string,
+  identify?: (
+    vector: number[],
+    options: { voiced: number; recentId: string | null },
+  ) => { id: string; reason?: string },
 ) {
   const run = join(root, 'run'),
     socket = join(run, 'approval.sock'),
@@ -184,8 +193,8 @@ export function serveApprovals(
           if (raw.length > 16000) throw Error('oversize');
         }
         const { vector, voiced, recentId } = JSON.parse(raw);
-        const id = identify(vector, { voiced, recentId });
-        res.writeHead(200, { 'Cache-Control': 'no-store' }).end(JSON.stringify({ id }));
+        const { id, reason } = identify(vector, { voiced, recentId });
+        res.writeHead(200, { 'Cache-Control': 'no-store' }).end(JSON.stringify({ id, reason }));
       } catch {
         res.writeHead(400).end('{}');
       }

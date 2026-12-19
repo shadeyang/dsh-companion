@@ -1,5 +1,17 @@
 # 更新记录
 
+## 3.6.2 · 2026-12-19
+
+- **升级前请核对权限。** 所有设为 Full Access 的身份均自动批准桌宠支持的操作，包括访客。修复 DSH 在此档位立即拒绝额外审批的问题。全新安装的访客仍为 Read Only。
+- 开启群聊记忆后，历史与实时对话可共享筛选后的发言、回复和具体事件。旧索引保留。操作、审批和敏感信息按规则过滤。
+- 改进短句和日常语音的声纹匹配。可以在已有声纹上补录日常说话，查看测试结果和未识别原因。
+
+### English
+
+- **Review saved presets before upgrading.** Every role assigned Full Access automatically approves supported operations, including visitors. This fixes immediate rejections of redundant prompts. Visitors on fresh installs still use Read Only.
+- Opt-in group memory now covers filtered messages, replies and events from historical and live turns. The prior index remains available for rollback.
+- Cross-check speaker templates for short and conversational speech. Add everyday samples to existing profiles and inspect test results and reasons for uncertain matches.
+
 ## 3.6.1 · 2026-12-19
 
 - 桌宠右键菜单只保留常用交互。权限、语音资源、服务和退出等操作统一放在菜单栏。

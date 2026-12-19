@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { installPolicy, statusName } from '../plugin/system-tools.mjs'
 import { guestUid } from '../plugin/speakers.mjs'
+import { choose } from '../plugin/access.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'companion-policy-'))
 const cwd = join(root, 'run/work')
@@ -404,4 +405,46 @@ test('Companion uses the active DSH computer guide only for the fixed workspace'
   assert.equal(await run(session, true), '')
   delete services.cuaAccess
   assert.equal(await run(session), '')
+})
+
+test('Full Access never manufactures a DSH ask for a visitor or locally prompts an owner', async (t) => {
+  const full = 'danger-full-access'
+  let actual = full
+  let prompts = 0
+  const p = policy(
+    async () => {
+      prompts++
+      return false
+    },
+    {
+      ...nativeServices(),
+      permissionPresets: { current: () => actual },
+    },
+  )
+  t.after(() => rmSync(join(root, 'run/access.json'), { force: true }))
+  for (const role of ['visitor', 'owner']) {
+    const agent = {
+      session: { id: role === 'owner' ? session.id : guestUid(root, 'unknown'), header: { cwd } },
+    }
+    choose(root, role, full)
+    assert.match(p.prompt(agent), /Full Access/)
+    for (const name of ['bash', 'read', 'write', 'edit', 'cua_run_code']) {
+      const exec = { ...op(name), agent }
+      assert.equal((await p.pre(exec, allow)).kind, 'allow')
+      assert.equal(p.guard(exec), undefined)
+      // Owner Computer Use goes straight to DSH's native consent handler.
+      if (role !== 'owner' || name !== 'cua_run_code') assert.ok(p.guard(exec))
+      for (const kind of ['ask', 'cancel', 'deny']) {
+        const decision = { kind }
+        assert.equal(await p.pre({ ...op(name), agent }, async () => decision), decision)
+      }
+    }
+    const changed = { ...op('read'), agent }
+    await p.pre(changed, allow)
+    actual = 'read-only'
+    assert.ok(p.guard(changed))
+    if (role === 'visitor') assert.equal((await p.pre({ ...op('bash'), agent }, allow)).kind, 'ask')
+    actual = full
+  }
+  assert.equal(prompts, 0)
 })

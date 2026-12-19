@@ -14,7 +14,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.1 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.2 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. Follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app. If you already have a trusted build, unzip and install it directly.
@@ -28,7 +28,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 | Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Switch characters | Download Haru from 角色资源. Drag and resize the character independently of the chat panel. |
-| Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share selected everyday remarks with all speakers, including unidentified visitors. |
+| Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
 | Identify speakers | Enroll a speaker in 声纹与称呼. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
@@ -37,7 +37,7 @@ The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubles
 
 ## Data and permissions
 
-New installations keep group memory off and ask before running commands or accessing files. The owner and enrolled members start with Workspace Write. Visitors start with Read Only. Automatic approval can allow commands and file changes without another prompt. The selected model may receive messages, transcripts, retrieved memories, tool output and authorized screen content. Keep private data directories, raw logs, persona exports, credentials and unredacted screenshots out of issues.
+New installations keep group memory off and ask before running commands or accessing files. The owner and enrolled members start with Workspace Write. Visitors start with Read Only. **Full Access automatically approves supported commands, file operations and Computer Use for any role, including visitors.** Voice matches can be wrong. Review saved presets before upgrading. The selected model may receive messages, transcripts, retrieved memories, tool output and authorized screen content. Keep private data directories, raw logs, persona exports, credentials and unredacted screenshots out of issues.
 
 ## Licensing
 

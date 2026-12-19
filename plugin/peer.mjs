@@ -282,9 +282,13 @@ export class Peer {
             this.send('speaker-heard', {
               text: p.alias
                 ? '当前说话人 · ' + p.alias
-                : match.voiced < 16000
-                  ? '短句未确认 · 请再多说几个字'
-                  : '未确认声纹 · 使用访客称呼',
+                : match.reason === 'service'
+                  ? '声纹服务不可用 · 本轮为访客'
+                  : match.reason === 'ambiguous'
+                    ? '多人声纹接近 · 本轮为访客'
+                    : match.voiced < 16000
+                      ? '短句未确认 · 请再多说几个字'
+                      : '声纹匹配偏低 · 本轮为访客',
             })
           }
         } else if (!input.push && !input.proactive) {

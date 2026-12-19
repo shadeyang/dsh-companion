@@ -154,7 +154,8 @@ export class Management {
       ) {
         const { response } = await showPrompt({
           message: '为' + roles[role] + '开启 Full Access？',
-          detail: '这会放宽 DSH 的文件与命令范围。声纹可能误认，成员和访客仍需逐次确认工具请求。',
+          detail:
+            '此身份发起的命令、文件修改和电脑操作将自动批准。声纹可能误认，结果可能发给当前模型。',
           buttons: ['取消', '切换权限'],
           cancelId: 0,
         });
@@ -211,7 +212,7 @@ export class Management {
         })),
         { type: 'separator' },
         { label: '刷新 DSH 权限', click: () => void this.refresh() },
-        { label: '工具自动批准仅对本人有效', enabled: false },
+        { label: 'Full Access · 所有身份自动批准', enabled: false },
       ],
     };
   }
@@ -254,12 +255,25 @@ export class Management {
   }
 
   approvalItem(): MenuItemConstructorOptions {
+    const current = this.access?.current;
+    const role = this.access?.role || 'owner';
+    const selected = preferences(this.root)[role];
+    const full = selected === 'danger-full-access' && (!current || current === selected);
     const auto = readToolMode(this.root) === 'auto';
     const silent = readToolMode(this.root, 'computer') === 'auto';
     return {
       id: 'companion-tool-approval',
       label:
-        '工具授权 · ' + (auto && silent ? '自动批准' : !auto && !silent ? '按需确认' : '自定义'),
+        '工具授权 · ' +
+        (full
+          ? 'Full Access 自动批准'
+          : role !== 'owner'
+            ? '逐次确认'
+            : auto && silent
+              ? '自动批准'
+              : !auto && !silent
+                ? '按需确认'
+                : '自定义'),
       enabled: !this.switchingApproval,
       submenu: [
         {
@@ -287,7 +301,7 @@ export class Management {
             void this.setApproval(silent ? 'ask' : 'auto', 'computer');
           },
         },
-        { label: '应用访问与系统键鼠 · 仅桌宠发起', enabled: false },
+        { label: '以上开关仅适用于本人非 Full Access 时', enabled: false },
         { type: 'separator' },
         { label: '仅限 Companion · 重启后保留', enabled: false },
       ],

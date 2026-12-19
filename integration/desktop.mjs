@@ -94,7 +94,7 @@ export function apply(ctx, { root }) {
   async function seedTopics(shared = false) {
     const soul = shared ? new GroupMemory(root, validEvent) : new Soul(root)
     const marker = shared
-      ? join(run, 'group-index.v1.json')
+      ? join(run, 'group-index.v2.json')
       : join(soul.dir, 'history-index.v1.json')
     if (!soul.enabled() || existsSync(marker)) return
     const generation = soul.generation?.()
@@ -131,7 +131,13 @@ export function apply(ctx, { root }) {
       }
     }
     if (!active()) return
-    const report = { version: 1, sessions, saved, failed }
+    const report = {
+      version: shared ? 2 : 1,
+      sessions,
+      saved,
+      failed,
+      ...(shared ? { counts: soul.counts } : {}),
+    }
     if (!failed) writeFileSync(marker, JSON.stringify(report), { flag: 'wx', mode: 0o600 })
     else console.warn('[companion] local topic scan incomplete', failed)
   }

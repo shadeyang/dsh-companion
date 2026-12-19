@@ -10,6 +10,8 @@ import {
   checkShortSample,
   changeShortSamples,
   shortProfiles,
+  everydayProfiles,
+  changeEverydaySamples,
   extractSpeaker,
   matchSpeaker,
   updateSpeaker,
@@ -32,8 +34,10 @@ let pet: BrowserWindow;
 let panel: BrowserWindow;
 export function setupSpeakers(window: BrowserWindow) {
   pet = window;
-  return (vector: number[], options: { voiced: number; recentId: string | null }) =>
-    matchSpeaker(process.env.COMPANION_ROOT!, vector, codec, options).id;
+  return (vector: number[], options: { voiced: number; recentId: string | null }) => {
+    const match = matchSpeaker(process.env.COMPANION_ROOT!, vector, codec, options);
+    return { id: match.id, reason: match.reason };
+  };
 }
 
 type Person = { id: string; name: string; alias: string };
@@ -46,6 +50,8 @@ type Screen = {
   warn?: boolean;
   record?: boolean;
   short?: boolean;
+  daily?: boolean;
+  calibrated?: string[];
   enhanced?: string[];
 };
 type Answer = { op: string; person?: Person };
@@ -104,7 +110,11 @@ function speakerStep(ui: Screen): Promise<Answer> {
         const row = add('article', content),
           box = add('div', row);
         add('strong', box, person.name + (person.id === 'owner' ? '（本人）' : ''));
-        add('small', box, '称呼 · ' + person.alias);
+        add(
+          'small',
+          box,
+          '称呼 · ' + person.alias + (ui.calibrated.includes(person.id) ? ' · 已补录日常' : ''),
+        );
         button(row, ui.enhanced.includes(person.id) ? '重录短句' : '补录短句', () =>
           send('short', person),
         );
@@ -115,7 +125,7 @@ function speakerStep(ui: Screen): Promise<Answer> {
         add(
           'p',
           content,
-          '常用短语识别不准时，可以补录三句。无法确认时使用访客身份。声纹可能误认，不能用于验证操作权限。',
+          '短句不准可补录短句。日常聊天常被识别为访客，可在「编辑」中补录日常说话。声纹可能误认，请谨慎设置 Full Access。',
         );
         button(foot, '测试声纹', () => send('test'));
       }
@@ -138,6 +148,12 @@ function speakerStep(ui: Screen): Promise<Answer> {
     const person = ui.person;
     button(foot, '返回', cancel);
     if (ui.mode === 'delete') {
+      if (ui.daily) {
+        title.textContent = '移除「' + person.name + '」的日常补录？';
+        add('p', content, '保留主声纹、短句、称呼和聊天记录。');
+        button(foot, '确认移除', () => send('remove-daily', person), 'red');
+        return;
+      }
       if (ui.short) {
         title.textContent = '移除「' + person.name + '」的补录短句？';
         add('p', content, '保留原声纹、称呼和聊天记录。');
@@ -164,18 +180,25 @@ function speakerStep(ui: Screen): Promise<Answer> {
         : person.id === 'owner'
           ? '登记本人'
           : '添加说话人';
+    if (ui.daily) title.textContent = '补录日常说话 · ' + person.name;
     if (ui.short) title.textContent = '补录短句 · ' + person.name;
-    const prompts = ui.short
-      ? ['好的', '继续', '等一下'].map(
-          (x) => '请自然说一次「' + x + '」，也可以换成自己常说的两三个字。',
-        )
-      : [
-          '今天的天气很舒服，我想出去走走，听听小鸟的声音。',
-          '早上好，我刚吃完早餐，今天有什么好玩的事情吗？',
-          '窗外的月亮又大又圆，晚风吹过树叶，特别好听。',
-        ];
+    const prompts = ui.daily
+      ? [
+          '按平时聊天的音量，自然说一句「现在帮我看一下时间」。',
+          '坐在日常使用的位置，随口问「明天会不会下雨呀」。',
+          '换个自然的语气，说一句「那就按刚才说的办吧」。',
+        ]
+      : ui.short
+        ? ['好的', '继续', '等一下'].map(
+            (x) => '请自然说一次「' + x + '」，也可以换成自己常说的两三个字。',
+          )
+        : [
+            '今天的天气很舒服，我想出去走走，听听小鸟的声音。',
+            '早上好，我刚吃完早餐，今天有什么好玩的事情吗？',
+            '窗外的月亮又大又圆，晚风吹过树叶，特别好听。',
+          ];
     let draft = () => person;
-    if (!testing && !ui.short) {
+    if (!testing && !ui.short && !ui.daily) {
       const row = add('div', content);
       row.className = 'row';
       const field = (text: string, placeholder: string, value: string) => {
@@ -194,6 +217,15 @@ function speakerStep(ui: Screen): Promise<Answer> {
         const card = add('div', content);
         card.className = 'card';
         add('small', card, '已登记 · 修改称呼无需重新录音');
+        button(
+          card,
+          ui.calibrated.includes(person.id) ? '重录日常说话' : '补录日常说话',
+          () => send('daily', person),
+          'primary',
+        );
+        if (ui.calibrated.includes(person.id))
+          button(card, '移除日常补录', () => send('clear-daily', person), 'red');
+        add('small', card, '重新登记主声纹会清除日常补录和短句。');
         button(card, '重新录制三段', () => send('again', draft()));
         if (ui.enhanced.includes(person.id)) {
           add('small', card, '重录主声纹后需重新补录短句。');
@@ -220,16 +252,23 @@ function speakerStep(ui: Screen): Promise<Answer> {
       testing
         ? '请自然说一句话，例如「早上好，你还记得该怎么称呼我吗？」'
         : prompts[count] ||
-            (ui.short
-              ? '保存后会替换之前补录的短句，保留主声纹和称呼。'
-              : '请核对上方称呼，点击保存后开始识别。'),
+            (ui.daily
+              ? '保存后替换日常补录，主声纹和短句不变。'
+              : ui.short
+                ? '保存后会替换之前补录的短句，保留主声纹和称呼。'
+                : '请核对上方称呼，点击保存后开始识别。'),
     );
     const meter = add('progress', card) as HTMLProgressElement;
     meter.id = 'meter';
     meter.value = testing ? 0 : count / 3;
     if (count === 3) {
       button(foot, '重新录制', () => send('again', draft()));
-      button(foot, ui.short ? '保存短句' : '保存登记', () => send('save', draft()), 'primary');
+      button(
+        foot,
+        ui.daily ? '保存日常补录' : ui.short ? '保存短句' : '保存登记',
+        () => send('save', draft()),
+        'primary',
+      );
     } else {
       add(
         'p',
@@ -429,6 +468,7 @@ export async function openSpeakers() {
     while (!win.isDestroyed()) {
       screen.people = publicPeople(root);
       screen.enhanced = shortProfiles(root);
+      screen.calibrated = everydayProfiles(root);
       screen.count = samples.length;
       const answer: Answer | null = await Promise.race([
         closed,
@@ -448,7 +488,7 @@ export async function openSpeakers() {
           samples = [];
           screen = { mode: answer.op, people: [], person };
         }
-        if (answer.op === 'short' || answer.op === 'again') {
+        if (answer.op === 'short' || answer.op === 'daily' || answer.op === 'again') {
           samples = [];
           screen = {
             mode: 'edit',
@@ -456,7 +496,14 @@ export async function openSpeakers() {
             person,
             record: true,
             short: answer.op === 'short' || screen.short,
+            daily: answer.op === 'daily' || screen.daily,
           };
+        }
+        if (answer.op === 'clear-daily')
+          screen = { mode: 'delete', people: [], person, daily: true };
+        if (answer.op === 'remove-daily') {
+          changeEverydaySamples(root, person.id, null, codec);
+          reset('已移除日常补录');
         }
         if (answer.op === 'clear-short') {
           screen = { mode: 'delete', people: [], person, short: true };
@@ -471,7 +518,8 @@ export async function openSpeakers() {
         }
         if (answer.op === 'save') {
           screen.person = person;
-          if (screen.short) changeShortSamples(root, person.id, samples, codec);
+          if (screen.daily) changeEverydaySamples(root, person.id, samples, codec);
+          else if (screen.short) changeShortSamples(root, person.id, samples, codec);
           else
             updateSpeaker(
               root,
@@ -530,18 +578,26 @@ export async function openSpeakers() {
           if (screen.mode === 'test') {
             const match = matchSpeaker(root, vector, codec, { voiced });
             const found = screen.people.find((p) => p.id === match.id);
+            const detail =
+              ' · 有效语音 ' +
+              (voiced / 16000).toFixed(1) +
+              ' 秒 · 相似度 ' +
+              match.score.toFixed(2);
             screen.status =
-              match.id === UNKNOWN || !found
-                ? voiced < 16000
-                  ? '短句未确认 · 可尝试补录短句'
-                  : '未确认声纹 · 访客'
-                : found.name + ' · 称呼「' + found.alias + '」 · 相似度 ' + match.score.toFixed(2);
+              (match.id === UNKNOWN || !found
+                ? match.reason === 'ambiguous'
+                  ? '多位声纹接近 · 请单独说话'
+                  : voiced < 16000
+                    ? '短句未确认 · 可补录短句'
+                    : '匹配偏低 · 可补录日常说话'
+                : found.name + ' · 称呼「' + found.alias + '」') + detail;
           } else {
             if (screen.short) {
               if (voiced >= 16000) throw Error('SHORT_LONG');
               checkShortSample(root, person.id, vector, codec);
             } else {
-              if (voiced < 28800) throw Error('TOO_SHORT');
+              if (voiced < (screen.daily ? 11200 : 28800)) throw Error('TOO_SHORT');
+              if (screen.daily) checkShortSample(root, person.id, vector, codec);
               if (samples.some((v) => cosine(v, vector) < 0.5)) throw Error('INCONSISTENT');
             }
             samples.push(vector);

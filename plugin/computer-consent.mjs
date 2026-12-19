@@ -1,3 +1,4 @@
+import { fullAccess } from './access.mjs'
 // The model cannot mark a turn. The authenticated pet request and the admitted
 // DSH user message must both refer to the same submission.
 import { approvalBridge } from './approval-bridge.mjs'
@@ -79,7 +80,8 @@ export async function dispatchPetApp(exec, next) {
 export function consentForProgram(ctx, root, exec) {
   const turn = active.get(exec.agent)
   const silent = () =>
-    !guestSession(exec.agent?.session?.id) && readToolMode(root, 'computer') === 'auto'
+    fullAccess(ctx, root, exec.agent?.session) ||
+    (!guestSession(exec.agent?.session?.id) && readToolMode(root, 'computer') === 'auto')
   if (
     !turn ||
     turn.signal.aborted ||

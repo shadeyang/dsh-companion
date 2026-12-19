@@ -1,3 +1,4 @@
+import { fullAccess } from './access.mjs'
 import { guestSession } from './speakers.mjs'
 import { requestDecision } from './approval-bridge.mjs'
 import { workspace } from './workspace.mjs'
@@ -65,6 +66,8 @@ export function installPolicy(ctx, root, approve = requestOnce) {
     })
   ctx.systemPrompt.variable('companion_tool_policy', ({ session }) => {
     if (session?.header?.cwd !== cwd || session.header.origin === 'subagent') return ''
+    if (fullAccess(ctx, root, session))
+      return '当前会话为 Full Access。直接使用本轮启用的工具，无需口头询问或额外审批。只执行用户本轮要求的操作。若工具或操作系统拒绝，说明实际原因并停止。'
     if (guestSession(session.id))
       return '当前使用其他成员或访客的操作权限。需要时直接调用已启用的工具。系统概览可直接查询，命令、文件和电脑操作由 DSH 逐次请求批准，不继承本人的自动批准。根据真实工具结果回复，拒绝或取消后停止，不要口头索取授权或猜测权限。'
     return readToolMode(root) === 'auto'
@@ -134,6 +137,8 @@ export function installPolicy(ctx, root, approve = requestOnce) {
       !tickets.delete(exec.token)
     )
       return denied
+    if (ticket.automatic === 'full')
+      return fullAccess(ctx, root, exec.agent.session) ? undefined : denied
     if (ticket.automatic && (separate(exec) || readToolMode(root) !== 'auto')) return denied
   })
   ctx.on(
@@ -151,8 +156,13 @@ export function installPolicy(ctx, root, approve = requestOnce) {
       const decision = await next()
       if (!['ask', 'allow'].includes(decision.kind)) return decision
       if (exec.signal.aborted) return { kind: 'cancel' }
+      // Full Access uses DSH's never-ask policy. Fabricating an ask here
+      // would be rejected immediately. Preserve DSH's own decision verbatim.
+      if (fullAccess(ctx, root, exec.agent.session)) {
+        issue(exec, 'full')
+        return decision
+      }
       if (separate(exec)) {
-        // Keep native restrictions and a single DSH approval, even under Full access.
         issue(exec)
         return decision.kind === 'ask'
           ? decision

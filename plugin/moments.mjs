@@ -136,7 +136,10 @@ export function indexConversation(db, session, events, limit = events.length - 1
       e.type === 'assistant/message' &&
       d.message?.content?.some((b) => b.type === 'text' && b.text?.trim())
     )
-      current.answer = true
+      current.answer = d.message.content
+        .filter((b) => b.type === 'text' && typeof b.text === 'string')
+        .map((b) => b.text)
+        .join('')
     if (e.type === 'turn/end') {
       if (
         !current.blocked &&
@@ -145,7 +148,7 @@ export function indexConversation(db, session, events, limit = events.length - 1
         Number.isSafeInteger(current.time) &&
         current.turn === d.turn &&
         d.reason?.kind === 'completed' &&
-        db.remember(session, current.id, current.input, current.time, true)
+        db.remember(session, current.id, current.input, current.time, true, current.answer)
       )
         saved++
       current = undefined

@@ -65,3 +65,18 @@ export function applyAccess(ctx, root, agent) {
   if (after.role !== before.role || after.current !== wanted) throw Error('ACCESS_UNAVAILABLE')
   return after
 }
+
+// A remembered preference alone is insufficient. Recheck DSH and the role
+// at dispatch, including for visitors explicitly configured for Full Access.
+export function fullAccess(ctx, root, session) {
+  if (!session?.id || !session.header?.cwd || session.header.origin === 'subagent') return false
+  try {
+    return (
+      session.header.cwd === workspace(join(root, 'run')) &&
+      preferences(root)[speakerRole(root, session.id)] === 'danger-full-access' &&
+      ctx?.get?.('permissionPresets')?.current(session) === 'danger-full-access'
+    )
+  } catch {
+    return false
+  }
+}
