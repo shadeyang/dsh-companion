@@ -2,13 +2,13 @@
 
 # Install DSH Companion on a Mac
 
-Start with step 1. If you already have a trusted `DSH-Companion-3.6.4-arm64.zip`, skip the build in step 2. GitHub's automatically generated source archives do not contain an app.
+Start with step 1. If you already have a trusted `DSH-Companion-3.6.5-arm64.zip`, skip the build in step 2. GitHub's automatically generated source archives do not contain an app.
 
 ## 1. Check DeepSeek Harness
 
 - In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
 - Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
-- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.6.4 was tested with DSH 0.3.0-rc.4.
+- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.6.5 was tested with DSH 0.3.0-rc.4.
 
 ## 2. Build from source
 
@@ -43,15 +43,32 @@ npm test
 
 Setup uses both npm lockfiles. The build verifies Core, prepares Electron, retrieves pinned native sherpa-onnx libraries from PyPI, compiles the voice and retrieval workers, packages the app and checks its signature. You need network access on the first build. No Python installation or existing VTuber checkout is required. Find the arm64 ZIP and its `.sha256` file in `release/`. Building leaves the installed app untouched.
 
+### Optional local self-signing
+
+A default build uses an ad hoc signature and leaves Keychain trust settings unchanged. For repeated builds on your own development Mac, review the [signing script](../../scripts/local-signing.mjs) and run these commands after installing dependencies.
+
+```sh
+npm run signing:setup
+npm run build
+codesign --verify --deep --strict "run/build.noindex/mac-arm64/DSH Companion.app"
+codesign -d -r- "run/build.noindex/mac-arm64/DSH Companion.app"
+```
+
+- Setup creates a self-signed certificate named `DSH Companion Local Code Signing` valid for about ten years. It imports the private key as non-exportable into your login keychain, removes temporary files and requests code signing trust for the current user only. macOS may ask you to confirm trust or let the system signing tool use the key. Approve only when you initiated setup or a build. Trust applies to code signed with this certificate. Protect your development account.
+- Subsequent builds check the login keychain against the public certificate at `~/Library/Application Support/DSH Companion/Signing/local-signing.cer`. The build signs native workers, frameworks, helpers and the app from the inside out. The last command should show the app identifier and a certificate requirement. An expired certificate, incomplete configuration or identity mismatch stops the build. If the trust request was interrupted, rerun setup to reuse the existing identity.
+- A change of signing identity may trigger a prompt for `DSH Companion Safe Storage`. Choose Always Allow only for your own trusted build. macOS controls [Electron’s Keychain access](https://www.electronjs.org/docs/latest/api/safe-storage) and may prompt again on future builds. Keep the voiceprint encryption key intact.
+- To revoke trust, locate this certificate in the login keychain in Keychain Access and set Code Signing under Trust to Use System Defaults. Keep the key and public certificate for reactivation. Generate a new identity on a new Mac. Keep certificates, keys, keychains and local configuration out of Git.
+- [Self-signed certificates](https://support.apple.com/en-ie/guide/keychain-access/kyca8916/mac) are for local development. Public binary releases should use a Developer ID Application certificate and Apple notarization. Never ask users to trust your personal certificate or disable system protection.
+
 ## 3. Verify and install
 
 Run this **in the directory containing the ZIP**. For builds supplied by others, verify the source of both the archive and its checksum.
 
 ```sh
-shasum -a 256 -c DSH-Companion-3.6.4-arm64.zip.sha256
+shasum -a 256 -c DSH-Companion-3.6.5-arm64.zip.sha256
 ```
 
-Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc signature and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. The packaged app runs without a separate Node.js installation, compiler or SDK.
+Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc or local self-signed identity and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. The packaged app runs without a separate Node.js installation, compiler or SDK.
 
 ## 4. First run
 

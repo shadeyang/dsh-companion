@@ -3,6 +3,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 test "$(uname -sm)" = "Darwin arm64" || { echo "Apple Silicon macOS required";exit 1; }
+identity="$(node scripts/local-signing.mjs resolve)"
+if [[ "$identity" == "-" ]];then
+  echo "Local ad hoc build (not notarized)"
+elif [[ "$identity" =~ ^[A-F0-9]{40}$ ]];then
+  echo "Pinned local code signing identity (not notarized)"
+else
+  echo "No valid signing selection"; exit 1
+fi
 mkdir -p run release
 scripts/prepare-core
 scripts/icon
@@ -19,8 +27,24 @@ app="run/build.noindex/mac-arm64/DSH Companion.app"
 mkdir -p "$app/Contents/Resources/companion/node_modules"
 cp -R run/payload/node_modules/ws "$app/Contents/Resources/companion/node_modules/"
 chmod -R a+rX "$app"
-codesign --force --deep --sign - --timestamp=none "$app"
-codesign --verify --strict --deep "$app"
+# Sign nested code before its enclosing bundle. Keep the same pinned leaf for
+# the Electron framework, helpers, and the standalone speech executables.
+sign_component() {
+  /usr/bin/codesign --force --sign "$identity" --timestamp=none "$1"
+  if [[ "$identity" != "-" ]];then
+    /usr/bin/codesign --verify --strict -R="certificate leaf = H\"$identity\"" "$1"
+  fi
+}
+frameworks="$app/Contents/Frameworks"
+electron="$frameworks/Electron Framework.framework/Versions/A"
+voice="$app/Contents/Resources/companion/voice"
+for part in "$voice"/*.dylib "$voice"/{semantic,voice} \
+  "$electron"/Libraries/*.dylib "$electron/Helpers/chrome_crashpad_handler" \
+  "$frameworks/Squirrel.framework/Versions/A/Resources/ShipIt" \
+  "$frameworks"/*.framework "$frameworks"/*.app "$app";do
+  sign_component "$part"
+done
+/usr/bin/codesign --verify --strict --deep "$app"
 cmp desktop/resources/companion.icns "$app/Contents/Resources/icon.icns"
 test -e "$app/Contents/Resources/companion/node_modules/ws/package.json"
 test -x "$app/Contents/Resources/companion/voice/voice"

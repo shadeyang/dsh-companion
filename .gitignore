@@ -16,6 +16,14 @@ coverage/
 *.pem
 *.key
 *.p12
+*.cer
+*.cert
+*.crt
+*.der
+*.pfx
+*.p8
+*.csr
+*.keychain-db
 *.mobileprovision
 *.app/
 *.onnx

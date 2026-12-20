@@ -1,6 +1,6 @@
 {
   "name": "dsh-companion",
-  "version": "3.6.4",
+  "version": "3.6.5",
   "private": true,
   "type": "module",
   "dependencies": {
@@ -12,6 +12,7 @@
     "setup": "npm ci && npm ci --prefix desktop",
     "typecheck": "bash scripts/prepare-core && npm --prefix desktop run typecheck",
     "build": "bash scripts/package-mac",
+    "signing:setup": "node scripts/local-signing.mjs setup",
     "test:app": "node tests/portable-clean.mjs",
     "test:desktop": "COMPANION_RENDER_TEST=1 node tests/portable-clean.mjs",
     "assets:offline": "node scripts/prepare-assets.mjs",

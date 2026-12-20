@@ -1,5 +1,15 @@
 # 更新记录
 
+## 3.6.5 · 2026-12-20
+
+- 新增可选的本机固定签名流程。运行一次 `npm run signing:setup`，后续构建会验证并复用当前用户的代码签名证书。默认构建仍可使用临时签名。
+- 补充首次信任、钥匙串提示、撤销和公开分发说明。证书、私钥和个人配置均不随源码发布。开发构建未经 Apple 公证。
+
+### English
+
+- Optional local signing pins a per-user code signing certificate after `npm run signing:setup`. Unconfigured builds keep ad hoc signing.
+- Documented trust prompts, Keychain access, revocation and public distribution. The repository excludes signing identities and local configuration. Development builds are not notarized.
+
 ## 3.6.4 · 2026-12-19
 
 - 桌宠授权卡新增「当前会话允许」。同一说话人后续使用同一工具、同一权限时可免重复确认，包括不同的终端命令。状态栏可撤销。
