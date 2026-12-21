@@ -201,12 +201,23 @@ test('returning to pet mode restores floating level across spaces without coveri
     isFullScreen: () => false,
     isMaximized: () => false,
     getBounds: () => ({ x: 0, y: 0, width: 900, height: 600 }),
-    setAlwaysOnTop: (...args) => { layer = args },
-    setVisibleOnAllWorkspaces: (...args) => { spaces = args },
+    setAlwaysOnTop: (...args) => {
+      layer = args
+    },
+    setVisibleOnAllWorkspaces: (...args) => {
+      spaces = args
+    },
     webContents: { send() {}, isDestroyed: () => false },
-    setBounds() {}, setBackgroundColor() {}, setOpacity() {}, setWindowButtonVisibility() {},
-    setFocusable() {}, setIgnoreMouseEvents() {}, setMenuBarVisibility() {},
-    setSkipTaskbar() {}, setMovable() {}, setResizable() {},
+    setBounds() {},
+    setBackgroundColor() {},
+    setOpacity() {},
+    setWindowButtonVisibility() {},
+    setFocusable() {},
+    setIgnoreMouseEvents() {},
+    setMenuBarVisibility() {},
+    setSkipTaskbar() {},
+    setMovable() {},
+    setResizable() {},
   }
   manager.setWindowMode('pet')
   assert.deepEqual(layer, [true, 'floating', 0])
@@ -295,7 +306,9 @@ test('confirmation cards do not lower the pet or take focus, and fail closed on 
       return { x: 0, y: 0, width: 400, height: 155 }
     }
     setBounds() {}
-    setAlwaysOnTop(...args) { this.layer = args }
+    setAlwaysOnTop(...args) {
+      this.layer = args
+    }
     setVisibleOnAllWorkspaces() {}
     async loadURL() {}
     showInactive() {
@@ -541,4 +554,50 @@ test('lookahead stays in its own audio span and silent fallback does not claim p
   assert.equal(turn.snapshot().reply, '一二三四五六七。')
   assert.equal(turn.snapshot().played, 4)
   assert.equal(turn.snapshot().missed, true)
+})
+
+test('progressive output schedules chunks contiguously and cancels every outstanding source', async (t) => {
+  const { audioManager, AudioFeed } = voice()
+  const original = globalThis.AudioContext
+  const starts = [],
+    stops = []
+  globalThis.AudioContext = class {
+    state = 'running'
+    currentTime = 0
+    async decodeAudioData() {
+      return {
+        duration: 0.64,
+        sampleRate: 16000,
+        getChannelData: () => new Float32Array(10240).fill(0.07),
+      }
+    }
+    createBufferSource() {
+      return {
+        connect() {},
+        disconnect() {},
+        start(t) {
+          starts.push(t)
+        },
+        stop() {
+          stops.push(1)
+        },
+      }
+    }
+  }
+  t.after(() => {
+    globalThis.AudioContext = original
+  })
+  const feed = new AudioFeed(3)
+  const playback = audioManager.play('AA==', () => {}, undefined, feed)
+  feed.push('AA==')
+  feed.push('AA==')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(starts.length, 3)
+  assert.equal(starts[1], starts[0] + 0.64)
+  assert.equal(starts[2], starts[1] + 0.64)
+  audioManager.stopCurrentAudioAndLipSync()
+  assert.equal(await playback, false)
+  feed.push('AA==')
+  assert.equal(stops.length, 3)
+  assert.equal(audioManager.mouthFrame().open, 0)
 })

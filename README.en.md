@@ -14,12 +14,14 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.5 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.6.6 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. Follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app. If you already have a trusted build, unzip and install it directly.
 3. The first launch downloads Mao and a background. Look for the cat in the menu bar, then ask the character to introduce itself. Speech resources download in the background.
 4. Open the **DSH Companion** workspace in DSH and look for that conversation. If DSH hasn't picked up the plugin yet, quit and reopen DSH.
+
+On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choose Serena, Vivian or lightweight MeloTTS in the 播报音色 menu. Speech synthesis runs locally.
 
 **Optional local signing.** Builds use an ad hoc signature by default. For repeated builds on one Mac, follow the [installation guide](docs/en/install.md) and run `npm run signing:setup` once to reuse your own code signing certificate. Never import another contributor’s certificate. Development builds are not notarized by Apple.
 

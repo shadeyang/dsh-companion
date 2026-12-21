@@ -6,7 +6,15 @@ import {
   installCharacter,
   catalog,
 } from '../portable/characters.mjs'
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, realpathSync, rmSync } from 'node:fs'
+import {
+  symlinkSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  existsSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { createServer } from 'node:net'
@@ -40,6 +48,13 @@ try {
   writeFileSync(join(profile, 'package.json'), '{}')
   await prepareCharacters(options)
   assert(!existsSync(join(root, 'assets/live2d-models/Haru')))
+  if (process.env.COMPANION_TEST_NATURAL) {
+    const { naturalPath, ready } = await import('../plugin/natural-settings.mjs')
+    const dir = naturalPath(process.env.COMPANION_TEST_NATURAL, payload)
+    assert(ready(dir))
+    mkdirSync(join(root, 'voice'), { recursive: true })
+    symlinkSync(dir, naturalPath(root, payload), 'dir')
+  }
   const token = await svc.command('server')
   const headers = { authorization: 'Bearer ' + token }
   const health = async () => (await fetch(base + '/health', { headers })).json()

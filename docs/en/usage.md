@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.5.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.6.
 
 ![Mao beside a Chinese demo conversation with the model selector, typed speaker and playback counter.](../images/mao-chat.png)
 
@@ -36,8 +36,10 @@ In full duplex mode the previous reply may continue briefly while you speak. Int
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.5 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.6 remain in Chinese. The speech model is independent of the interface language.
+- Open 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
 - **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
+- Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
 
 ## Continue a group conversation

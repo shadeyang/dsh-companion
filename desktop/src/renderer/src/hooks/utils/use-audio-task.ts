@@ -8,7 +8,7 @@ import { useAiState } from '@/context/ai-state-context';
 import { useSubtitle } from '@/context/subtitle-context';
 import { useChatHistory } from '@/context/chat-history-context';
 import { audioTaskQueue } from '@/utils/task-queue';
-import { audioManager } from '@/utils/audio-manager';
+import { audioManager, type AudioFeed } from '@/utils/audio-manager';
 import { showBubbleToast } from '@/components/ui/bubble-toast';
 import { useWebSocket } from '@/context/websocket-context';
 import type { Actions, DisplayText } from '@/services/websocket-service';
@@ -21,6 +21,8 @@ interface AudioTaskOptions {
   alreadyDisplayed?: boolean;
   progress?: PlaybackProgress;
   captionMs?: number;
+  feed?: AudioFeed;
+  speed?: number;
   audioBase64: string;
   volumes: number[];
   sliceLength: number;
@@ -153,9 +155,11 @@ export const useAudioTask = () => {
             }
           },
           options.progress || cues.length ? progress : undefined,
+          options.feed,
+          options.speed,
         )
         .then((played) => {
-          if (played) progress(1);
+          if (played) progress(1, 1, options.feed?.failed);
           if (played) window.dispatchEvent(new Event('companion-played'));
         })
         .catch((error) => {

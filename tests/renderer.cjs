@@ -114,6 +114,45 @@ app
     )
       throw Error('Rejected speech changed the microphone or submitted a message')
     console.log('PASS short input bubble and continued listening')
+    if (process.env.COMPANION_TEST_NATURAL) {
+      const base = 'http://127.0.0.1:' + port
+      const headers = { authorization: 'Bearer ' + process.env.COMPANION_KEY }
+      const health = async () => (await fetch(base + '/health', { headers })).json()
+      for (let i = 0; i < 100 && (await health()).voiceEngine !== 'serena'; i++) await pause(160)
+      if ((await health()).voiceEngine !== 'serena') throw Error('Serena warmup failed')
+      const result = await fetch(base + '/say', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ text: '[joy]你回来啦！今天是不是有点累了？' }),
+      })
+      if (result.status !== 202) throw Error('speech request failed')
+      await until("window.sentTypes.includes('frontend-playback-complete')")
+      await pause(220)
+      const status = await health()
+      if (!(
+        status.naturalChunks > 1 &&
+        status.naturalUtterances === 1 &&
+        status.playStarts === 1 &&
+        status.played === 1 &&
+        !status.naturalFailures &&
+        !status.busy
+      ))
+        throw Error(
+          'stream, playback or acknowledgement failed ' +
+            JSON.stringify([
+              status.naturalChunks,
+              status.naturalUtterances,
+              status.playStarts,
+              status.played,
+              status.busy,
+            ]),
+        )
+      console.log(
+        'PASS streamed Serena',
+        status.naturalChunks,
+        'chunks, one actual muted playback and acknowledgement',
+      )
+    }
     await require('./approval-card.cjs')(win)
     win.destroy()
     app.exit(0)

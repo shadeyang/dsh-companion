@@ -184,7 +184,19 @@ export class PlaybackWindow {
 
 // Synthesis starts while the model is writing. A serial promise chain bounds native worker concurrency.
 export class VoiceStream {
-  constructor({ model, speaker, signal, send, media, stats, turn, onCaption, playback, context }) {
+  constructor({
+    model,
+    speaker,
+    signal,
+    send,
+    media,
+    stats,
+    turn,
+    onCaption,
+    playback,
+    context,
+    natural,
+  }) {
     Object.assign(this, {
       model,
       speaker,
@@ -195,6 +207,7 @@ export class VoiceStream {
       turn,
       onCaption,
       playback,
+      natural,
       context,
     })
     this.raw = ''
@@ -202,7 +215,25 @@ export class VoiceStream {
     this.elapsed = 0
     this.index = 0
     this.react = director(model, context)
-    this.split = new Segments(model, (part) => this.queue(part))
+    this.split = new Segments(model, (part) => {
+      if (!this.natural) return this.queue(part)
+      clearTimeout(this.joinTimer)
+      if (this.pending) {
+        if (!part.expressions.length && part.text.length + this.pending.text.length <= 48) {
+          part = { ...this.pending, text: this.pending.text + part.text }
+          this.pending = undefined
+        } else this.releasePhrase()
+      }
+      if (part.text && part.text.length < 15) {
+        this.pending = part
+        this.joinTimer = setTimeout(() => this.releasePhrase(), 145)
+      } else this.queue(part)
+    })
+  }
+  releasePhrase() {
+    clearTimeout(this.joinTimer)
+    if (this.pending && !this.signal.aborted && !this.stale) this.queue(this.pending)
+    this.pending = undefined
   }
   queue({ text, expressions }) {
     // Publish the text once, before entering the synthesis or playback queues.
@@ -238,6 +269,42 @@ export class VoiceStream {
       expressions = []
     } while (rest)
   }
+  async naturalSpeech(spoken, packet) {
+    if (!this.natural || !/[\p{L}\p{N}]/u.test(spoken) || spoken.length > 105) return false
+    let started = false,
+      failed = false
+    const key = { stream_id: this.turn, part: packet.part }
+    try {
+      await this.natural.stream(spoken, this.signal, ({ audio, seconds }) => {
+        if (this.signal.aborted || this.stale) return
+        this.elapsed += (seconds * 1000) / packet.speech_rate
+        if (!started) {
+          const count = spoken.match(/[\p{L}\p{N}]/gu)?.length || 1
+          this.send('audio', {
+            ...packet,
+            audio,
+            progressive: true,
+            expected_seconds: Math.max(0.9, count * 0.23 + 0.35),
+            delivery: this.playback ? ++this.playback.sent : undefined,
+          })
+          started = true
+          this.stats.synth++
+          this.stats.naturalUtterances++
+        } else this.send('audio-chunk', { ...key, audio })
+      })
+    } catch {
+      failed = true
+      if (!this.signal.aborted && !this.stale && !this.warnedNatural) {
+        this.send('voice-notice', {
+          text: started ? '这句语音中断，已保留字幕' : '自然语音暂不可用，已切换轻量播报',
+        })
+        this.warnedNatural = true
+      }
+    }
+    if (this.signal.aborted || this.stale) return true
+    if (started) this.send('audio-chunk', { ...key, done: true, failed })
+    return started
+  }
   enqueue(text, expressions, spoken, span, timings) {
     const part = this.index++
     const display_text = { ...this.speaker, text }
@@ -247,6 +314,23 @@ export class VoiceStream {
         if (this.signal.aborted || this.stale) return
         if (this.playback) await this.playback.wait(this.signal)
         if (this.signal.aborted || this.stale) return
+        const packet = {
+          ...span,
+          stream_id: this.turn,
+          part,
+          display_text,
+          actions: { expressions, ...(timings.length ? { expression_cues: timings } : {}) },
+        }
+        const emotion = Object.entries(this.model?.emotionMap || {}).find(
+          ([, index]) => index === expressions.at(-1),
+        )?.[0]
+        const rate = /^(joy|smile|excited|happy|surprise|laugh)$/.test(emotion)
+          ? 1.035
+          : /^(sad|sadness|cry|fear|shy|sleepy|tears)$/.test(emotion)
+            ? 0.955
+            : 1
+        packet.speech_rate = rate
+        if (this.natural && (await this.naturalSpeech(spoken, packet))) return
         let data = { audio: null, volumes: [], slice_length: 20 }
         if (/[\p{L}\p{N}]/u.test(spoken)) {
           try {
@@ -265,16 +349,12 @@ export class VoiceStream {
           !data.audio && /[\p{L}\p{N}]/u.test(text || spoken)
             ? Math.min(6000, Math.max(1200, (text || spoken).trim().length * 120))
             : 0
-        this.elapsed += data.volumes.length * data.slice_length + caption_ms
+        this.elapsed += (data.volumes.length * data.slice_length) / rate + caption_ms
         this.send('audio', {
           ...data,
-          ...span,
-          stream_id: this.turn,
-          part,
-          display_text,
+          ...packet,
           caption_ms,
           delivery: this.playback ? ++this.playback.sent : undefined,
-          actions: { expressions, ...(timings.length ? { expression_cues: timings } : {}) },
         })
       })
       .catch((e) => {
@@ -288,11 +368,13 @@ export class VoiceStream {
   }
   flushStep() {
     if (!this.signal.aborted && !this.stale) this.split.push('', true)
+    this.releasePhrase()
   }
   async finish(answer) {
     if (!answer.startsWith(this.raw)) {
       // Divergent retry: discard speculative playback and replay the committed message only.
       this.stale = true
+      this.releasePhrase()
       this.playback?.acknowledge(this.playback.sent)
       await this.tail
       this.signal.throwIfAborted()
@@ -300,6 +382,7 @@ export class VoiceStream {
       return new VoiceStream(this).finish(answer)
     }
     this.split.push(answer.slice(this.raw.length), true)
+    this.releasePhrase()
     await this.tail
     this.signal.throwIfAborted()
     if (this.failure) throw this.failure

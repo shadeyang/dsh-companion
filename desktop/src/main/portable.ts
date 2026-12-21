@@ -10,6 +10,14 @@ import {
 import { openDownloads, releaseCheck } from './downloads';
 import { service } from '../../../portable/host.mjs';
 import { syncResources } from '../../../portable/resources.mjs';
+import { ensureNatural } from '../../../portable/natural.mjs';
+import {
+  available,
+  selectedVoice,
+  naturalPath,
+  ready as voiceReady,
+  saveVoice,
+} from '../../../plugin/natural-settings.mjs';
 import { setManager } from './management';
 import { setCompanionLayer } from './window-layer';
 
@@ -126,6 +134,32 @@ async function update(manual = false) {
       progress: ({ label, action, value, detail }) =>
         display({ title: action + ' · ' + label, detail, value }),
     });
+    if (selectedVoice(portableRoot) !== 'melo') {
+      try {
+        const installed = await ensureNatural({
+          root: portableRoot,
+          payload,
+          manual,
+          signal: controller.signal,
+          progress: ({ label, action, value, detail }) =>
+            display({ title: action + ' · ' + label, detail, value }),
+        });
+        if (installed) report.changed.push('Qwen3-TTS');
+      } catch (error) {
+        controller.signal.throwIfAborted();
+        hidden = false;
+        display({
+          title: '自然语音暂不可用',
+          detail:
+            error.message === 'DISK_SPACE'
+              ? '空间不足，请预留约 3 GB。当前可使用轻量语音。'
+              : '已保留轻量语音。请检查网络后重试，已下载的内容可继续使用。',
+          retry: true,
+          done: true,
+        });
+        return;
+      }
+    }
     const failed = report.failed;
     if (failed.length) {
       hidden = false;
@@ -246,7 +280,32 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
         : ' · 下载并切换'),
     click: () => void chooseRole(name),
   }));
+  const voice = selectedVoice(portableRoot);
+  const voices: Electron.MenuItemConstructorOptions[] = [
+    ['serena', 'Serena · 温柔自然'],
+    ['vivian', 'Vivian · 清晰明快'],
+    ['melo', 'MeloTTS · 轻量'],
+  ].map(([id, label]) => ({
+    label,
+    type: 'radio',
+    checked: voice === id,
+    enabled: id === 'melo' || available,
+    click: () => {
+      saveVoice(portableRoot, id);
+      if (id !== 'melo' && !voiceReady(naturalPath(portableRoot, payload))) void update();
+    },
+  }));
+  voices.push(
+    { type: 'separator' },
+    {
+      label: available
+        ? '自然语音在本机合成，首次下载约 1.83 GB'
+        : '自然语音需要 macOS 15 或更高版本',
+      enabled: false,
+    },
+  );
   return [
+    { label: '播报音色', submenu: voices },
     { label: '角色资源', submenu: roles },
     { label: '下载与更新设置…', click: () => void openDownloads(portableRoot, payload) },
     { label: '检查应用更新…', click: () => void releaseCheck(portableRoot, payload) },

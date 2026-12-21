@@ -69,11 +69,24 @@ export function transcription(raw) {
     .replace(/[^\p{L}\p{N}]/gu, '')
   if (!words || /^(?:[嗯唔呃啊额哦噢哎呀诶欸咳哈嘶嘘]+|u+h+|u+m+|h+m+|a+h+)$/.test(words)) return ''
   if (/^(.{1,6})\1{3,}$/u.test(words)) return ''
+  // Only correct product names in unambiguous app contexts. Never rewrite
+  // paths, quoted strings, shell input or dictation.
+  if (/[`“”"‘’/\\]|输入|命令|照抄|原样|听写|搜索|写入|密码|代码|文件名/.test(text)) return text
   return text
+    .replace(
+      /(?:捉宠|卓宠|桌重|桌虫|捉虫)(?=的?(?:语音|声纹|设置|模型|对话框|音色|表情|窗口|位置|麦克风|版本))/gu,
+      '桌宠',
+    )
+    .replace(
+      /(?:滴普西克|迪普西克|deep +seek)(?=\s*(?:harness|模型|桌面端|应用|客户端))/giu,
+      'DeepSeek',
+    )
+    .replace(/\bD[ .]+S[ .]+H\b(?=\s*(?:桌面端|权限|模型|助手|应用|设置))/giu, 'DSH')
 }
 
 export function uncertainVoice(match) {
   if (match.id !== 'unknown') return
+  if (match.reason === 'service') return '声纹服务未就绪，请检查钥匙串授权后再试'
   if (match.reason === 'ambiguous') return '声纹难以区分，请一次一人说话'
   if (match.voiced < 16000) return '短句未确认，请再多说几个字'
 }

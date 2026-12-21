@@ -1,3 +1,4 @@
+import { NaturalVoice } from './natural.mjs'
 import { accessStatus } from './access.mjs'
 import { Schedule } from './schedule.mjs'
 import { createServer } from 'node:http'
@@ -29,6 +30,10 @@ export function apply(ctx) {
     turns: 0,
     asr: 0,
     synth: 0,
+    naturalFailures: 0,
+    naturalLimits: 0,
+    naturalChunks: 0,
+    naturalUtterances: 0,
     pushes: 0,
     playStarts: 0,
     played: 0,
@@ -45,10 +50,12 @@ export function apply(ctx) {
   } catch {
     console.warn('Companion schedule unavailable')
   }
+  const natural = new NaturalVoice(root, process.env.COMPANION_PAYLOAD, stats)
   const tick = setInterval(() => {
     try {
       for (const peer of peers) peer.notifyPeople()
       schedule?.tick(peers)
+      if (peers.size) natural.refresh()
     } catch {
       console.warn('Companion skipped check-in')
     }
@@ -62,6 +69,7 @@ export function apply(ctx) {
     soul,
     assets: assets(join(root, 'assets')),
     media: new Worker(),
+    natural,
     recognition: new Worker(),
   }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 524288, perMessageDeflate: false })
@@ -115,6 +123,7 @@ export function apply(ctx) {
         workspace: current?.id,
         cwd: process.cwd(),
         ...choice.selected,
+        voiceEngine: natural.status(),
         ...stats,
       })
     }
@@ -177,6 +186,7 @@ export function apply(ctx) {
       const peer = new Peer(ws, { ...env, pet, streaming: !!pet })
       if (!peers.size)
         env.media.request({ op: 'warm' }).catch(() => console.warn('Voice will load on demand'))
+      natural.refresh()
       peers.add(peer)
       ws.once('close', () => peers.delete(peer))
     })
@@ -187,6 +197,7 @@ export function apply(ctx) {
     stopping = true
     clearInterval(tick)
     for (const peer of peers) peer.ws.terminate()
+    natural.close()
     env.media.close()
     env.recognition.close()
     wss.close()

@@ -8,6 +8,7 @@ import { setCompanionLayer } from './window-layer';
 import {
   publicPeople,
   checkShortSample,
+  ambientClip,
   changeShortSamples,
   shortProfiles,
   everydayProfiles,
@@ -115,7 +116,7 @@ function speakerStep(ui: Screen): Promise<Answer> {
           box,
           '称呼 · ' + person.alias + (ui.calibrated.includes(person.id) ? ' · 已补录日常' : ''),
         );
-        button(row, ui.enhanced.includes(person.id) ? '重录短句' : '补录短句', () =>
+        button(row, ui.enhanced.includes(person.id) ? '追加短句' : '补录短句', () =>
           send('short', person),
         );
         button(row, '编辑', () => send('edit', person));
@@ -189,9 +190,10 @@ function speakerStep(ui: Screen): Promise<Answer> {
           '换个自然的语气，说一句「那就按刚才说的办吧」。',
         ]
       : ui.short
-        ? ['好的', '继续', '等一下'].map(
-            (x) => '请自然说一次「' + x + '」，也可以换成自己常说的两三个字。',
-          )
+        ? (ui.enhanced.includes(person.id)
+            ? ['你好', '知道了', '可以']
+            : ['好的', '继续', '等一下']
+          ).map((x) => '请自然说一次「' + x + '」，也可以换成自己常说的两三个字。')
         : [
             '今天的天气很舒服，我想出去走走，听听小鸟的声音。',
             '早上好，我刚吃完早餐，今天有什么好玩的事情吗？',
@@ -219,7 +221,7 @@ function speakerStep(ui: Screen): Promise<Answer> {
         add('small', card, '已登记 · 修改称呼无需重新录音');
         button(
           card,
-          ui.calibrated.includes(person.id) ? '重录日常说话' : '补录日常说话',
+          ui.calibrated.includes(person.id) ? '追加日常说话' : '补录日常说话',
           () => send('daily', person),
           'primary',
         );
@@ -253,9 +255,9 @@ function speakerStep(ui: Screen): Promise<Answer> {
         ? '请自然说一句话，例如「早上好，你还记得该怎么称呼我吗？」'
         : prompts[count] ||
             (ui.daily
-              ? '保存后替换日常补录，主声纹和短句不变。'
+              ? '追加后保留最近 9 段日常说话，主声纹和短句不变。'
               : ui.short
-                ? '保存后会替换之前补录的短句，保留主声纹和称呼。'
+                ? '保留最近 9 段短句及其模拟底噪声纹，不保存录音。'
                 : '请核对上方称呼，点击保存后开始识别。'),
     );
     const meter = add('progress', card) as HTMLProgressElement;
@@ -457,6 +459,7 @@ export async function openSpeakers() {
         .catch(() => {});
   };
   let samples: number[][] = [];
+  const variants: number[][] = [];
   let screen: Screen = { mode: 'list', people: [] };
   try {
     await win.loadFile(file);
@@ -470,6 +473,7 @@ export async function openSpeakers() {
       screen.enhanced = shortProfiles(root);
       screen.calibrated = everydayProfiles(root);
       screen.count = samples.length;
+      variants.length = samples.length;
       const answer: Answer | null = await Promise.race([
         closed,
         wc.executeJavaScript('(' + speakerStep.toString() + ')(' + JSON.stringify(screen) + ')'),
@@ -519,7 +523,7 @@ export async function openSpeakers() {
         if (answer.op === 'save') {
           screen.person = person;
           if (screen.daily) changeEverydaySamples(root, person.id, samples, codec);
-          else if (screen.short) changeShortSamples(root, person.id, samples, codec);
+          else if (screen.short) changeShortSamples(root, person.id, samples, codec, variants);
           else
             updateSpeaker(
               root,
@@ -572,9 +576,25 @@ export async function openSpeakers() {
             screen.status = '已取消录音';
             continue;
           }
-          const { vector, voiced } = await extractSpeaker(root, payload, audio, ctl.signal).finally(
-            () => audio?.fill(0),
-          );
+          const { vector, voiced, variant } = await (async () => {
+            try {
+              const clean = await extractSpeaker(root, payload, audio, ctl.signal);
+              if (!screen.short) return { ...clean, variant: undefined };
+              if (clean.voiced >= 16000) throw Error('SHORT_LONG');
+              checkShortSample(root, person.id, clean.vector, codec);
+              const noisy = ambientClip(audio);
+              try {
+                return {
+                  ...clean,
+                  variant: (await extractSpeaker(root, payload, noisy, ctl.signal)).vector,
+                };
+              } finally {
+                noisy.fill(0);
+              }
+            } finally {
+              audio.fill(0);
+            }
+          })();
           if (screen.mode === 'test') {
             const match = matchSpeaker(root, vector, codec, { voiced });
             const found = screen.people.find((p) => p.id === match.id);
@@ -593,8 +613,7 @@ export async function openSpeakers() {
                 : found.name + ' · 称呼「' + found.alias + '」') + detail;
           } else {
             if (screen.short) {
-              if (voiced >= 16000) throw Error('SHORT_LONG');
-              checkShortSample(root, person.id, vector, codec);
+              variants.push(variant);
             } else {
               if (voiced < (screen.daily ? 11200 : 28800)) throw Error('TOO_SHORT');
               if (screen.daily) checkShortSample(root, person.id, vector, codec);

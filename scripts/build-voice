@@ -6,7 +6,7 @@ sherpa=run/sdk/sherpa_onnx
 dest=run/payload/voice
 mkdir -p "$dest"
 cp "$sherpa"/lib/{libsherpa-onnx-c-api,libonnxruntime.1.17.1}.dylib "$dest/"
-/usr/bin/clang++ -arch arm64 -mmacosx-version-min=12.0 -O2 -std=c++17 -fobjc-arc -framework Foundation -I"$sherpa/include" media/voice.mm -L"$dest" -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -o "$dest/voice"
+/usr/bin/clang++ -arch arm64 -mmacosx-version-min=12.0 -O2 -std=c++17 -fobjc-arc -framework Foundation -framework Accelerate -I"$sherpa/include" media/voice.mm -L"$dest" -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -o "$dest/voice"
 /usr/bin/swiftc -target arm64-apple-macosx12.0 -O media/semantic.swift -o "$dest/semantic"
 cp run/sdk/sherpa_onnx-1.10.46.dist-info/LICENSE run/payload/licenses/sherpa-onnx.txt
 for file in "$dest"/*; do /usr/bin/codesign --force --sign - "$file"; done

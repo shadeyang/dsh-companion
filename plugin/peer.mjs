@@ -169,7 +169,16 @@ export class Peer {
       signal.throwIfAborted()
       const text = transcription(result?.text)
       if (!text) return reject(unclearHint)
-      const match = await identifySpeaker(this.root, samples, signal, this.recentVoice)
+      let match
+      const notice = setTimeout(() => {
+        if (!signal.aborted)
+          this.send('speaker-heard', { text: '声纹确认中，如有钥匙串提示请先授权' })
+      }, 2500)
+      try {
+        match = await identifySpeaker(this.root, samples, signal, this.recentVoice)
+      } finally {
+        clearTimeout(notice)
+      }
       signal.throwIfAborted()
       const hint = uncertainVoice(match)
       if (hint) return reject(hint)
@@ -240,6 +249,7 @@ export class Peer {
         return this.stop()
       case 'playback-window':
         this.paced = this.streaming
+        this.acceptsChunks = this.streaming && m.chunks === true
         return
       case 'audio-consumed':
         if (m.stream_id === this.turnId) this.playback?.acknowledge(m.delivery)
@@ -319,11 +329,7 @@ export class Peer {
           if (registered(this.root)) {
             const p = participant(this.root, target)
             this.send('speaker-heard', {
-              text: p.alias
-                ? '当前说话人 · ' + p.alias
-                : match.reason === 'service'
-                  ? '声纹服务不可用 · 本轮为访客'
-                  : '声纹匹配偏低 · 本轮为访客',
+              text: p.alias ? '当前说话人 · ' + p.alias : '声纹匹配偏低 · 本轮为访客',
             })
           }
         } else if (!input.push && !input.proactive) {
@@ -350,6 +356,7 @@ export class Peer {
           previous: this.dialogue.record.messages.slice(-4),
           proactive: !!input.proactive,
         }
+        if (this.acceptsChunks) this.natural?.wake()
         const pipe = this.streaming
           ? new VoiceStream({
               model,
@@ -357,6 +364,7 @@ export class Peer {
               signal,
               send: this.send.bind(this),
               media: this.media,
+              natural: this.acceptsChunks ? this.natural : undefined,
               stats: this.stats,
               turn: stream_id,
               context,

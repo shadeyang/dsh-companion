@@ -76,6 +76,36 @@ export function speechClock({ mouth, step }: ReturnType<typeof speechEnvelope>) 
 
 const captionLeadSeconds = 0.45;
 
+// One feed belongs to one caption. Even if it is waiting behind other
+// captions, subsequent chunks must attach to it without adding queue tasks.
+export class AudioFeed {
+  private pending: string[] = [];
+  private wake?: () => void;
+  private ended = false;
+  failed = false;
+  constructor(readonly estimate: number) {}
+  push(audio?: string, done = false, failed = false) {
+    if (this.ended) return;
+    if (audio) this.pending.push(audio);
+    this.ended = done;
+    this.failed = failed;
+    this.wake?.();
+  }
+  async next() {
+    if (!this.pending.length && !this.ended) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => this.push(undefined, true, true), 16000);
+        this.wake = () => {
+          clearTimeout(timer);
+          this.wake = undefined;
+          resolve();
+        };
+      });
+    }
+    return this.pending.shift();
+  }
+}
+
 class AudioManager {
   private recent: { pcm: Float32Array; start: number; end: number }[] = [];
   isEcho(frame: Float32Array) {
@@ -117,31 +147,46 @@ class AudioManager {
     base64: string,
     started: () => void,
     progress?: (ratio: number, preview: number) => void,
+    feed?: AudioFeed,
+    speed = 1,
   ): Promise<boolean> {
     this.stopCurrentAudioAndLipSync();
+    const rate = Math.max(0.93, Math.min(1.07, speed));
     return new Promise((resolve, reject) => {
-      let source: AudioBufferSourceNode | undefined;
-      let timer: ReturnType<typeof setTimeout>;
-      let ticker: ReturnType<typeof setInterval> | undefined;
+      const pieces: {
+        source: AudioBufferSourceNode;
+        start: number;
+        end: number;
+        offset: number;
+        duration: number;
+        envelope: ReturnType<typeof speechEnvelope>;
+        clock: ReturnType<typeof speechClock>;
+      }[] = [];
+      let timer: ReturnType<typeof setInterval>;
       let done = false;
+      let complete = false;
+      let duration = 0;
+      let previous = 0;
       const job: NonNullable<AudioManager['current']> = {
         finish: (played) => {
           if (done) return;
           done = true;
-          clearTimeout(timer);
-          clearInterval(ticker);
-          if (source) {
-            source.onended = null;
-            if (!played && source.buffer) {
+          clearInterval(timer);
+          feed?.push(undefined, true, true);
+          for (const piece of pieces) {
+            if (!played) {
               try {
-                source.stop();
-                const last = this.recent.at(-1);
-                if (last && this.context) last.end = Math.min(last.end, this.context.currentTime);
+                piece.source.stop();
               } catch {
-                /* stopped before scheduling */
+                /* already ended */
               }
             }
-            source.disconnect();
+            piece.source.disconnect();
+          }
+          if (!played && this.context) {
+            const now = this.context.currentTime;
+            this.recent = this.recent.filter((item) => item.start <= now);
+            for (const ref of this.recent) ref.end = Math.min(ref.end, now);
           }
           this.current = undefined;
           this.reset = true;
@@ -153,50 +198,77 @@ class AudioManager {
         const ctx = (this.context ??= new AudioContext({ latencyHint: 'interactive' }));
         if (ctx.state !== 'running') await ctx.resume();
         if (done) return;
-        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-        const buffer = await ctx.decodeAudioData(bytes.buffer);
-        if (done) return;
-        const envelope = speechEnvelope(buffer.getChannelData(0), buffer.sampleRate);
-        source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        const start = ctx.currentTime + 0.025;
-        const end = start + buffer.duration;
-        const raw = buffer.getChannelData(0);
-        const pcm = new Float32Array(Math.ceil(buffer.duration * 16000));
-        for (let i = 0; i < pcm.length; i++)
-          pcm[i] = raw[Math.floor((i * buffer.sampleRate) / 16000)] || 0;
-        this.recent = [...this.recent.slice(-2), { pcm, start, end }];
+        const active = (now: number) => pieces.find((x) => x.start <= now && x.end > now);
         job.frame = () => {
-          const position = outputTime(ctx) - start;
-          if (ctx.state !== 'running' || position < 0 || position >= buffer.duration)
-            return { position, open: 0, rms: 0 };
+          const now = outputTime(ctx);
+          const x = active(now);
+          if (ctx.state !== 'running' || !x) return { position: -1, open: 0, rms: 0 };
+          const t = (now - x.start) * rate;
           return {
-            position,
-            open: sampleAt(envelope.mouth, envelope.step, position),
-            rms: sampleAt(envelope.levels, envelope.step, position),
+            position: x.offset + t,
+            open: sampleAt(x.envelope.mouth, x.envelope.step, t),
+            rms: sampleAt(x.envelope.levels, x.envelope.step, t),
           };
         };
-        source.onended = () => {
-          // Rendering finishes before the last buffered samples leave the speaker.
-          const deadline = performance.now() + 1500;
-          const drain = () => {
-            if (done) return;
-            if (outputTime(ctx) >= end || performance.now() > deadline) job.finish(true);
-            else timer = setTimeout(drain, 8);
-          };
-          drain();
+        const tick = () => {
+          if (done || ctx.state !== 'running') return;
+          const now = outputTime(ctx);
+          const last = pieces.at(-1);
+          if (complete && last && (now >= last.end || ctx.currentTime > last.end + 2)) {
+            job.finish(true);
+            return;
+          }
+          const x = active(now);
+          if (!x || !progress) return;
+          const time = (now - x.start) * rate;
+          const total = complete ? duration : Math.max(duration + 0.4, feed?.estimate || 0);
+          const ratio = (t: number) => (x.offset + x.clock(t) * x.duration) / total;
+          previous = Math.max(previous, ratio(time));
+          progress(previous, Math.max(previous, ratio(time + captionLeadSeconds)));
         };
-        source.start(start);
-        if (progress) {
-          const clock = speechClock(envelope);
-          ticker = setInterval(() => {
-            if (ctx.state !== 'running' || done) return;
-            const position = outputTime(ctx) - start;
-            if (position >= 0) progress(clock(position), clock(position + captionLeadSeconds));
-          }, 35);
+        let packet: string | undefined = base64;
+        while (packet && !done) {
+          const bytes = Uint8Array.from(atob(packet), (c) => c.charCodeAt(0));
+          const buffer = await ctx.decodeAudioData(bytes.buffer);
+          if (done) return;
+          const raw = buffer.getChannelData(0);
+          const envelope = speechEnvelope(raw, buffer.sampleRate);
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          if (source.playbackRate) source.playbackRate.value = rate;
+          source.connect(ctx.destination);
+          // Schedule on the output clock, without waiting for onended or
+          // inserting silence between consecutive chunks of a sentence.
+          const start = Math.max(
+            ctx.currentTime + (pieces.length ? 0.004 : 0.025),
+            pieces.at(-1)?.end || 0,
+          );
+          const end = start + buffer.duration / rate;
+          const pcm = new Float32Array(Math.ceil((end - start) * 16000));
+          for (let i = 0; i < pcm.length; i++)
+            pcm[i] = raw[Math.floor((i * rate * buffer.sampleRate) / 16000)] || 0;
+          const now = outputTime(ctx);
+          this.recent = this.recent.filter((x) => now - x.end < 0.42);
+          this.recent.push({ pcm, start, end });
+          pieces.push({
+            source,
+            start,
+            end,
+            offset: duration,
+            duration: buffer.duration,
+            envelope,
+            clock: speechClock(envelope),
+          });
+          duration += buffer.duration;
+          source.start(start);
+          if (pieces.length === 1) {
+            timer = setInterval(tick, 18);
+            started();
+          }
+          packet = await feed?.next();
         }
-        started();
+        complete = true;
+        tick();
       };
       run().catch((err) => {
         if (!done) {

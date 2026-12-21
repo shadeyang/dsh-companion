@@ -65,6 +65,11 @@ export interface MessageEvent {
   part?: number;
   delivery?: number;
   caption_ms?: number;
+  progressive?: boolean;
+  speech_rate?: number;
+  expected_seconds?: number;
+  done?: boolean;
+  failed?: boolean;
   tool_id: any;
   tool_name: any;
   name: any;
@@ -207,7 +212,7 @@ class WebSocketService {
   }
 
   private initializeConnection() {
-    this.sendMessage({ type: 'playback-window' });
+    this.sendMessage({ type: 'playback-window', chunks: true });
     this.sendMessage({
       type: 'fetch-backgrounds',
     });

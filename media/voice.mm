@@ -1,3 +1,4 @@
+#include "denoise.h"
 // Local, line-delimited worker. No interpreter, model download or audio files.
 #import <Foundation/Foundation.h>
 #include "sherpa-onnx/c-api/c-api.h"
@@ -32,6 +33,7 @@ static NSDictionary *recognize(NSArray *samples) {
     if (![n isKindOfClass:NSNumber.class] || !std::isfinite([n floatValue])) return fail(@"INVALID_AUDIO");
     buffer.push_back([n floatValue]);
   }
+  suppressFloor(buffer);
   auto s=SherpaOnnxCreateOfflineStream(asr);
   if (!s) return fail(@"ASR_STREAM");
   SherpaOnnxAcceptWaveformOffline(s,16000,buffer.data(),(int)buffer.size());
@@ -84,14 +86,15 @@ static NSDictionary *voiceprint(NSArray *samples) {
       return fail(@"INVALID_AUDIO");
     v.push_back([n floatValue]);
   }
+  const double threshold = speechFloor(v);
   int first=-1,last=0,speech=0;
   for(int i=0;i+320<=(int)v.size();i+=320){
     double power=0;
     for(int j=i;j<i+320;++j)power+=v[j]*v[j];
-    if(power/320>0.000016){
+    if(power/320>threshold)speech+=320;
+    if(power/320>.000016){
       if(first<0)first=i;
       last=i+320;
-      speech+=320;
     }
   }
   if(speech<2560 || last-first<2560)return fail(@"TOO_SHORT");

@@ -19,4 +19,6 @@ cp THIRD_PARTY.md "$out/licenses/"
 cp licenses/* "$out/licenses/"
 node scripts/repository.mjs "$out/repository.json"
 scripts/build-voice
+cp portable/natural.json "$out/"
+cp media/natural.py "$out/voice/"
 if [ -n "$(find "$out" -type l -print -quit)" ]; then echo 'Unexpected link';exit 1;fi

@@ -11,7 +11,7 @@ import {
 } from '@/context/websocket-context';
 import { ModelInfo, useLive2DConfig } from '@/context/live2d-config-context';
 import { useSubtitle } from '@/context/subtitle-context';
-import { audioManager } from '@/utils/audio-manager';
+import { audioManager, AudioFeed } from '@/utils/audio-manager';
 import { audioTaskQueue } from '@/utils/task-queue';
 import { useAudioTask } from '@/components/canvas/live2d';
 import { useBgUrl } from '@/context/bgurl-context';
@@ -37,6 +37,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
   const { clearResponse, setForceNewMessage, appendHumanMessage, appendAIMessage, appendOrUpdateToolCallMessage } = useChatHistory();
   const stream = useRef<string>();
   const captionPart = useRef(-1);
+  const feeds = useRef(new Map<number, AudioFeed>());
   const { addAudioTask } = useAudioTask();
   const bgUrlContext = useBgUrl();
   const { confUid, setConfName, setConfUid, setConfigFiles } = useConfig();
@@ -70,6 +71,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         replyStarted(id);
         setBackendSynthComplete(false);
         setAiState('thinking-speaking');
+        feeds.current.clear();
         audioTaskQueue.clearQueue();
         clearResponse();
         break;
@@ -89,6 +91,15 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
     switch (message.type) {
       case 'speaker-state':
         setSpeakers(message.people || [], message.lastVoice || null);
+        break;
+      case 'voice-notice':
+        if (message.text) showBubbleToast(message.text,'info',3000);
+        break;
+      case 'audio-chunk':
+        if (message.stream_id === stream.current && message.part !== undefined) {
+          feeds.current.get(message.part)?.push(message.audio,message.done,message.failed);
+          if(message.done) feeds.current.delete(message.part);
+        }
         break;
       case 'voice-rejected':
         voiceHint(message.text || '没听清，请再说一次');
@@ -186,6 +197,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           if (message.reason) spokenTurn.interrupt();
           else if (message.stream_id) spokenTurn.retry(message.stream_id);
           taskProgress();
+          feeds.current.clear();
           audioTaskQueue.clearQueue();
           audioManager.stopCurrentAudioAndLipSync();
           clearResponse();
@@ -209,7 +221,11 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           console.log('Audio playback intercepted. Sentence:', message.display_text?.text);
         } else {
           console.log("actions", message.actions);
+          const feed = message.progressive ? new AudioFeed(message.expected_seconds || 1) : undefined;
+          if (feed && message.part !== undefined) feeds.current.set(message.part,feed);
           addAudioTask({
+            feed,
+            speed:message.speech_rate,
             streamId: message.stream_id,
             part: message.part,
             progress: spokenTurn.bind(message.stream_id, message.caption_part ?? message.part,
@@ -375,6 +391,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         taskProgress();
         stopMic();
         stream.current = undefined;
+        feeds.current.clear();
         audioTaskQueue.clearQueue();
         audioManager.stopCurrentAudioAndLipSync();
       }

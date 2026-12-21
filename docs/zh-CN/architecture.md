@@ -71,6 +71,7 @@ sequenceDiagram
 - [语音片段检测](../../desktop/src/renderer/src/utils/speech-segment.ts)累计有效人声，排除回声和前后静音。约 250 毫秒是第一道时长门槛，连续性和置信度也需要达标。[本机输入检查](../../plugin/speech-input.mjs)再过滤嘶声、削波、持续单音、无效转写和难以区分的声纹。语音识别与合成使用独立进程。只有通过检查才会提交新一轮并打断旧播报。关闭麦克风、切换会话或发送文字会取消仍在识别的输入。
 - [桌面连接](../../plugin/desktop-client.mjs)通过本机 Unix 套接字发出请求，检查工作区与连接信息，用逐行 JSON 返回文字增量和状态。仅在桌面端不存在或连接建立前确认其离线时，才转交独立 Agent。已提交的请求发生断连时不会自动重发，避免同一工具执行两次。
 - [会话执行](../../plugin/turn.mjs)将可见回答送入[语音流](../../plugin/voice.mjs)，推理与内部事件留在 DSH。[播放进度](../../desktop/src/renderer/src/utils/spoken-turn.ts)按流与片段编号更新，允许字幕预读最多三个可读字符。[音频管理](../../desktop/src/renderer/src/utils/audio-manager.ts)按实际播放更新口型，打断后停止旧音频。
+- [自然语音进程](../../plugin/natural.mjs)只通过本机管道接收文本，使用[离线 MLX 推理](../../media/natural.py)。播放器按同一个音频时钟调度每句的连续音频块，打断时停止全部预排音频。每句仅回执一次。模型与运行环境由[资源管理器](../../portable/natural.mjs)校验、试运行后启用。
 - [超时策略](../../plugin/turn-timeout.mjs)按有效事件刷新。模型无进展 3 分钟、工具或审批无进展 6 分钟会终止该轮，整轮上限 30 分钟。工具自身的审批期限可能更短。进度气泡与连接保活不会重置这些期限。
 
 ## 桌面端与独立模式

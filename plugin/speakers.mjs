@@ -32,7 +32,7 @@ export const registered = (root) => !!root && existsSync(file(root))
 export function roster(root) {
   if (!registered(root)) return []
   const info = lstatSync(file(root))
-  if (!info.isFile() || info.size > 2000000) throw Error('BAD_ROSTER')
+  if (!info.isFile() || info.size > 8000000) throw Error('BAD_ROSTER')
   const data = JSON.parse(readFileSync(file(root), 'utf8'))
   if (
     data.version !== 1 ||
@@ -51,6 +51,17 @@ export function roster(root) {
           (Array.isArray(p.everyday) &&
             p.everyday.length === 3 &&
             p.everyday.every((x) => typeof x === 'string' && x.length > 32))) &&
+        (p.shortNoise === undefined ||
+          (Array.isArray(p.shortNoise) &&
+            p.shortNoise.length === (p.shortHistory?.length || 0) + 3 &&
+            p.shortNoise.every((x) => x === null || (typeof x === 'string' && x.length > 32)))) &&
+        ['shortHistory', 'everydayHistory'].every(
+          (key) =>
+            p[key] === undefined ||
+            (Array.isArray(p[key]) &&
+              [3, 6].includes(p[key].length) &&
+              p[key].every((x) => typeof x === 'string' && x.length > 32)),
+        ) &&
         (p.examples === undefined ||
           (Array.isArray(p.examples) &&
             p.examples.length === 3 &&
@@ -110,21 +121,42 @@ export function matchSpeaker(root, vector, codec, { voiced = 16000, recentId = n
   const support = (list) =>
     (list || []).map((s) => cosine(v, normalized(codec.open(s)))).sort((a, b) => b - a)
   const refs = people.map((p) => {
-    const short = support(p.short)
+    const short = [...(p.shortHistory || []), ...(p.short || [])].map((s) =>
+      cosine(v, normalized(codec.open(s))),
+    )
+    // Use a noisy variant only with corroboration from the same clean clip.
+    let noisy = -1,
+      paired = -1
+    if (!long)
+      p.shortNoise?.forEach((sealed, i) => {
+        if (!sealed) return
+        const score = cosine(v, normalized(codec.open(sealed)))
+        if (score > noisy) {
+          noisy = score
+          paired = short[i] ?? -1
+        }
+      })
+    short.sort((a, b) => b - a)
     const examples = support(p.examples)
-    const everyday = support(p.everyday)
+    const everyday = support(p.everyday?.concat(p.everydayHistory || []))
     return {
       id: p.id,
       short,
+      noisy,
+      paired,
       examples,
       everyday,
-      best: Math.max(short[0] ?? -1, examples[0] ?? -1, everyday[0] ?? -1),
+      best: Math.max(noisy, short[0] ?? -1, examples[0] ?? -1, everyday[0] ?? -1),
     }
   })
   const extra = refs
     .filter((p) => p.short.length)
     .map((p) => ({ id: p.id, score: p.short[0] }))
     .sort((a, b) => b.score - a.score)
+  const own = refs.find((p) => p.id === first.id)
+  const other = Math.max(second?.score ?? -1, ...refs.filter((p) => p !== own).map((p) => p.best))
+  if (!long && refs.some((p) => p.id !== first.id && p.noisy >= 0.84 && p.noisy > own.noisy - 0.12))
+    return reject('ambiguous')
   if (!long && extra[0]?.score >= 0.78) {
     const hit = extra[0]
     const base = ranked.find((p) => p.id === hit.id)
@@ -137,8 +169,17 @@ export function matchSpeaker(root, vector, codec, { voiced = 16000, recentId = n
       return reject('ambiguous')
     return hit
   }
-  const own = refs.find((p) => p.id === first.id)
-  const other = Math.max(second?.score ?? -1, ...refs.filter((p) => p !== own).map((p) => p.best))
+  if (
+    !long &&
+    voiced >= 4800 &&
+    own.noisy >= 0.84 &&
+    own.paired >= 0.62 &&
+    first.score >= 0.4 &&
+    gap >= 0.15 &&
+    own.noisy - other >= 0.14 &&
+    own.paired - other >= 0.08
+  )
+    return { id: first.id, score: own.noisy }
   if (refs.some((p) => p !== own && p.everyday[0] >= 0.75 && p.everyday[0] > first.score - 0.05))
     return reject('ambiguous')
   if (first.score >= 0.71 && gap >= 0.1) return first
@@ -179,8 +220,10 @@ export function changeEverydaySamples(root, id, samples, codec) {
   const people = roster(root)
   const person = people.find((p) => p.id === id)
   if (!person) throw Error('MISSING_SPEAKER')
-  if (samples === null) delete person.everyday
-  else {
+  if (samples === null) {
+    delete person.everyday
+    delete person.everydayHistory
+  } else {
     const center = template(samples)
     const main = normalized(codec.open(person.sealed))
     if (cosine(center, main) < 0.58) throw Error('INCONSISTENT')
@@ -197,19 +240,59 @@ export function changeEverydaySamples(root, id, samples, codec) {
       )
         throw Error('INCONSISTENT')
     }
+    if (person.everyday)
+      person.everydayHistory = [...(person.everydayHistory || []), ...person.everyday].slice(-6)
     person.everyday = samples.map((v) => codec.seal(normalized(v)))
   }
   persist(root, people)
 }
 
-export function changeShortSamples(root, id, samples, codec) {
+// Generate one reference only during explicit enrollment. Never learn from
+// unattended conversations. Both recordings are discarded after extraction.
+export function ambientClip(samples) {
+  // Enrollment lasts three seconds, whereas the VAD passes a shorter clip.
+  // Do not turn the two seconds around a word into continuous synthetic hiss.
+  let start = -1,
+    end = 0
+  for (let i = 0; i + 320 <= samples.length; i += 320) {
+    let power = 0
+    for (let j = i; j < i + 320; j++) power += samples[j] * samples[j]
+    if (power / 320 > 0.000016) {
+      if (start === -1) start = i
+      end = i + 320
+    }
+  }
+  const clip = samples.slice(Math.max(0, start - 1280), end + 1280)
+  const rms = Math.sqrt(clip.reduce((sum, x) => sum + x * x, 0) / clip.length)
+  let state = 17431
+  const random = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) + 1) / 4294967297
+  return clip.map((x) => {
+    const noise = Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random())
+    return Math.max(-1, Math.min(1, x + noise * rms * 0.1))
+  })
+}
+
+export function changeShortSamples(root, id, samples, codec, variants) {
   const people = roster(root)
   const person = people.find((p) => p.id === id)
   if (!person) throw Error('MISSING_SPEAKER')
-  if (samples === null) delete person.short
-  else {
+  if (samples === null) {
+    delete person.short
+    delete person.shortHistory
+    delete person.shortNoise
+  } else {
     if (!Array.isArray(samples) || samples.length !== 3) throw Error('THREE_SAMPLES')
     for (const sample of samples) checkShortSample(root, id, sample, codec)
+    if (variants && variants.length !== 3) throw Error('THREE_SAMPLES')
+    const prior =
+      person.shortNoise ||
+      Array(person.short ? 3 + (person.shortHistory?.length || 0) : 0).fill(null)
+    person.shortNoise = [
+      ...prior,
+      ...samples.map((_, i) => (variants?.[i] ? codec.seal(normalized(variants[i])) : null)),
+    ].slice(-9)
+    if (person.short)
+      person.shortHistory = [...(person.shortHistory || []), ...person.short].slice(-6)
     person.short = samples.map((v) => codec.seal(normalized(v)))
   }
   persist(root, people)
@@ -248,7 +331,21 @@ export function updateSpeaker(root, edit, codec) {
       ? edit.samples.map((sample) => codec.seal(normalized(sample)))
       : people[idx]?.examples
     const everyday = edit.samples ? undefined : people[idx]?.everyday
-    people[idx < 0 ? people.length : idx] = { id, name, alias, sealed, short, examples, everyday }
+    const shortNoise = edit.samples ? undefined : people[idx]?.shortNoise
+    const shortHistory = edit.samples ? undefined : people[idx]?.shortHistory
+    const everydayHistory = edit.samples ? undefined : people[idx]?.everydayHistory
+    people[idx < 0 ? people.length : idx] = {
+      id,
+      name,
+      alias,
+      sealed,
+      short,
+      examples,
+      everyday,
+      shortNoise,
+      shortHistory,
+      everydayHistory,
+    }
   }
   persist(root, people)
 }
@@ -336,9 +433,17 @@ export class RecentVoice {
     this.#last = undefined
   }
   remember(id, vector, version, now = Date.now()) {
+    const previous = this.#last
     this.clear()
     if (id === UNKNOWN) return
-    this.#last = { id, vector: normalized(vector), version, time: now }
+    const prior =
+      previous?.id === id &&
+      previous.version === version &&
+      now >= previous.time &&
+      now - previous.time < 45000
+        ? { vector: previous.vector, time: previous.time }
+        : undefined
+    this.#last = { id, vector: normalized(vector), version, time: now, prior }
     this.#timer = setTimeout(() => this.clear(), 45000)
     this.#timer.unref?.()
   }
@@ -348,7 +453,14 @@ export class RecentVoice {
       this.clear()
       return null
     }
-    return cosine(normalized(vector), last.vector) >= 0.62 ? last.id : null
+    const v = normalized(vector)
+    if (cosine(v, last.vector) >= 0.62) return last.id
+    return last.prior &&
+      now - last.prior.time < 45000 &&
+      cosine(v, last.prior.vector) >= 0.7 &&
+      cosine(v, last.vector) >= 0.55
+      ? last.id
+      : null
   }
 }
 // The DSH worker has no decryption API. The local socket returns only a match ID.
@@ -373,7 +485,7 @@ export async function identifySpeaker(root, samples, signal, recent) {
           method: 'POST',
           agent: false,
           headers: { authorization: 'Bearer ' + key },
-          signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
         },
         async (res) => {
           try {
@@ -390,13 +502,11 @@ export async function identifySpeaker(root, samples, signal, recent) {
       query.end(JSON.stringify({ vector, voiced, recentId }))
     })
     const { id } = match
-    if (
-      (id === OWNER || uuid.test(id)) &&
-      version === revision(root) &&
-      publicPeople(root).some((p) => p.id === id)
-    )
+    if (version !== revision(root)) throw Error('SPEAKER_CHANGED')
+    if (id === UNKNOWN) return { id: UNKNOWN, voiced, reason: match.reason }
+    if ((id === OWNER || uuid.test(id)) && publicPeople(root).some((p) => p.id === id))
       return { id, voiced, vector, version }
-    return { id: UNKNOWN, voiced, reason: match.reason }
+    throw Error('SPEAKER_SERVICE')
   } catch (err) {
     signal.throwIfAborted()
     return {

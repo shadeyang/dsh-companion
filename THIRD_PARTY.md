@@ -11,6 +11,7 @@
 | sherpa-onnx | [1.10.46](https://pypi.org/project/sherpa-onnx/1.10.46/)，构建时提取 C API、运行库和 LICENSE。 |
 | ONNX Runtime、Silero VAD、vad-web | 见 licenses 目录。 |
 | 合成、识别、声纹模型 | 来自 [sherpa-onnx 发布资源](https://github.com/k2-fsa/sherpa-onnx/releases)，见 portable/voice.json 和 portable/resources.mjs。模型单独下载，适用各自上游授权。 |
+| 自然语音 | [Qwen3-TTS 0.6B MLX 4-bit](https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit)、[Python 独立运行环境](https://github.com/astral-sh/python-build-standalone)、[MLX Audio](https://pypi.org/project/mlx-audio/) 及其依赖由用户的 Mac 在运行时下载，具体来源和摘要见 [资源清单](portable/natural.json)。各组件遵循其上游许可，运行环境保留各包附带的声明。 |
 | DeepSeek Harness | 用户自行安装、登录和配置。未包含官方应用或账号。 |
 
 ## Cubism Core 与可选素材

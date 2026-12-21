@@ -1,5 +1,15 @@
 # 更新记录
 
+## 3.6.6 · 2026-12-21
+
+- 钥匙串等待超时或声纹服务异常时，只显示气泡，不以访客发起对话。支持追加日常语音和短句，补录时在本机生成带模拟底噪的短句特征。增加转写降噪与桌宠相关名称纠正。
+- macOS 15 及以上支持本地 Qwen3-TTS 流式播报。可在「播报音色」选择 Serena、Vivian、MeloTTS。音色选择会保留。自然语音资源独立下载并校验。
+
+### English
+
+- Keychain delays and voice service failures no longer create guest turns. Enrollment can retain multiple sets of conversational and short samples. New short samples include simulated-noise references. Added ASR noise suppression and contextual name corrections.
+- Stream local Qwen3-TTS on macOS 15 and newer. Choose Serena, Vivian or MeloTTS in the menu bar. Speech preferences persist. The app verifies and installs the model separately.
+
 ## 3.6.5 · 2026-12-20
 
 - 新增可选的本机固定签名流程。运行一次 `npm run signing:setup`，后续构建会验证并复用当前用户的代码签名证书。默认构建仍可使用临时签名。
