@@ -2,13 +2,33 @@
 
 # Install DSH Companion on a Mac
 
-Start with step 1. If you already have a trusted `DSH-Companion-3.7.5-arm64.zip`, skip the build in step 2. GitHub's automatically generated source archives do not contain an app.
+Start with step 1. If the [Releases](https://github.com/shadeyang/dsh-companion/releases) page has a stable version, install it as described in [Download a release](#download-a-release) and skip step 2; otherwise build from source. GitHub's automatically generated source archives do not contain an app.
 
 ## 1. Check DeepSeek Harness
 
 - In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
 - Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
 - Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.7.5 was tested with DSH 0.3.0-rc.4.
+
+## Download a release
+
+The repository's [Releases](https://github.com/shadeyang/dsh-companion/releases) page publishes packages built by GitHub Actions from version tags. Each stable release provides `DSH-Companion-<version>-arm64.zip` and a matching `.sha256` file. It requires an **Apple silicon (arm64)** Mac, macOS 13 or later and step 1 first. Do not download GitHub's automatically generated **Source code** archives: they contain source only, not the app.
+
+**Signing and notarization.** Automated builds use an ad hoc signature. They are not signed with a Developer ID and not notarized by Apple. When you open a quarantined download for the first time, macOS blocks it and says it cannot verify the developer or check for malicious software. Confirm that the source is trustworthy and the checksum matches, then use one of these options:
+
+1. Open System Settings → Privacy & Security, click **Open Anyway** for the blocked app and confirm. On older macOS versions you can also right-click `DSH Companion.app` in Finder and choose **Open**.
+2. If you do not trust the build, do not run it, and do not disable Gatekeeper or System Integrity Protection to run it. Build from source in step 2 instead. Release notes record whether a version was signed with a Developer ID and notarized; only notarized builds open without these steps.
+
+**Updates are not installed automatically.** 下载与更新设置… only checks the latest stable release and opens its page; replacing the app remains manual. The check only accepts published, non-prerelease releases whose tag uses `v<major>.<minor>.<patch>` and is newer than the current version.
+
+**Download, verify and replace.**
+
+1. Download both the ZIP and its `.sha256` file from the same release page. The release notes also contain the SHA-256 value.
+2. In the directory containing the ZIP, run `shasum -a 256 -c DSH-Companion-<version>-arm64.zip.sha256` and look for `OK` before unzipping.
+3. Quit any running DSH Companion (cat icon in the menu bar → quit), unzip in Finder, drag `DSH Companion.app` into Applications and confirm the replacement. Conversations, memories and settings live in `~/.dsh-companion` and stay intact when the app is replaced. Back up first as described in [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
+4. Each automated build has a different ad hoc signature, so macOS may ask again for access to `DSH Companion Safe Storage` and may request microphone access again after an update. Allow it only after confirming this is the build you downloaded and verified. Keep the voiceprint encryption key.
+
+**The first launch still needs network access.** A release contains the app only, not characters, backgrounds, speech models or DeepSeek Harness. See step 4 and [Updates, mirrors and offline files](#updates-mirrors-and-offline-files) for download sizes and offline options. Hosted models still require a connection to your provider.
 
 ## 2. Build from source
 
@@ -68,7 +88,7 @@ Run this **in the directory containing the ZIP**. For builds supplied by others,
 shasum -a 256 -c DSH-Companion-3.7.5-arm64.zip.sha256
 ```
 
-Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc or local self-signed identity and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. The packaged app runs without a separate Node.js installation, compiler or SDK.
+Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc or local self-signed identity and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. For builds downloaded from Releases, see [Download a release](#download-a-release). The packaged app runs without a separate Node.js installation, compiler or SDK.
 
 ## 4. First run
 
@@ -111,6 +131,14 @@ npm run test:desktop
 | Core checksum mismatch | Use the original **5 R1** files. Remove environment overrides for other SDK versions. Keep checksum verification enabled. |
 | Missing assets | Check connectivity, free space and mirror settings. Retry from the corresponding menu in the [user guide](usage.md). |
 | Service failed to start | Choose 管理对话服务 → 查看服务日志. Check whether another instance is using local port 12493. Keep raw logs private. |
+
+## Automated builds and releases (maintainers)
+
+- On pushes to `main` and pull requests, `.github/workflows/ci.yml` installs dependencies on a `macos-15` (arm64) runner and runs `npm run check:source` and `npm test`.
+- On `v*` tag pushes or manual runs, `.github/workflows/release.yml` runs the same tests, verifies the runner is `Darwin arm64`, checks that the tag matches the version in `package.json` and `desktop/package.json`, then runs `npm run typecheck` and `npm run build` and uploads the ZIP with its `.sha256`. Tag pushes create or update the matching Release; manual runs only upload a workflow artifact.
+- Cubism Core is never committed. Configure the repository secret `CUBISM_SDK_ZIP_BASE64` (base64 of `CubismSdkForWeb-5-r.1.zip`, for example `base64 -i ~/Downloads/CubismSdkForWeb-5-r.1.zip`). Alternatively, after accepting the [Live2D SDK terms](https://www.live2d.com/en/sdk/download/web/), set the repository variable `CUBISM_SDK_ACCEPTED` to `1` so the build script downloads the official archive. The build fails with a clear error when neither is configured.
+- Runners have no local signing identity, so `scripts/package-mac` produces an ad hoc signed, non-notarized build, as stated in the release notes and installation guide. To publish a Developer ID signed and notarized build, sign and notarize locally following Apple's process, then replace the Release assets manually and update the notes.
+- Before publishing, bump the version and update `CHANGELOG.md`, commit, then run `git tag v<version> && git push origin v<version>`. `scripts/release-notes.mjs` builds the release body from the matching `CHANGELOG.md` entry and appends download caveats and the SHA-256.
 
 ## Upgrade, roll back or uninstall
 

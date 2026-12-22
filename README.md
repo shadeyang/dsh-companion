@@ -14,10 +14,10 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.5 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.5 已在 DSH 0.3.0-rc.4 上验证。当前 Releases 页面尚无正式安装包；推送 `v*` 标签会由 GitHub Actions 自动构建并发布未公证的 arm64 构建。GitHub 的 **Code → Download ZIP** 只包含源码，不能直接运行。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
-2. 按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。已有可信构建的用户可直接解压并打开 App。
+2. 如果 Releases 已有正式版本，先阅读[直接下载 Release 版本](docs/zh-CN/install.md#直接下载-release-版本)中的签名状态、校验和替换说明；否则按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。
 3. 首次启动会下载 Mao 与背景。看到菜单栏的猫咪图标后，在桌宠里发送「用一句话介绍你自己」。语音资源会在后台继续下载。
 4. 在 DSH 桌面端打开 **DSH Companion** 工作区，找到刚才的会话。首次加载插件有问题时，退出并重新打开 DSH。
 

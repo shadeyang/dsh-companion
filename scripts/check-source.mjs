@@ -21,8 +21,9 @@ for (const path of paths) {
     !/^(?:desktop|scripts|plugin|portable|profile|media|design|licenses|integration|tests)\//.test(
       path,
     ) &&
-    !/^docs\/(?:zh-CN|en)\/(?:install|usage|architecture)\.md$/.test(path) &&
-    !screenshots.has(path) &&
+      !/^docs\/(?:zh-CN|en)\/(?:install|usage|architecture)\.md$/.test(path) &&
+      !/^\.github\/workflows\/[\w.-]+\.ya?ml$/.test(path) &&
+      !screenshots.has(path) &&
     ![
       'README.md',
       'README.en.md',

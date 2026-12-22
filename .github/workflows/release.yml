@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm run setup
+      - run: npm run check:source
+      - run: npm test
+
+  build:
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      # macos-15 is the standard arm64 (M1) GitHub-hosted runner for public
+      # repositories. scripts/package-mac only produces arm64 builds.
+      - name: Check runner and version
+        run: |
+          uname -sm
+          test "$(uname -sm)" = "Darwin arm64"
+          version=$(node -p "require('./package.json').version")
+          desktop=$(node -p "require('./desktop/package.json').version")
+          test "$version" = "$desktop"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            test "v$version" = "${GITHUB_REF_NAME}" || {
+              echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version v${version}."
+              exit 1
+            }
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      # Cubism Core is licensed by Live2D and never committed. Provide the
+      # original CubismSdkForWeb-5-r.1.zip as base64 in the repository secret
+      # CUBISM_SDK_ZIP_BASE64, or set the repository variable
+      # CUBISM_SDK_ACCEPTED=1 after accepting the terms for this SDK version.
+      - name: Prepare Cubism Core source
+        env:
+          CUBISM_ZIP_BASE64: ${{ secrets.CUBISM_SDK_ZIP_BASE64 }}
+          CUBISM_ACCEPTED: ${{ vars.CUBISM_SDK_ACCEPTED }}
+        run: |
+          if [ -n "$CUBISM_ZIP_BASE64" ]; then
+            node -e "const fs=require('node:fs');fs.writeFileSync(process.argv[1],Buffer.from(process.env.CUBISM_ZIP_BASE64,'base64'))" \
+              "$RUNNER_TEMP/CubismSdkForWeb-5-r.1.zip"
+            echo "CUBISM_SDK_ZIP=$RUNNER_TEMP/CubismSdkForWeb-5-r.1.zip" >> "$GITHUB_ENV"
+            echo "Cubism Core: using the archive stored in CUBISM_SDK_ZIP_BASE64"
+          elif [ "$CUBISM_ACCEPTED" = "1" ]; then
+            echo "CUBISM_SDK_ACCEPTED=1" >> "$GITHUB_ENV"
+            echo "Cubism Core: downloading the official SDK archive (terms accepted)"
+          else
+            echo "::error::Cubism SDK is not configured. Add the repository secret CUBISM_SDK_ZIP_BASE64 containing base64 of CubismSdkForWeb-5-r.1.zip, or, after accepting the Live2D SDK terms, set the repository variable CUBISM_SDK_ACCEPTED to 1."
+            exit 1
+          fi
+
+      - run: npm run setup
+      - run: npm run typecheck
+      - run: npm run build
+
+      - name: Inspect packaged app
+        run: |
+          zip="release/DSH-Companion-$VERSION-arm64.zip"
+          test -f "$zip"
+          test -f "$zip.sha256"
+          cat "$zip.sha256"
+          # The runner has no local signing identity, so package-mac uses the
+          # ad hoc signature. Log it so the release records its real status.
+          /usr/bin/codesign -dv --verbose=2 "run/build.noindex/mac-arm64/DSH Companion.app" 2>&1 \
+            | grep -E 'Identifier|Signature|TeamIdentifier|Authority|flags' || true
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DSH-Companion-${{ env.VERSION }}-arm64
+          path: |
+            release/DSH-Companion-${{ env.VERSION }}-arm64.zip
+            release/DSH-Companion-${{ env.VERSION }}-arm64.zip.sha256
+          if-no-files-found: error
+
+      - name: Write release notes
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          node scripts/release-notes.mjs "$VERSION" > "$notes"
+          {
+            printf '\n**SHA-256**\n\n```\n'
+            cat "release/DSH-Companion-$VERSION-arm64.zip.sha256"
+            printf '```\n'
+          } >> "$notes"
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          assets="release/DSH-Companion-$VERSION-arm64.zip release/DSH-Companion-$VERSION-arm64.zip.sha256"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" $assets --clobber
+          else
+            gh release create "$tag" $assets \
+              --title "DSH Companion $VERSION" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi

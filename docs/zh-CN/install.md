@@ -2,13 +2,33 @@
 
 # 在 Mac 上安装 DSH Companion
 
-先完成第 1 步，确保 DSH 能正常对话。已有可信的 `DSH-Companion-3.7.5-arm64.zip` 可跳过第 2 步。GitHub 自动生成的源码压缩包不包含 `.app`。
+先完成第 1 步，确保 DSH 能正常对话。若 [Releases](https://github.com/shadeyang/dsh-companion/releases) 页面已有正式版本，可按[直接下载 Release 版本](#直接下载-release-版本)安装并跳过第 2 步；没有正式版本时从源码构建。GitHub 自动生成的源码压缩包不包含 `.app`。
 
 ## 1. 先验证 DeepSeek Harness
 
 - 在「关于本机」确认使用 Apple 芯片，系统为 macOS 13 或更高版本。当前构建脚本只支持 `arm64`。
 - 从 [DeepSeek 官方下载页](https://deepseek.com/download/)获取 **DeepSeek Harness** 桌面端。将 `DeepSeek Harness.app` 放在 `/Applications` 或 `~/Applications`，保留原文件名。
 - 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.7.5，已测试 DSH 0.3.0-rc.4。
+
+## 直接下载 Release 版本
+
+仓库的 [Releases](https://github.com/shadeyang/dsh-companion/releases) 页面发布由 GitHub Actions 从版本标签构建的安装包。每个正式版本包含 `DSH-Companion-<版本>-arm64.zip` 和同名 `.sha256`。它只适用于 **Apple Silicon（arm64）**、macOS 13 或更高版本，并且需要先完成第 1 步。不要下载 GitHub 自动生成的 **Source code** 压缩包，它只有源码，不含 `.app`。
+
+**签名与公证状态。** 自动构建使用 ad-hoc 临时签名，没有 Developer ID 签名，也没有经过 Apple 公证。未公证的 App 从浏览器下载后首次打开会被 macOS 拦截，提示无法验证开发者或无法检查是否包含恶意软件。请先确认来源可靠且校验和一致，再按以下方式处理：
+
+1. 打开「系统设置 → 隐私与安全性」，在底部被拦截的提示处点击「仍要打开」，再在确认对话框中允许。旧版 macOS 也可在访达中右键 `DSH Companion.app` 并选择「打开」。
+2. 如果不信任这个构建，不要运行它，也不要为了运行它关闭 Gatekeeper 或系统完整性保护。可以改用第 2 步从源码自行构建。发布说明会标注该版本是否经过 Developer ID 签名与 Apple 公证；只有公证构建首次打开时无需以上步骤。
+
+**更新不会自动安装。** 菜单栏「下载与更新设置…」只查询最新正式 Release 并打开对应页面，替换版本仍需手动下载。查询只认已发布、非预发布、标签格式为 `v<主>.<次>.<修订>` 且版本高于当前的 Release。
+
+**下载、校验和替换。**
+
+1. 从同一个 Release 页面同时下载 ZIP 和 `.sha256` 文件；发布说明正文也列有 SHA-256。
+2. 在 ZIP 所在目录运行 `shasum -a 256 -c DSH-Companion-<版本>-arm64.zip.sha256`，确认显示 `OK` 后再解压。
+3. 先退出正在运行的 DSH Companion（菜单栏猫咪图标 → 退出），用访达解压，把 `DSH Companion.app` 拖到「应用程序」并确认替换旧版。对话、记忆和设置保存在 `~/.dsh-companion`，替换 App 不会删除它们；升级前建议按[升级、回退和卸载](#升级回退和卸载)备份。
+4. 每次自动构建的临时签名不同，替换版本后 macOS 可能再次询问是否允许访问 `DSH Companion Safe Storage`，也可能重新请求麦克风权限。确认是自己下载并校验过的构建后再允许；不要删除声纹加密密钥。
+
+**首次启动仍需要联网。** Release 只包含应用本体，不包含角色、背景、语音模型，也不包含 DeepSeek Harness。首次启动的下载量和离线准备方式见[第 4 步](#4-首次启动)与[下载、镜像与离线准备](#下载镜像与离线准备)；公网模型仍需要连接所选服务商。
 
 ## 2. 从源码构建
 
@@ -68,7 +88,7 @@ codesign -d -r- "run/build.noindex/mac-arm64/DSH Companion.app"
 shasum -a 256 -c DSH-Companion-3.7.5-arm64.zip.sha256
 ```
 
-确认显示 `OK`。用访达解压，把 `DSH Companion.app` 拖到系统或个人「应用程序」目录，再双击启动。开发构建可能使用临时签名或本机自签名，未经 Apple 公证。遇到系统拦截时，请核实来源或自行构建，保留系统安全设置。运行 App 无需单独安装 Node.js、编译器或 SDK。
+确认显示 `OK`。用访达解压，把 `DSH Companion.app` 拖到系统或个人「应用程序」目录，再双击启动。开发构建可能使用临时签名或本机自签名，未经 Apple 公证。遇到系统拦截时，请核实来源或自行构建，保留系统安全设置。从 Release 下载的构建另见[直接下载 Release 版本](#直接下载-release-版本)。运行 App 无需单独安装 Node.js、编译器或 SDK。
 
 ## 4. 首次启动
 
@@ -111,6 +131,14 @@ npm run test:desktop
 | Core 校验失败 | 确认是 **5 R1** 原始文件，清除指向其他版本目录的环境变量。保留脚本的哈希校验。 |
 | 资源未就绪 | 检查网络、磁盘空间和镜像设置。从菜单重试相应资源，具体操作见[使用指南](usage.md)。 |
 | 服务启动失败 | 打开「管理对话服务 → 查看服务日志」，检查是否已有实例占用本机端口 12493。不要公开完整日志。 |
+
+## 自动构建与发布（维护者）
+
+- 推送到 `main` 或创建 Pull Request 时，`.github/workflows/ci.yml` 在 `macos-15`（arm64）运行器安装依赖、执行 `npm run check:source` 与 `npm test`。
+- 推送 `v*` 标签或手动运行 `.github/workflows/release.yml` 时，先运行同一组测试，再校验运行器为 `Darwin arm64`、标签与 `package.json` 及 `desktop/package.json` 的版本一致，然后执行 `npm run typecheck`、`npm run build`，上传 ZIP 与 `.sha256`。标签触发会创建或更新同名 Release；手动运行只上传 workflow artifact，不创建 Release。
+- Cubism Core 不进入仓库。需在仓库 Secret 配置 `CUBISM_SDK_ZIP_BASE64`（`CubismSdkForWeb-5-r.1.zip` 的 base64，可用 `base64 -i ~/Downloads/CubismSdkForWeb-5-r.1.zip` 生成）；或在本人已接受 [Live2D SDK 条款](https://www.live2d.com/en/sdk/download/web/)后，把仓库 Variable `CUBISM_SDK_ACCEPTED` 设为 `1`，由构建脚本从官方地址获取。两者都未配置时构建步骤会明确失败。
+- 运行器没有本机签名身份，`scripts/package-mac` 使用 ad-hoc 临时签名，产物未公证，Release 说明与安装指南均按此说明。需要发布 Developer ID 签名并公证的构建时，请在本机按 Apple 流程签名、公证后手动上传替换 Release 资产，并更新说明。
+- 发布前先更新版本号与 `CHANGELOG.md` 并提交，再执行 `git tag v<版本> && git push origin v<版本>`。Release 说明由 `scripts/release-notes.mjs` 从 `CHANGELOG.md` 对应版本条目生成，并附下载注意事项与 SHA-256。
 
 ## 升级、回退和卸载
 
