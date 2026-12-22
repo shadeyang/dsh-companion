@@ -5,14 +5,14 @@
 - 播报前在本机根据上下文区分「重新调」与「重新调用」。轻量音色还会结合分词和离线词典处理常见多音字。字幕和历史保留原文。
 - 流式分段尽量保留多音字前后的词语，避免把「调」和「用」拆到不同的合成请求中。
 - 中英文文档补齐单行字幕、存储管理和多音字说明，并补充架构文档中的实现说明。首页与使用指南的桌宠、字幕和存储管理画面均为隔离环境真实渲染或真实界面录制的交互动图。
-- 新增 GitHub Actions：推送到 `main` 运行测试；推送 `v*` 标签在 macOS arm64 运行器上构建并发布 Release。安装指南补充直接下载 Release 版本的签名与公证状态、拦截处理、校验、替换与首次启动注意事项。
+- 新增 GitHub Actions：推送到 `main` 运行测试；版本号更新并推送到 `main`，或推送 `v*` 标签时，在 macOS arm64 运行器上自动构建并发布 Release。安装指南补充直接下载 Release 版本的签名与公证状态、拦截处理、校验、替换与首次启动注意事项。
 
 ### English
 
 - Added local pronunciation hints for Mandarin speech. MeloTTS also uses word segmentation and an offline phrase dictionary. Captions and history keep the original text.
 - Streaming speech preserves nearby context at length-based splits, including the distinction between 重新调 and 重新调用.
 - Completed the Chinese and English guides for captions, storage management and pronunciation, including implementation notes in the architecture guide. The companion, caption and storage demos in the README and guides are real interaction captures from the isolated renderer or UI.
-- Added GitHub Actions: pushes to `main` run tests; a `v*` tag builds and publishes a release on an arm64 macOS runner. The installation guides now cover release signing and notarization status, Gatekeeper handling, checksum verification, replacement and first-run notes.
+- Added GitHub Actions: pushes to `main` run tests; pushing a new version to `main` or a `v*` tag builds and publishes a release on an arm64 macOS runner. The installation guides now cover release signing and notarization status, Gatekeeper handling, checksum verification, replacement and first-run notes.
 
 ## 3.7.4 · 2026-12-22
 

@@ -6,7 +6,13 @@ dest=desktop/src/renderer/WebSDK/Core
 valid_core() {
   [ -f "$1/live2dcubismcore.js" ] && [ -f "$1/live2dcubismcore.d.ts" ] && (
     cd "$1"
-    printf '%s\n' '2d0b155609878e24a0ac4c032494da8a86d15d92438899eac08af06f172e3b97  live2dcubismcore.js' 'fa914858b76cf0589be2a120dfbd6733951f725f79139342d4908af05c3ed2dd  live2dcubismcore.d.ts' | shasum -a 256 -c - >/dev/null 2>&1
+    printf '%s\n' 'fa914858b76cf0589be2a120dfbd6733951f725f79139342d4908af05c3ed2dd  live2dcubismcore.d.ts' | shasum -a 256 -c - >/dev/null 2>&1 || exit 1
+    # Accept the unmodified 5 R1 file from the official archive, plus the
+    # earlier local copy that appended an unused window alias.
+    case "$(shasum -a 256 live2dcubismcore.js | cut -d' ' -f1)" in
+      2e9b5674d010cae3f902fdca8f953d2d24f063e4892c321e4bc5be1d3b5567b3|2d0b155609878e24a0ac4c032494da8a86d15d92438899eac08af06f172e3b97) ;;
+      *) exit 1 ;;
+    esac
   )
 }
 if valid_core "$dest";then exit 0;fi

@@ -12,7 +12,7 @@
 
 ## 直接下载 Release 版本
 
-仓库的 [Releases](https://github.com/shadeyang/dsh-companion/releases) 页面发布由 GitHub Actions 从版本标签构建的安装包。每个正式版本包含 `DSH-Companion-<版本>-arm64.zip` 和同名 `.sha256`。它只适用于 **Apple Silicon（arm64）**、macOS 13 或更高版本，并且需要先完成第 1 步。不要下载 GitHub 自动生成的 **Source code** 压缩包，它只有源码，不含 `.app`。
+仓库的 [Releases](https://github.com/shadeyang/dsh-companion/releases) 页面发布由 GitHub Actions 自动构建的安装包：推送到 `main` 且版本号尚无对应 Release 时会自动构建并发布，也可以推送 `v*` 标签重新构建。每个正式版本包含 `DSH-Companion-<版本>-arm64.zip` 和同名 `.sha256`。它只适用于 **Apple Silicon（arm64）**、macOS 13 或更高版本，并且需要先完成第 1 步。不要下载 GitHub 自动生成的 **Source code** 压缩包，它只有源码，不含 `.app`。
 
 **签名与公证状态。** 自动构建使用 ad-hoc 临时签名，没有 Developer ID 签名，也没有经过 Apple 公证。未公证的 App 从浏览器下载后首次打开会被 macOS 拦截，提示无法验证开发者或无法检查是否包含恶意软件。请先确认来源可靠且校验和一致，再按以下方式处理：
 
@@ -135,10 +135,10 @@ npm run test:desktop
 ## 自动构建与发布（维护者）
 
 - 推送到 `main` 或创建 Pull Request 时，`.github/workflows/ci.yml` 在 `macos-15`（arm64）运行器安装依赖、执行 `npm run check:source` 与 `npm test`。
-- 推送 `v*` 标签或手动运行 `.github/workflows/release.yml` 时，先运行同一组测试，再校验运行器为 `Darwin arm64`、标签与 `package.json` 及 `desktop/package.json` 的版本一致，然后执行 `npm run typecheck`、`npm run build`，上传 ZIP 与 `.sha256`。标签触发会创建或更新同名 Release；手动运行只上传 workflow artifact，不创建 Release。
-- Cubism Core 不进入仓库。需在仓库 Secret 配置 `CUBISM_SDK_ZIP_BASE64`（`CubismSdkForWeb-5-r.1.zip` 的 base64，可用 `base64 -i ~/Downloads/CubismSdkForWeb-5-r.1.zip` 生成）；或在本人已接受 [Live2D SDK 条款](https://www.live2d.com/en/sdk/download/web/)后，把仓库 Variable `CUBISM_SDK_ACCEPTED` 设为 `1`，由构建脚本从官方地址获取。两者都未配置时构建步骤会明确失败。
+- `.github/workflows/release.yml` 在推送到 `main` 时检查根目录与 `desktop/package.json` 的版本号：若 `v<版本>` 尚无 Release，就运行同一组测试，校验运行器为 `Darwin arm64`，执行 `npm run typecheck` 与 `npm run build`，然后在本次提交上创建标签并发布 Release（ZIP 与 `.sha256`）；该版本已发布时只跳过构建，普通提交不会重复发布。推送 `v*` 标签会完整重建并覆盖同名 Release 的资产；手动运行默认只构建并上传 workflow artifact，勾选 `publish` 才会发布。两处版本号不一致、标签与版本不匹配时会直接失败。
+- Cubism Core 不进入仓库。接受 [Live2D SDK 条款](https://www.live2d.com/en/sdk/download/web/)后，在仓库 Settings → Secrets and variables → Actions → Variables 新建 `CUBISM_SDK_ACCEPTED`，值设为 `1`。构建会从 `cubism.live2d.com` 下载官方 `CubismSdkForWeb-5-r.1.zip` 并校验 Core 文件哈希；未配置时流程会明确报错。Core 不放进 GitHub Secret：Secret 单个上限 48 KB，压缩后的 Core 仍超出这一限制。
 - 运行器没有本机签名身份，`scripts/package-mac` 使用 ad-hoc 临时签名，产物未公证，Release 说明与安装指南均按此说明。需要发布 Developer ID 签名并公证的构建时，请在本机按 Apple 流程签名、公证后手动上传替换 Release 资产，并更新说明。
-- 发布前先更新版本号与 `CHANGELOG.md` 并提交，再执行 `git tag v<版本> && git push origin v<版本>`。Release 说明由 `scripts/release-notes.mjs` 从 `CHANGELOG.md` 对应版本条目生成，并附下载注意事项与 SHA-256。
+- 发版步骤：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main`，等待 Release 工作流完成即可；需要重建已发布版本时再推送 `v<版本>` 标签。Release 说明由 `scripts/release-notes.mjs` 从 `CHANGELOG.md` 对应版本条目生成，并附下载注意事项与 SHA-256。
 
 ## 升级、回退和卸载
 
