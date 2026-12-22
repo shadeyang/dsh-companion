@@ -4,9 +4,9 @@
 
 Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.5.
 
-![Mao beside a Chinese demo conversation, shown as an animated demo.](../images/mao-chat.gif)
+![Mao beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](../images/mao-chat.gif)
 
-*Animated demo made in an isolated 3.6.0 profile with sample dialogue. Mao © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
+*Animated capture recorded frame by frame from the real Live2D renderer in an isolated profile, with sample dialogue. Mao © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
 
 ## Send your first message
 

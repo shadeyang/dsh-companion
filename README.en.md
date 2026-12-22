@@ -6,9 +6,9 @@
 <p align="center">Chat with a Live2D character on your Mac and pick up the same conversation in DeepSeek Harness.</p>
 <p align="center"><a href="docs/en/install.md">Install &amp; build</a> · <a href="docs/en/usage.md">User guide</a> · <a href="docs/en/architecture.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-![Haru beside an English conversation, shown as an animated demo.](docs/images/haru-chat.gif)
+![Haru beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](docs/images/haru-chat.gif)
 
-*Animated demo made from the 3.6.0 renderer with a demo conversation and background in an isolated profile. Haru © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
+*Animated capture recorded frame by frame from the real Live2D renderer in an isolated profile, with a sample conversation. Haru © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
 
 DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.deepseek.com/harness/en/) (DSH). Type a message, interrupt a spoken answer, or follow a long task from the corner of your screen. DSH runs the model, sessions and tools. Companion handles speech, animation and desktop controls without modifying the DSH app bundle.
 

@@ -4,9 +4,9 @@
 
 右键点击桌宠可以开关麦克风、打断、换模型、显示或隐藏对话框、切换已安装角色、查看历史和隐藏桌宠。点击菜单栏的猫咪图标可以管理权限、记忆、声纹、缩放、资源与服务，也可以恢复或退出桌宠。
 
-![切换至 Haru 后的桌宠动图，左侧对话框展示英文示例、已播进度和输入控件。](../images/haru-chat.gif)
+![切换至 Haru 后的桌宠交互动图，左侧对话框展示演示问答、已播进度和输入控件。](../images/haru-chat.gif)
 
-*由 3.6.0 隔离环境演示画面制成的动图。Haru © Live2D Inc.，见[示例素材](https://www.live2d.com/en/learn/sample/)。*
+*由隔离环境中的真实 Live2D 渲染逐帧录制。Haru © Live2D Inc.，见[示例素材](https://www.live2d.com/en/learn/sample/)。*
 
 ## 发出第一条消息
 

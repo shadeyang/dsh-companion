@@ -6,9 +6,9 @@
 <p align="center">在 Mac 桌面上和 Live2D 角色聊天，在 DeepSeek Harness 里接着聊。</p>
 <p align="center"><a href="docs/zh-CN/install.md">安装与构建</a> · <a href="docs/zh-CN/usage.md">使用指南</a> · <a href="docs/zh-CN/architecture.md">架构设计</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-![Mao 与用户讨论下班后的安排，桌宠与对话框以动图展示。](docs/images/mao-chat.gif)
+![Mao 与用户讨论周末湖边散步，桌宠与对话框以动图展示。](docs/images/mao-chat.gif)
 
-*桌宠模式动图，由 3.6.0 演示画面制成。使用独立测试环境、演示对话与示例背景。Mao © Live2D Inc.，见[示例素材](https://www.live2d.com/en/learn/sample/)。*
+*桌宠交互动图，由隔离环境中的真实 Live2D 渲染逐帧录制，使用演示对话。Mao © Live2D Inc.，见[示例素材](https://www.live2d.com/en/learn/sample/)。*
 
 DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）的第三方 macOS 桌面客户端。你可以直接打字、开麦插话，或让角色在桌面一角播报长任务进度。DSH 管理模型、会话与工具，桌宠处理本地语音、动作和交互。官方应用包保持原样。
 
