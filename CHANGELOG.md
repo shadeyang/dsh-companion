@@ -4,13 +4,13 @@
 
 - 播报前在本机根据上下文区分「重新调」与「重新调用」。轻量音色还会结合分词和离线词典处理常见多音字。字幕和历史保留原文。
 - 流式分段尽量保留多音字前后的词语，避免把「调」和「用」拆到不同的合成请求中。
-- 中英文文档补齐单行字幕、存储管理和多音字说明，并补充演示截图。首页与使用指南的桌宠画面改为动图展示。
+- 中英文文档补齐单行字幕、存储管理和多音字说明，并补充架构文档中的实现说明。首页与使用指南的桌宠、字幕和存储管理画面均为隔离环境真实渲染或真实界面录制的交互动图。
 
 ### English
 
 - Added local pronunciation hints for Mandarin speech. MeloTTS also uses word segmentation and an offline phrase dictionary. Captions and history keep the original text.
 - Streaming speech preserves nearby context at length-based splits, including the distinction between 重新调 and 重新调用.
-- Completed the Chinese and English guides for captions, storage management and pronunciation, with demo screenshots. The companion images in the README and guides are now animated demos.
+- Completed the Chinese and English guides for captions, storage management and pronunciation, including implementation notes in the architecture guide. The companion, caption and storage demos in the README and guides are real interaction captures from the isolated renderer or UI.
 
 ## 3.7.4 · 2026-12-22
 

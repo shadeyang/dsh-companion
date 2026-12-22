@@ -9,13 +9,11 @@ const paths = execFileSync(
   .split('\0')
   .filter(Boolean)
 const screenshots = new Set([
-  'docs/images/mao-chat.png',
-  'docs/images/haru-chat.png',
   'docs/images/downloads.png',
   'docs/images/mao-chat.gif',
   'docs/images/haru-chat.gif',
-  'docs/images/caption-3.7.5.png',
-  'docs/images/storage-3.7.5.png',
+  'docs/images/caption-3.7.5.gif',
+  'docs/images/storage-3.7.5.gif',
 ])
 const failures = []
 for (const path of paths) {

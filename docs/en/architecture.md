@@ -96,6 +96,12 @@ The [speech pipeline](../../plugin/voice.mjs) converts inline expressions into p
 
 The [tool policy](../../plugin/system-tools.mjs) prefers the live DSH session preset. Read Only declines actions requiring approval before asking, while preserving system overview and supported reads already permitted without confirmation. The approval bridge and pet UI check the preset as well. Other presets follow the rules below.
 
+### Captions, storage and pronunciation
+
+- **Single-line captions.** [Playback tracking](../../desktop/src/renderer/src/utils/spoken-turn.ts) maintains `captionAt` and the current sentence position. The [caption track](../../desktop/src/renderer/src/utils/caption-track.ts) maps audio-part offsets back to Markdown source offsets, and the [caption line](../../desktop/src/renderer/src/components/electron/caption-line.tsx) measures glyph widths so only an overflowing sentence scrolls with playback. Merged audio containing several sentences still advances sentence by sentence. The caption toggle and manual group visibility persist locally. Five minutes after the question appears or the caption last advances, only the question and reply hide; the input, draft, microphone and history remain.
+- **Storage management.** The [storage module](../../portable/storage.mjs) lists only re-downloadable public resources and verifies their file sets and sizes against the manifest. The main process rechecks resource state and in-use markers before opening the window, before review and before moving items to the macOS Trash; cleanup never deletes files directly. `voice/removed.json` records speech recognition and lightweight speech packages the user removed, so startup and routine updates keep them omitted until they are downloaded again from Storage. Private characters, conversations, persona, memories, speaker profiles, grants and rollback backups stay outside cleanup.
+- **Pronunciation hints.** The [pronunciation module](../../plugin/pronunciation.mjs) builds local speech-only hints from context before synthesis. MeloTTS also uses word segmentation and an offline dictionary; Serena and Vivian receive targeted hints for a few unambiguous phrases. Streaming splits keep nearby context so a word is not divided across synthesis requests. Captions, history and model input keep the original text, and nothing is sent over the network.
+
 ## Session permissions and group memory
 
 The [menu bar](../../desktop/src/main/management.ts) polls the authenticated `/health` endpoint about every three seconds. The service prefers the desktop plugin and uses the standalone runtime when desktop is offline. The [access module](../../plugin/access.mjs) intersects `permissionPresets.names` from DSH with the three supported presets. Only a live agent matching the session and workspace supplies the current value. Without one, the UI distinguishes a previous verified value from the next default.
@@ -122,7 +128,7 @@ All relative paths below start at `~/.dsh-companion/`.
 | `run/access.json`, `run/speaker-sessions/` | Role defaults, group opt-in and session-to-member mappings |
 | `run/group-memory-v2/`, `run/group-index.v2.json` | Shared remarks, replies, event types and historical scan counts. Excluded from persona exports. |
 | `run/nuannuan/`, `speakers.json` | Optional persona, memories and speaker registry. Voiceprint templates are encrypted. |
-| `assets/`, `voice/`, `downloads.json` | Character and speech files, mirror and release settings |
+| `assets/`, `voice/`, `downloads.json` | Character and speech files, removed-speech markers in `voice/removed.json`, mirror and release settings |
 | `backups/`, `run/server.log` | Private profile and persona backups, diagnostic logs |
 
 - **Connections and approvals.** The service binds to `127.0.0.1:12493` by default. The WebSocket handshake checks a local token. A separate [approval bridge](../../plugin/approval-bridge.mjs) uses its own socket and key to reach the main process. Ordinary tools and [Computer Use](../../plugin/computer-consent.mjs) have separate approval checks. The fixed working directory does not confine every path an approved command can access.
@@ -131,4 +137,4 @@ All relative paths below start at `~/.dsh-companion/`.
 
 ## Verification after changes
 
-Run `npm test` after building to exercise protocols, approvals, persona handling, speech and long tasks. `npm run test:app` checks the isolated service, assets and restart. `npm run test:desktop` also loads Mao, Haru and voice activity detection. A synthetic microphone cannot validate physical devices, provider login or OS grants. Follow the [user guide](usage.md) for a live conversation and speech check.
+Run `npm test` after building to exercise protocols, approvals, persona handling, speech, pronunciation hints, caption tracking and storage cleanup. `npm run test:app` checks the isolated service, assets and restart. `npm run test:desktop` also loads Mao, Haru, voice activity detection, single-line caption layout and storage review. A synthetic microphone cannot validate physical devices, provider login or OS grants. Follow the [user guide](usage.md) for a live conversation and speech check.

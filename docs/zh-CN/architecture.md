@@ -96,6 +96,12 @@ DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地�
 
 [权限策略](../../plugin/system-tools.mjs)优先读取当前 DSH 会话档位。Read Only 在请求审批前拒绝需授权的工具，保留系统概览和原本无须确认的受支持读取。审批桥与桌宠确认框也会检查只读档位。其他档位仍按下述规则处理。
 
+### 字幕、存储管理与多音字
+
+- **单行字幕**。[播放进度](../../desktop/src/renderer/src/utils/spoken-turn.ts)在播放时维护 `captionAt` 与当前句进度；[字幕轨道](../../desktop/src/renderer/src/utils/caption-track.ts)把音频片段偏移映射回 Markdown 原文位置，[字幕行](../../desktop/src/renderer/src/components/electron/caption-line.tsx)按实际字宽判断是否溢出，只有超出可用宽度的当前句才随播放左移。一段音频包含多句时也按句切换。字幕开关和整组显隐保存在本地偏好中；本轮提问出现或最近一次字幕推进后五分钟没有变化时，只隐藏提问和回复，不清空输入框、草稿、麦克风或历史。
+- **存储管理**。[资源模块](../../portable/storage.mjs)只枚举可重新下载的公共资源，并按 `manifest` 核对文件集合与占用。主进程在打开窗口、复核选择和移入废纸篓前重新检查资源状态与使用中标记；清理通过系统废纸篓完成，不直接删除文件。`voice/removed.json` 记录用户已移除的语音输入与轻量播报，常规启动和更新不会自动恢复，直到在存储管理中重新下载。个人角色、对话、人格、记忆、声纹档案、授权与回滚备份不在清理范围内。
+- **多音字提示**。[读音模块](../../plugin/pronunciation.mjs)在合成前根据上下文生成只影响发音的本地提示；MeloTTS 还使用分词和离线词典，Serena 和 Vivian 仅对少量明确用语提示读音。流式分段会尽量保留多音字前后的词，避免同一个词被拆进两次合成请求。字幕、历史和模型输入仍使用原文，整个过程不联网。
+
 ## 会话权限与群聊记忆
 
 [菜单栏](../../desktop/src/main/management.ts)约每三秒读取一次需要令牌的 `/health`。服务优先查询桌面插件，桌面端离线时使用独立运行时。[权限模块](../../plugin/access.mjs)将 DSH `permissionPresets.names` 与支持的三个档位取交集。只有匹配当前会话和工作区的活动 Agent 才能提供「当前」值。没有活动 Agent 时，界面区分上次已核实的值与下轮默认值。
@@ -122,7 +128,7 @@ DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地�
 | `run/access.json`、`run/speaker-sessions/` | 三类身份的权限默认值、共享开关及会话与成员的对应关系 |
 | `run/group-memory-v2/`、`run/group-index.v2.json` | 群聊发言、回复、事件类型和历史扫描计数。独立于分身导出。 |
 | `run/nuannuan/`、`speakers.json` | 可选分身、记忆与说话人登记信息。声纹特征加密保存。 |
-| `assets/`、`voice/`、`downloads.json` | 角色、语音资源、镜像与发布仓库设置 |
+| `assets/`、`voice/`、`downloads.json` | 角色、语音资源、已移除语音资源标记 `voice/removed.json`、镜像与发布仓库设置 |
 | `backups/`、`run/server.log` | 配置和分身备份、服务诊断日志，均应保密 |
 
 - **连接与审批**。服务默认绑定 `127.0.0.1:12493`，WebSocket 会校验本机令牌。[审批桥](../../plugin/approval-bridge.mjs)使用单独的套接字和密钥把决策交给主进程。普通工具与[电脑操作](../../plugin/computer-consent.mjs)分别检查授权。固定工作目录不限制已获准命令能够访问的全部路径。
@@ -131,4 +137,4 @@ DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地�
 
 ## 修改后的验证
 
-在已构建的源码目录运行 `npm test` 检查协议、授权、分身、语音和长任务。`npm run test:app` 检查隔离服务、资源与重启。`npm run test:desktop` 还会加载 Mao、Haru 和语音活动检测。模拟麦克风测试不覆盖真实输入设备、服务商登录或 macOS 授权。最后按照[使用指南](usage.md)核对实际会话和语音。
+在已构建的源码目录运行 `npm test` 检查协议、授权、分身、语音、多音字提示、字幕轨道和存储清理。`npm run test:app` 检查隔离服务、资源与重启。`npm run test:desktop` 还会加载 Mao、Haru、语音活动检测、单行字幕排版和存储管理复核。模拟麦克风测试不覆盖真实输入设备、服务商登录或 macOS 授权。最后按照[使用指南](usage.md)核对实际会话和语音。

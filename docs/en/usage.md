@@ -43,9 +43,9 @@ Hints affect speech only. Captions, history and model input retain the original 
 
 Click the captions icon next to Close to show one sentence at a time. Each sentence starts at the left edge and stays still if it fits. Only an overflowing sentence scrolls left as it plays. The position is estimated from playback progress. Turn captions off to see the full reply.
 
-![A single caption scrolls left with playback; the eye icon hides both rows.](../images/caption-3.7.5.png)
+![A single caption scrolls left with playback; the eye icon hides and restores both rows.](../images/caption-3.7.5.gif)
 
-*Demo screenshot from an isolated 3.7.4 profile with sample dialogue.*
+*Real interaction capture from the isolated renderer with sample dialogue.*
 
 Click the eye icon to hide or show the question and reply together. Reopening follows the current playback position. Both the caption setting and manual visibility persist across restarts.
 
@@ -55,9 +55,9 @@ Both rows hide automatically five minutes after the question appears or the capt
 
 Open 存储管理… in the menu bar. Select resources and click 检查选择 to review the list. 移入废纸篓 moves the selected items to the macOS Trash. Space becomes available after emptying the Trash. Check its other contents first.
 
-![Storage management lists removable public resources and their sizes.](../images/storage-3.7.5.png)
+![Storage management lists removable public resources, then reviews selected items before moving them to Trash.](../images/storage-3.7.5.gif)
 
-*Demo screenshot from an isolated 3.7.2 profile.*
+*Storage interaction capture from an isolated window with sample resource data.*
 
 | Resource | Effect and recovery |
 | --- | --- |

@@ -32,6 +32,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
+| Pronunciation | Common polyphonic characters get local context hints before speech, such as 重新调 and 重新调用. Captions, history and model input keep the original text; no setting or network is needed. |
 | Manage storage | Open 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
 | Switch characters | Download Haru from 角色资源. Drag and resize the character independently of the chat panel. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
@@ -41,7 +42,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Inspect learned habits | Open 分身与记忆 → 查看和管理记忆… to review habits, feelings and learning notes or schedule reviews. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
 
-The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubleshooting and Chinese menu labels. The [architecture guide](docs/en/architecture.md) traces a turn through DSH and explains why the model list can change when DSH desktop quits.
+The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubleshooting and the other character animation. The [architecture guide](docs/en/architecture.md) traces a turn through DSH, explains local caption and pronunciation handling, and describes why the model list can change when DSH desktop quits.
 
 ## Data and permissions
 
