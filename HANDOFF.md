@@ -34,7 +34,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-1. 提交并推送 3.7.2–3.7.5 的全部改动；推送前再跑一次 `node scripts/check-source.mjs`。
+1. 3.7.2–3.7.5 的源码、文档、截图和动图已提交并推送，commit `4fdf60a`；`node scripts/check-source.mjs` 与 172 项测试均通过。
 2. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
 3. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
 4. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
