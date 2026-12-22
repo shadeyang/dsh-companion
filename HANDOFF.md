@@ -13,7 +13,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 - 3.7.4 的隔离配置验证了语音合成与回执、角色渲染、单段音频含多句、跨包字幕、长句滚动、整组显隐、打断、下一轮归位和存储界面。加速测试窗口内的时钟，验证等待首句和播报结束两种情况下第 299999 与 300000 毫秒的显示状态、草稿保留和迟到的播报。没有更改系统时间。
 - 字幕默认关闭。播放位置由 `spoken-turn.ts` 估算。短句可能在合成时合并，按句显示时保留原文偏移。`caption-track.ts` 映射 Markdown 中的原文位置，`caption-line.tsx` 按实际字宽和字符内进度移动。字幕模式只看 `captionAt`，普通对话仍用 `updatedAt`。字幕模式和手动整组显隐的选择会保留。
 - `portable/storage.mjs` 枚举可管理的公共资源。主进程复核选择和使用状态后调用系统废纸篓。语音输入和轻量播报的手动清理状态会保留。两种自然音色共用资源。
-- 本轮接手后已补齐 3.7.2–3.7.5 的中英文文档（字幕、存储管理、多音字），新增字幕与存储管理演示截图，并把首页及使用指南中的桌宠静态图改为动图 `docs/images/mao-chat.gif`、`docs/images/haru-chat.gif`。`scripts/check-source.mjs` 已放行这些公开素材；链接检查无断链，172 项测试通过。
+- 本轮接手后已补齐 3.7.2–3.7.5 的中英文文档（字幕、存储管理、多音字），新增字幕与存储管理演示截图。首页及使用指南中的桌宠动图 `docs/images/mao-chat.gif`、`docs/images/haru-chat.gif` 已改为隔离环境真实 Live2D 渲染的逐帧录制（演示问答、字幕滚动与播报进度），不再是静态截图缩放动效。`scripts/check-source.mjs` 已放行这些公开素材；链接检查无断链，172 项测试通过。
 
 ## 前一版本
 
@@ -34,7 +34,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-1. 3.7.2–3.7.5 的源码、文档、截图和动图已提交并推送，commit `4fdf60a`；`node scripts/check-source.mjs` 与 172 项测试均通过。
+1. 3.7.2–3.7.5 的源码、文档、截图和动图已提交并推送（commit `4fdf60a`）；真实 Live2D 交互动图替换提交为 `0820c71`。`node scripts/check-source.mjs` 与 172 项测试均通过。
 2. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
 3. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
 4. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
