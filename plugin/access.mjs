@@ -80,3 +80,19 @@ export function fullAccess(ctx, root, session) {
     return false
   }
 }
+
+// The live DSH preset takes priority. Never infer a more permissive preset from text.
+export function readOnly(ctx, root, session) {
+  if (
+    !session?.id ||
+    session.header?.origin === 'subagent' ||
+    session.header?.cwd !== workspace(join(root, 'run'))
+  )
+    return false
+  try {
+    const active = ctx?.get?.('permissionPresets')?.current(session)
+    return (active ?? preferences(root)[speakerRole(root, session.id)]) === 'read-only'
+  } catch {
+    return true
+  }
+}

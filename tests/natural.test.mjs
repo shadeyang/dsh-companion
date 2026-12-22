@@ -11,7 +11,7 @@ import {
   ready,
 } from '../plugin/natural-settings.mjs'
 import { ensureNatural, httpsProxy } from '../portable/natural.mjs'
-import { VoiceStream, PlaybackWindow } from '../plugin/voice.mjs'
+import { VoiceStream, PlaybackWindow, speechBuffer } from '../plugin/voice.mjs'
 import { transcription, uncertainVoice } from '../plugin/speech-input.mjs'
 
 function fixture(t) {
@@ -162,4 +162,84 @@ test('duration guard stops only its phrase and keeps the same worker for the nex
   assert.equal(worker.retryAt, 0)
   await worker.run({ op: 'tts', text: 'next' }, undefined, () => {})
   assert.deepEqual(stats, { naturalFailures: 0, naturalLimits: 1, naturalChunks: 1 })
+})
+
+test('Serena joins changes of emotion into one continuous utterance without a playback pitch step', async () => {
+  const jobs = []
+  const { voice, events } = pipe(async (text, signal, emit) => {
+    jobs.push(text)
+    emit(chunk)
+  })
+  voice.continuous = true
+  await voice.finish('[sadness]刚才有些担心，[joy]现在终于放心了！')
+  assert.equal(jobs.length, 1)
+  assert.doesNotMatch(jobs[0], /joy|sadness/)
+  const first = events.find((e) => e.type === 'audio')
+  assert.equal(first.speech_rate, 1)
+  assert.deepEqual(first.actions.expressions, [2])
+  assert.equal(first.actions.expression_cues[0].expression, 1)
+  assert(first.actions.expression_cues[0].at > 0.2 && first.actions.expression_cues[0].at < 0.8)
+})
+
+test('Serena keeps a streamed mid-sentence tag with its continuation, including a slow token', async () => {
+  const jobs = []
+  const { voice, events } = pipe(async (text, signal, emit) => {
+    jobs.push(text)
+    emit(chunk)
+  })
+  voice.continuous = true
+  voice.feed('[sadness]我听见了，刚开始真的很难，[joy]能')
+  await new Promise((resolve) => setTimeout(resolve, 160))
+  assert.equal(jobs.length, 0)
+  const rest = '坚持到这里，已经很不容易了。'
+  voice.feed(rest)
+  await voice.finish(voice.raw)
+  assert.deepEqual(jobs, ['我听见了，刚开始真的很难，能' + rest])
+  assert.equal(events.filter((x) => x.type === 'audio').length, 1)
+})
+
+test('measured slow Serena delivery plays without rebuffering, including after model warm-up', () => {
+  for (const [arrivals, estimate] of [
+    [[7.11, 8.16, 9.16, 10.04, 10.88, 11.72, 12.59, 13.14], 4.4],
+    [[1.17, 1.93, 2.78, 3.58, 4.45, 5.32, 6.21, 7.1], 3.95],
+    [[1.08, 1.89, 2.73, 3.65, 4.5, 5.26, 5.81], 4.4],
+  ]) {
+    let now = 0,
+      end = 0
+    const seen = []
+    const buffer = speechBuffer(
+      estimate,
+      ({ i, seconds }) => {
+        if (!end) end = now
+        assert(now <= end, 'device would underrun at packet ' + i)
+        seen.push(i)
+        end += seconds
+      },
+      () => now * 1000,
+    )
+    for (const [i, time] of arrivals.entries()) {
+      now = time
+      buffer.push({ i, seconds: 0.64 })
+    }
+    assert(seen.length > 0)
+    buffer.drain()
+    assert.deepEqual(seen, Object.keys(arrivals).map(Number))
+  }
+})
+test('a fast voice streams immediately and a short buffered phrase drains only once', () => {
+  for (const latency of [450, 950]) {
+    let now = 0
+    const packets = []
+    const buffer = speechBuffer(
+      5,
+      (p) => packets.push(p),
+      () => now,
+    )
+    now = latency
+    buffer.push(chunk)
+    assert.equal(packets.length, Number(latency === 450))
+    buffer.drain()
+    buffer.drain()
+    assert.deepEqual(packets, [chunk])
+  }
 })

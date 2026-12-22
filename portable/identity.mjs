@@ -18,6 +18,7 @@ import {
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { Soul, evolve, validEvent } from '../plugin/soul.mjs'
+import { checkInsight, development, lessonFor, moods } from '../plugin/learning.mjs'
 import { familiar } from '../plugin/growth.mjs'
 import { questionMemory } from '../plugin/moments.mjs'
 const derive = promisify(scrypt)
@@ -76,7 +77,18 @@ function validate(data) {
     check(tags(card.topics) && card.text.trim())
   }
   for (const item of updates) {
-    shape(item, ['id', 'origin', 'date', 'time', 'text', 'traits', 'kind', 'topics'])
+    shape(item, [
+      'id',
+      'origin',
+      'date',
+      'time',
+      'text',
+      'traits',
+      'kind',
+      'topics',
+      'lesson',
+      'insight',
+    ])
     row(item)
     check(
       typeof item.origin === 'string' &&
@@ -86,7 +98,12 @@ function validate(data) {
         item.time < 4102444800000,
     )
     check(Array.isArray(item.traits) && item.traits.length <= 24)
-    if (item.kind === 'topic') {
+    if (item.insight !== undefined) check(checkInsight(item, validEvent))
+    if (item.kind !== 'knowledge') check(item.lesson === undefined)
+    if (item.kind === 'knowledge') {
+      check(item.topics === undefined && item.traits.length === 0 && string(item.lesson, 106))
+      check(lessonFor(item.text.split(' · ')[0], item.lesson, validEvent)?.text === item.text)
+    } else if (item.kind === 'topic') {
       check(tags(item.topics) && item.topics.length <= 6 && item.traits.length === 0)
       check(
         item.text === '聊到过' + item.topics.join('、') + '。' &&
@@ -138,10 +155,22 @@ export function describe(root) {
     .map((r) => ({
       id: r.id,
       date: r.date,
-      type: !r.time ? '导入' : r.kind === 'topic' ? '话题' : r.text ? '事件' : '偏好',
+      type: !r.time
+        ? '导入'
+        : r.kind === 'topic'
+          ? '话题'
+          : r.kind === 'knowledge'
+            ? '共同学习 · 待核实'
+            : r.text
+              ? '事件'
+              : '偏好',
       hidden: hidden.has(r.id),
       text: [
         r.text,
+        r.insight?.mood && '当时可能' + moods[r.insight.mood],
+        r.insight?.interest && '喜欢' + r.insight.interest,
+        r.insight?.focus && '回顾「' + r.insight.focus + '」',
+        ...development([r]).pending.map((v) => '相处线索「' + v + '」'),
         ...(r.traits || []).map(
           (t) => evolve([{ ...r, traits: [{ ...t, certain: true }] }]).active[0]?.text,
         ),
@@ -151,9 +180,14 @@ export function describe(root) {
     }))
   const data = collect(root),
     style = evolve(data.updates)
+  const learned = development(data.updates)
   const growth = {
-    active: style.active.map((x) => x.text),
-    pending: style.pending.map((x) => x.text),
+    active: [...style.active.map((x) => x.text), ...learned.active],
+    pending: [...style.pending.map((x) => x.text), ...learned.pending],
+    interests: learned.interests,
+    feelings: learned.feelings.map((f) => f.date + ' ' + moods[f.mood]),
+    reviewed: data.updates.filter((r) => r.insight).length,
+    knowledge: data.updates.filter((r) => r.lesson).length,
     familiar: familiar(data.updates),
   }
   return { ...manifest(data), growth, list }
@@ -278,6 +312,7 @@ export function replaceIdentity(root, data) {
     write('seed.json', data.seed)
     write('hidden.json', [])
     write('history-index.v1.json', { version: 1, imported: true })
+    write('history-index.v2.json', { version: 2, imported: true })
     if (data.paused) write('paused', true)
     for (const row of data.updates) write('changes/' + row.id + '.json', row)
     if (stat) {

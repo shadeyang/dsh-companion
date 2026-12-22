@@ -66,7 +66,9 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
   }, [settings, autoStopMic, setAutoStopMic]);
   useEffect(() => {
     if (wsState !== 'OPEN') return undefined;
-    const presence = () => {
+    let current = 0;
+    const presence = async () => {
+      const seq = ++current;
       const ready =
         aiState === AiStateEnum.IDLE &&
         !voiceActive &&
@@ -74,7 +76,19 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
         !locked.current &&
         !document.querySelector('[contenteditable=true]:focus') &&
         !document.querySelector<HTMLInputElement>('input:focus,textarea:focus')?.value.trim();
-      sendMessage({ ...settings, type: 'presence', ready });
+      let activity = 'unknown';
+      if (ready && settings.allowProactiveSpeak) {
+        try {
+          activity = await window.electron?.ipcRenderer.invoke('companion-activity');
+        } catch {}
+      }
+      if (seq === current)
+        sendMessage({
+          ...settings,
+          type: 'presence',
+          activity,
+          ready: ready && activity !== 'locked',
+        });
     };
     const lock = (_event: unknown, paused: boolean) => {
       locked.current = paused;
@@ -82,12 +96,13 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
     };
     window.electron?.ipcRenderer.on('companion-locked', lock);
     presence();
-    const timer = settings.allowProactiveSpeak ? setInterval(presence, 5000) : undefined;
+    const timer = setInterval(presence, 5000);
     const events = settings.allowProactiveSpeak
       ? ['visibilitychange', 'focusin', 'focusout', 'input']
       : [];
     events.forEach((e) => document.addEventListener(e, presence));
     return () => {
+      current++;
       clearInterval(timer);
       window.electron?.ipcRenderer.removeAllListeners('companion-locked');
       events.forEach((e) => document.removeEventListener(e, presence));

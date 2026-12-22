@@ -1,6 +1,6 @@
 [Home](../../README.en.md) › [Install & build](install.md) · [User guide](usage.md) · **Architecture** · [简体中文](../zh-CN/architecture.md)
 
-# How DSH Companion 3.6 works
+# How DSH Companion 3.7 works
 
 The pet handles interaction. DSH runs the model, tools and sessions. Companion launches a separate DSH process using the CLI in the official app bundle. This process can run when the desktop app has quit. When the desktop plugin is available, Companion delegates session operations to it.
 
@@ -83,6 +83,18 @@ sequenceDiagram
 | Tools | Depends on DSH tools and application grants | Depends on standalone capabilities. Desktop-dependent Computer Use operations may be unavailable. |
 
 DSH owns the conversation context. `run/history/` provides a local view for the history drawer. Clearing the floating panel leaves saved history intact. Speaker changes can select a different session. Neither voice recognition nor typed speaker selection authenticates a system user.
+
+## Conversation starters and growth
+
+The [scheduler](../../plugin/schedule.mjs) calls the [topic selector](../../plugin/initiative.mjs) for an idle owner with an active client. It combines time, coarse activity, screened recent excerpts, earlier feelings, stable preferences and optional weather. A day allows up to six attempts and two generations per attempt. The last ten greetings stay local for deduplication. The same session can refer to the latest greeting for ten minutes. Input, speaker, model, memory revision and quiet hours are checked before delivery.
+
+[Background completions](../../plugin/auxiliary.mjs) use the selected DSH model via the authenticated desktop connection or directly in standalone mode. They have no agent session or tools. Unavailable models skip the job. Weather requires an explicit city and uses a twenty-minute cache.
+
+[Review](../../plugin/reflection.mjs) extracts evidence from screened owner events. Eligible answers from ordinary conversation and public knowledge lookups may become unverified notes. Raw tool output and approvals are excluded. An upgrade can rescan unarchived owner history in the designated workspace. A persona import marker prevents historical backfill. [Learning rules](../../plugin/learning.mjs) validate evidence and count distinct sessions for predefined habits. Up to three can apply at once. Hiding evidence changes the calculation. Automatic reviews wait at least two hours after success or thirty minutes after failure.
+
+The [speech pipeline](../../plugin/voice.mjs) converts inline expressions into playback positions. Serena synthesizes related clauses together, ramps gain and buffers additional audio before playback when synthesis falls behind. The client follows audio progress, spacing changes within a turn by at least 1.8 seconds and keeping only the latest pending reaction.
+
+The [tool policy](../../plugin/system-tools.mjs) prefers the live DSH session preset. Read Only declines actions requiring approval before asking, while preserving system overview and supported reads already permitted without confirmation. The approval bridge and pet UI check the preset as well. Other presets follow the rules below.
 
 ## Session permissions and group memory
 

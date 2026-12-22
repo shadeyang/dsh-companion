@@ -286,7 +286,9 @@ const nativeServices = () => ({
   cuaAccess: {},
   cuaPrograms: {},
 })
-test('other speakers ask DSH once for tools, never inherit local automatic approval', async (t) => {
+test('other speakers on Workspace Write ask DSH once for tools, never inherit local automatic approval', async (t) => {
+  choose(root, 'visitor', 'workspace-write')
+  t.after(() => choose(root, 'visitor', 'read-only'))
   t.after(() => saveToolMode(root, 'ask'))
   let local = 0
   const p = policy(async () => {
@@ -449,8 +451,49 @@ test('Full Access never manufactures a DSH ask for a visitor or locally prompts 
     await p.pre(changed, allow)
     actual = 'read-only'
     assert.ok(p.guard(changed))
-    if (role === 'visitor') assert.equal((await p.pre({ ...op('bash'), agent }, allow)).kind, 'ask')
+    assert.equal((await p.pre({ ...op('bash'), agent }, allow)).kind, 'deny')
     actual = full
   }
   assert.equal(prompts, 0)
+})
+
+test('live Read Only denies elevated work conversationally, before either approval service or CUA', async (t) => {
+  let asked = 0,
+    calls = 0
+  const p = policy(
+    async () => {
+      asked++
+      return true
+    },
+    { ...nativeServices(), permissionPresets: { current: () => 'read-only' } },
+  )
+  const ask = async () => {
+    calls++
+    return { kind: 'ask' }
+  }
+  t.after(() => saveToolMode(root, 'ask'))
+  for (const agent of [
+    { session },
+    { session: { id: guestUid(root, 'unknown'), header: { cwd } } },
+  ]) {
+    assert.match(p.prompt(agent), /只读.*不能授权/)
+    for (const mode of ['ask', 'auto']) {
+      saveToolMode(root, mode)
+      for (const name of ['write', 'edit', 'bash', 'cua_run_code', 'cua', 'read']) {
+        const exec = { ...op(name), agent }
+        const d = await p.pre(exec, ask)
+        assert.equal(d.kind, 'deny')
+        assert.match(d.reason, /只读权限/)
+        assert.ok(p.guard(exec))
+      }
+      const overview = { ...op(statusName), agent }
+      assert.equal((await p.pre(overview, allow)).kind, 'allow')
+      assert.equal(p.guard(overview), undefined)
+    }
+  }
+  const read = op('read', { path: 'notes.txt' })
+  assert.equal((await p.pre(read, allow)).kind, 'allow')
+  assert.equal(p.guard(read), undefined)
+  assert.equal(calls, 1)
+  assert.equal(asked, 0)
 })

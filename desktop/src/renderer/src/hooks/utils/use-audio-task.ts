@@ -8,6 +8,7 @@ import { useAiState } from '@/context/ai-state-context';
 import { useSubtitle } from '@/context/subtitle-context';
 import { useChatHistory } from '@/context/chat-history-context';
 import { audioTaskQueue } from '@/utils/task-queue';
+import { ExpressionPacer } from '@/utils/expression-pacer';
 import { audioManager, type AudioFeed } from '@/utils/audio-manager';
 import { showBubbleToast } from '@/components/ui/bubble-toast';
 import { useWebSocket } from '@/context/websocket-context';
@@ -43,6 +44,7 @@ export const useAudioTask = () => {
   const { appendResponse, appendAIMessage } = useChatHistory();
   const { sendMessage } = useWebSocket();
   const { setExpression } = useLive2DExpression();
+  const pacing = useRef(new ExpressionPacer());
 
   // State refs to avoid stale closures
   const stateRef = useRef({
@@ -108,20 +110,22 @@ export const useAudioTask = () => {
 
       const model = (window as any).getLive2DManager?.()?.getModel(0);
       const adapter = (window as any).getLAppAdapter?.();
-      const applyExpression = () => {
-        if (adapter)
-          for (const expression of expressions || []) {
-            setExpression(expression, adapter, 'Set expression to: ' + expression);
-          }
+      const advance = (candidate?: number | string) => {
+        if (!adapter) return;
+        const expression = pacing.current.update(options.streamId, performance.now(), candidate);
+        if (expression !== undefined)
+          setExpression(expression, adapter, 'Speech expression: ' + expression);
       };
+      const applyExpression = () => advance(expressions?.at(-1));
       const cues = options.expressionCues || [];
       let cue = 0;
       const progress = (ratio: number, preview = ratio, silent = false) => {
         // Follow audible speech, independent of the subtitle preview. The audio
         // manager stops these callbacks on interruption or stream replacement.
-        while (!silent && adapter && cue < cues.length && ratio >= cues[cue].at) {
-          const expression = cues[cue++].expression;
-          setExpression(expression, adapter, 'Speech expression: ' + expression);
+        if (!silent && ratio < 0.94) {
+          let current;
+          while (cue < cues.length && ratio >= cues[cue].at) current = cues[cue++].expression;
+          advance(current);
         }
         const visible = options.progress?.(ratio, silent, preview);
         if (visible) updateSubtitle(visible);
@@ -154,7 +158,7 @@ export const useAudioTask = () => {
               });
             }
           },
-          options.progress || cues.length ? progress : undefined,
+          progress,
           options.feed,
           options.speed,
         )

@@ -192,6 +192,7 @@ export class Peer {
     }
   }
   stop(notify = false) {
+    this.schedule?.cancel?.(this)
     this.generation++
     this.cancelVoice()
     this.controller?.abort()

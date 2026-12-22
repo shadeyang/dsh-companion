@@ -84,9 +84,12 @@ test('schedule protects quiet hours, daily budget, cooldown and one idle greetin
   assert(!decide({ ...options, onIdle: false }, {}, 600000, time + 3600000))
   assert(decide(options, { ...state, awaiting: false }, 600000, time + 3600000))
 })
-test('a hidden, busy, offline or expired peer cannot trigger a scheduled message, dedup survives restart', (t) => {
+test('a hidden, busy, offline or expired peer cannot trigger a scheduled message, dedup survives restart', async (t) => {
   const { root, soul } = profile(t)
-  const schedule = new Schedule(root)
+  const composer = {
+    compose: async () => ({ text: '春风吹过来了。', raw: '春风吹过来了。', topic: 'spring' }),
+  }
+  const schedule = new Schedule(root, composer)
   const calls = []
   const peer = {
     streaming: true,
@@ -97,20 +100,20 @@ test('a hidden, busy, offline or expired peer cannot trigger a scheduled message
   }
   const opts = { ...options, ready: true }
   schedule.presence(peer, opts, time)
-  schedule.tick([peer], time + 15000)
+  await schedule.tick([peer], time + 15000)
   schedule.presence(peer, { ...opts, ready: false }, time)
-  schedule.tick([peer], time + 6000)
+  await schedule.tick([peer], time + 6000)
   schedule.presence(peer, opts, time)
   peer.busy = true
-  schedule.tick([peer], time + 6000)
+  await schedule.tick([peer], time + 6000)
   assert.equal(calls.length, 0)
   peer.busy = false
-  schedule.tick([peer], time + 6000)
+  await schedule.tick([peer], time + 6000)
   assert.equal(calls.length, 1)
   assert.deepEqual([calls[0].push, calls[0].proactive], [true, true])
-  const restart = new Schedule(root)
+  const restart = new Schedule(root, composer)
   restart.presence(peer, opts, time + 10000)
-  restart.tick([peer], time + 18000)
+  await restart.tick([peer], time + 18000)
   assert.equal(calls.length, 1)
 })
 const file = resolve('run/payload/voice/semantic')

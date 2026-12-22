@@ -4,7 +4,7 @@ import {
   app, powerMonitor, Tray, nativeImage, Menu, BrowserWindow, ipcMain, screen, MenuItemConstructorOptions,
 } from 'electron';
 import { ChatModels } from './chat-models';
-import { identityMenu } from './identity';
+import { identityMenu, editCity } from './identity';
 import { Management } from './management';
 import trayIcon from '../../resources/tray-icon.png?asset';
 
@@ -37,6 +37,8 @@ export class MenuManager {
     });
     return {label:'语音与主动交流',submenu:[feature('duplex','全双工语音打断',this.duplex),
       feature('proactive','允许主动问候',this.proactive),
+      {label:'设置天气城市…',click:()=>void editCity()},
+      {label:'问候使用所选模型，可能产生费用',enabled:false},
       {label:'问候时间可在窗口模式的设置中调整',enabled:false}]};
   }
   private tray: Tray | null = null;
@@ -218,6 +220,12 @@ export class MenuManager {
   }
 
   private setupContextMenu(): void {
+    ipcMain.handle('companion-activity',(event)=>{
+      if(!petWindows().some(w=>w.webContents===event.sender))return 'unknown';
+      if(powerMonitor.getSystemIdleState(1)==='locked')return 'locked';
+      const idle=powerMonitor.getSystemIdleTime();
+      return idle<12?'active':idle>=180?'resting':'unknown';
+    });
     ipcMain.on('companion-feature-state', (event,duplex,proactive)=>{
       if(!petWindows().some(w=>w.webContents===event.sender))return;
       this.duplex=duplex===true;

@@ -57,7 +57,7 @@ const dialogue =
 const namePattern = /^\d{13}-[a-f0-9]{24}\.json$/
 const digest = (value) => createHash('sha256').update(value).digest('hex').slice(0, 24)
 const limit = 240
-function safeReply(answer, valid) {
+export function safeReply(answer, valid) {
   return (
     !!answer &&
     safe(answer, valid) &&
@@ -67,7 +67,7 @@ function safeReply(answer, valid) {
     )
   )
 }
-function safe(text, valid) {
+export function safe(text, valid) {
   if (typeof text !== 'string' || !text.trim() || !valid(text)) return false
   const normal = text.normalize('NFKC')
   const flat = normal.replace(/[\s·,，.。-]/g, '')
@@ -164,6 +164,34 @@ export class GroupMemory {
     if (!Array.isArray(hidden)) return true
     cache?.set(speaker, new Set(hidden))
     return hidden.includes(key.slice(0, 20))
+  }
+  // Spoken openings may only use recently shared, still-visible owner remarks.
+  ownerExcerpt(now) {
+    if (!this.enabled()) return
+    for (const name of this.files().slice(-24).reverse()) {
+      try {
+        const r = JSON.parse(readFileSync(join(this.dir, name), 'utf8'))
+        if (
+          r.speaker !== OWNER ||
+          !Number.isSafeInteger(r.time) ||
+          r.time > now ||
+          now - r.time > 48 * 3600000 ||
+          this.hidden(OWNER, name.slice(14, 38)) ||
+          !safe(r.words, this.valid) ||
+          recall.test(r.words) ||
+          r.words.length > 80
+        )
+          continue
+        return {
+          time: r.time,
+          date: new Date(r.time).toLocaleDateString('zh-CN'),
+          words: r.words,
+          ...(safeReply(r.response, this.valid) && r.response.length <= 90
+            ? { reply: r.response }
+            : {}),
+        }
+      } catch {}
+    }
   }
   context(query, session) {
     if (!this.enabled() || !query) return ''

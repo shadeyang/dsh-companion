@@ -1,3 +1,7 @@
+import { complete } from './auxiliary.mjs'
+import { Reflection } from './reflection.mjs'
+import { Initiative } from './initiative.mjs'
+import { guestSession } from './speakers.mjs'
 import { NaturalVoice } from './natural.mjs'
 import { accessStatus } from './access.mjs'
 import { Schedule } from './schedule.mjs'
@@ -44,9 +48,29 @@ export function apply(ctx) {
   }
   const run = join(root, 'run')
   const choice = new Choice(run, ctx.agentDefaultModel.currentSelection())
+  async function background(task, data, signal) {
+    const selection = choice.selected
+    if (!selection) throw Error('MODEL_UNAVAILABLE')
+    const body = { op: 'companion-complete', task, data, selection }
+    const response = (await desktop(run, body, signal)) ?? (await complete(ctx.llm, body, signal))
+    signal.throwIfAborted()
+    if (choice.selected !== selection) throw Error('MODEL_CHANGED')
+    return response.text
+  }
+  const reflection = new Reflection(soul, background)
+  const available = () =>
+    peers.size > 0 &&
+    [...peers].every(
+      (p) =>
+        !p.busy &&
+        !p.ackTimer &&
+        !p.checkingVoice &&
+        !p.samples.length &&
+        !guestSession(p.dialogue?.record?.uid),
+    )
   let schedule
   try {
-    schedule = new Schedule(root)
+    schedule = new Schedule(root, new Initiative(root, background))
   } catch {
     console.warn('Companion schedule unavailable')
   }
@@ -54,7 +78,10 @@ export function apply(ctx) {
   const tick = setInterval(() => {
     try {
       for (const peer of peers) peer.notifyPeople()
-      schedule?.tick(peers)
+      if (!reflection.controller) schedule?.tick(peers)
+      reflection.tick(
+        !schedule?.pending && available() && [...peers].some((p) => p.availableUntil >= Date.now()),
+      )
       if (peers.size) natural.refresh()
     } catch {
       console.warn('Companion skipped check-in')
@@ -127,6 +154,15 @@ export function apply(ctx) {
         ...stats,
       })
     }
+    if (req.url === '/reflect' && req.method === 'POST') {
+      if (!available() || schedule?.pending || reflection.controller)
+        return json(409, { error: 'BUSY' })
+      try {
+        return json(200, await reflection.run())
+      } catch {
+        return json(503, { error: 'REFLECTION_UNAVAILABLE' })
+      }
+    }
     if (req.url === '/models' && ['GET', 'POST'].includes(req.method)) {
       try {
         let selection
@@ -196,6 +232,8 @@ export function apply(ctx) {
     if (stopping) return
     stopping = true
     clearInterval(tick)
+    schedule?.cancel()
+    reflection.stop()
     for (const peer of peers) peer.ws.terminate()
     natural.close()
     env.media.close()

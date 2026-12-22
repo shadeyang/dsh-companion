@@ -358,6 +358,10 @@ export function serveApprovals(
       const key = options.scope?.key;
       const check = native && operation.phase === 'check';
       if (operation.phase !== undefined && !check) return;
+      if(operation.preset==='read-only'){
+        if(native&&!check)decision='rejected';
+        return;
+      }
       if (key && operation.session !== session) {
         revokeSessionGrants();
         session = operation.session;

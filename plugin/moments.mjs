@@ -103,7 +103,7 @@ export const subject = (text) => topicsFor(text).join(' ')
 
 // Replay the official read-only DSH event view once on upgrade. Commit only
 // unambiguous completed turns with a visible answer and no tool dispatch.
-export function indexConversation(db, session, events, limit = events.length - 1) {
+export function indexConversation(db, session, events, limit = events.length - 1, mode = true) {
   let current,
     saved = 0,
     foreign = false
@@ -148,7 +148,7 @@ export function indexConversation(db, session, events, limit = events.length - 1
         Number.isSafeInteger(current.time) &&
         current.turn === d.turn &&
         d.reason?.kind === 'completed' &&
-        db.remember(session, current.id, current.input, current.time, true, current.answer)
+        db.remember(session, current.id, current.input, current.time, mode, current.answer)
       )
         saved++
       current = undefined

@@ -83,7 +83,16 @@ export class AudioFeed {
   private wake?: () => void;
   private ended = false;
   failed = false;
+  private readonly received = performance.now();
   constructor(readonly estimate: number) {}
+
+  // Absorb jitter from the first inference steps. A phrase synthesized while
+  // the previous one was playing has already waited and needs no extra gap.
+  startupDelay(now = performance.now()) {
+    if (this.ended || this.pending.length) return 0.025;
+    return Math.max(0.025, 0.34 - (now - this.received) / 1000);
+  }
+
   push(audio?: string, done = false, failed = false) {
     if (this.ended) return;
     if (audio) this.pending.push(audio);
@@ -240,7 +249,7 @@ class AudioManager {
           // Schedule on the output clock, without waiting for onended or
           // inserting silence between consecutive chunks of a sentence.
           const start = Math.max(
-            ctx.currentTime + (pieces.length ? 0.004 : 0.025),
+            ctx.currentTime + (pieces.length ? 0.004 : (feed?.startupDelay() ?? 0.025)),
             pieces.at(-1)?.end || 0,
           );
           const end = start + buffer.duration / rate;

@@ -16,6 +16,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { standaloneCatalog, requireModel, selectForTurn } from './models.mjs'
 import { readToolMode } from './approval-mode.mjs'
+import { complete } from './auxiliary.mjs'
 import { Soul, validEvent } from './soul.mjs'
 import { GroupMemory } from './group-memory.mjs'
 import { indexConversation } from './moments.mjs'
@@ -58,6 +59,7 @@ export function apply(ctx, { root }) {
       version: 2,
       speakerScopes: true,
       speakerAccess: true,
+      auxiliary: true,
       sessionApprovals: true,
       ...extra,
     }
@@ -96,8 +98,12 @@ export function apply(ctx, { root }) {
     const soul = shared ? new GroupMemory(root, validEvent) : new Soul(root)
     const marker = shared
       ? join(run, 'group-index.v2.json')
-      : join(soul.dir, 'history-index.v1.json')
+      : join(soul.dir, 'history-index.v2.json')
     if (!soul.enabled() || existsSync(marker)) return
+    if (!shared) {
+      const old = join(soul.dir, 'history-index.v1.json')
+      if (existsSync(old) && JSON.parse(readFileSync(old, 'utf8')).imported) return
+    }
     const generation = soul.generation?.()
     const active = () => !closed && soul.enabled() && soul.generation?.() === generation
     let sessions = 0,
@@ -124,7 +130,7 @@ export function apply(ctx, { root }) {
             }
           }
           if (selected !== preset) return
-          saved += indexConversation(soul, id, events, obs.cursor)
+          saved += indexConversation(soul, id, events, obs.cursor, shared ? true : 'screened')
           sessions++
         })
       } catch {
@@ -133,7 +139,7 @@ export function apply(ctx, { root }) {
     }
     if (!active()) return
     const report = {
-      version: shared ? 2 : 1,
+      version: 2,
       sessions,
       saved,
       failed,
@@ -216,6 +222,7 @@ export function apply(ctx, { root }) {
   async function handle(body, signal, onText, onProgress) {
     const { op, id, text, resume } = body
     if (op === 'models') return standaloneCatalog(ctx.llm)
+    if (op === 'companion-complete') return complete(ctx.llm, body, signal)
     // Administrative checks on the existing authenticated local socket. Only DSH
     // owns the screen, user approvals and inputs. No image or app list is returned.
     if (op === 'computer-status' || op === 'computer-permission') {

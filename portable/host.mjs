@@ -49,6 +49,8 @@ export function overlay(profile, payload, root) {
     ...[
       'turn',
       'models',
+      'auxiliary',
+      'learning',
       'expressions',
       'system-tools',
       'approval-mode',

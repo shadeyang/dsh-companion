@@ -182,6 +182,40 @@ export class PlaybackWindow {
   }
 }
 
+// Streaming MLX can drop below real time as load changes. Measure the delivery
+// of actual PCM, ignoring model warm-up. Bank enough audio to cover the likely
+// deficit before starting the device clock. Never stretch or resample a packet.
+export function speechBuffer(estimate, emit, clock = () => performance.now()) {
+  const start = clock()
+  const pending = []
+  let first,
+    seconds = 0,
+    live = false
+  const drain = () => {
+    live = true
+    for (const chunk of pending) emit(chunk)
+    pending.length = 0
+  }
+  return {
+    drain,
+    push(chunk) {
+      if (live) return emit(chunk)
+      const now = clock()
+      pending.push(chunk)
+      seconds += chunk.seconds
+      if (first === undefined) {
+        first = now
+        if (now - start < chunk.seconds * 980) drain()
+        return
+      }
+      const cost = (now - first) / (1000 * (seconds - pending[0].seconds))
+      const remaining = Math.max(0, estimate * 1.15 - seconds)
+      const reserve = Math.max(0, cost - 1) * remaining + 0.8
+      if (seconds >= reserve || seconds >= 6.4 || now - first >= 6500) drain()
+    },
+  }
+}
+
 // Synthesis starts while the model is writing. A serial promise chain bounds native worker concurrency.
 export class VoiceStream {
   constructor({
@@ -215,9 +249,23 @@ export class VoiceStream {
     this.elapsed = 0
     this.index = 0
     this.react = director(model, context)
+    this.continuous = !!natural?.continuous
     this.split = new Segments(model, (part) => {
       if (!this.natural) return this.queue(part)
       clearTimeout(this.joinTimer)
+      if (this.continuous) {
+        // A Live2D cue is a point in the audio, not a request to restart the speaker.
+        if (this.pending && this.pending.text.length + part.text.length > 56) this.releasePhrase()
+        const joined = this.pending || { text: '', clauses: [] }
+        joined.clauses.push(part)
+        joined.text += part.text
+        this.pending = joined
+        // Give the next clause time to arrive, especially at a mid-word tag.
+        const sentence = /[。！？!?]\s*$/u.test(joined.text)
+        if (joined.text.length >= 52 || (sentence && joined.text.length >= 18)) this.releasePhrase()
+        else this.joinTimer = setTimeout(() => this.releasePhrase(), sentence ? 180 : 320)
+        return
+      }
       if (this.pending) {
         if (!part.expressions.length && part.text.length + this.pending.text.length <= 48) {
           part = { ...this.pending, text: this.pending.text + part.text }
@@ -235,11 +283,18 @@ export class VoiceStream {
     if (this.pending && !this.signal.aborted && !this.stale) this.queue(this.pending)
     this.pending = undefined
   }
-  queue({ text, expressions }) {
+  queue({ text, expressions, clauses }) {
     // Publish the text once, before entering the synthesis or playback queues.
     // Very long protected tokens may require multiple audio packets.
-    const { start, changes } = reactionsForSpeech(this.react, { text, expressions })
-    expressions = start
+    const changes = []
+    let offset = 0
+    for (const clause of clauses || [{ text, expressions }]) {
+      const react = reactionsForSpeech(this.react, clause)
+      if (!offset) expressions = react.start
+      else for (const expression of react.start) changes.push({ offset, expression })
+      for (const cue of react.changes) changes.push({ ...cue, offset: cue.offset + offset })
+      offset += clause.text.length
+    }
     let rest = spokenText(text)
     const size = rest.length || 1
     const cues = changes.map(({ offset, expression }) => ({
@@ -274,24 +329,28 @@ export class VoiceStream {
     let started = false,
       failed = false
     const key = { stream_id: this.turn, part: packet.part }
+    const count = spoken.match(/[\p{L}\p{N}]/gu)?.length || 1
+    const estimate = Math.max(0.9, count * (this.continuous ? 0.225 : 0.23) + 0.35)
+    const emit = ({ audio, seconds }) => {
+      if (this.signal.aborted || this.stale) return
+      this.elapsed += (seconds * 1000) / packet.speech_rate
+      if (!started) {
+        this.send('audio', {
+          ...packet,
+          audio,
+          progressive: true,
+          expected_seconds: estimate,
+          delivery: this.playback ? ++this.playback.sent : undefined,
+        })
+        started = true
+        this.stats.synth++
+        this.stats.naturalUtterances++
+      } else this.send('audio-chunk', { ...key, audio })
+    }
+    const buffer = this.continuous ? speechBuffer(estimate, emit) : null
     try {
-      await this.natural.stream(spoken, this.signal, ({ audio, seconds }) => {
-        if (this.signal.aborted || this.stale) return
-        this.elapsed += (seconds * 1000) / packet.speech_rate
-        if (!started) {
-          const count = spoken.match(/[\p{L}\p{N}]/gu)?.length || 1
-          this.send('audio', {
-            ...packet,
-            audio,
-            progressive: true,
-            expected_seconds: Math.max(0.9, count * 0.23 + 0.35),
-            delivery: this.playback ? ++this.playback.sent : undefined,
-          })
-          started = true
-          this.stats.synth++
-          this.stats.naturalUtterances++
-        } else this.send('audio-chunk', { ...key, audio })
-      })
+      await this.natural.stream(spoken, this.signal, buffer?.push ?? emit)
+      buffer?.drain()
     } catch {
       failed = true
       if (!this.signal.aborted && !this.stale && !this.warnedNatural) {
@@ -329,7 +388,7 @@ export class VoiceStream {
           : /^(sad|sadness|cry|fear|shy|sleepy|tears)$/.test(emotion)
             ? 0.955
             : 1
-        packet.speech_rate = rate
+        packet.speech_rate = this.continuous ? 1 : rate
         if (this.natural && (await this.naturalSpeech(spoken, packet))) return
         let data = { audio: null, volumes: [], slice_length: 20 }
         if (/[\p{L}\p{N}]/u.test(spoken)) {
@@ -349,7 +408,7 @@ export class VoiceStream {
           !data.audio && /[\p{L}\p{N}]/u.test(text || spoken)
             ? Math.min(6000, Math.max(1200, (text || spoken).trim().length * 120))
             : 0
-        this.elapsed += (data.volumes.length * data.slice_length) / rate + caption_ms
+        this.elapsed += (data.volumes.length * data.slice_length) / packet.speech_rate + caption_ms
         this.send('audio', {
           ...data,
           ...packet,

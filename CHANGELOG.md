@@ -1,5 +1,17 @@
 # 更新记录
 
+## 3.7.1 · 2026-12-22
+
+- Serena 连读带有表情标签的短句，按语音生成速度缓冲，平滑音量。同轮表情变化至少间隔 1.8 秒。
+- 只读说话人请求需要授权的操作时，桌宠直接说明权限限制，跳过授权弹框。
+- 主动问候结合近期对话、时段、心情和可选城市天气。分身支持手动或自动回顾，展示交流习惯与共同学习记录。问候和回顾使用当前 DSH 模型，可能产生费用。
+
+### English
+
+- Serena keeps related clauses together, smooths gain and adapts buffering to generation speed. In-turn expression changes stay at least 1.8 seconds apart.
+- Read Only declines actions requiring approval in conversation without opening a permission card.
+- Greetings use recent conversation, time, mood and optional city weather. Manual or scheduled reviews track conversation habits and shared learning. Both features use the selected DSH model and may incur charges.
+
 ## 3.6.6 · 2026-12-21
 
 - 钥匙串等待超时或声纹服务异常时，只显示气泡，不以访客发起对话。支持追加日常语音和短句，补录时在本机生成带模拟底噪的短句特征。增加转写降噪与桌宠相关名称纠正。

@@ -30,6 +30,7 @@ function Agent({ onSave, onCancel }: AgentProps): JSX.Element {
 
       {settings.allowProactiveSpeak && (
         <>
+          <Text fontSize="sm">主动问候使用当前对话模型，可能产生费用。</Text>
           <SwitchField
             label="空闲时问候"
             checked={settings.onIdle}

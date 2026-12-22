@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.6.6.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.1.
 
 ![Mao beside a Chinese demo conversation with the model selector, typed speaker and playback counter.](../images/mao-chat.png)
 
@@ -33,14 +33,22 @@ A brief bubble reports a short or noisy clip, an unusable transcript or an uncon
 
 In full duplex mode the previous reply may continue briefly while you speak. Interruption waits for the end of the phrase and local recognition. Use the stop button for an immediate interruption. Clear, sufficiently long speech from an unidentified visitor can still enter the conversation.
 
+## Let the pet start a conversation
+
+Enable 允许主动问候 under 语音与主动交流. When the owner is idle, the selected model can draw on the time, screened recent excerpts and earlier feelings. Device activity is limited to active, resting or unknown. This feature reads no screen contents or keystrokes. Model usage may cost money. Without a reply, idle greetings pause. Locking the screen, typing or changing speakers cancels a pending greeting. The app can skip duplicates or failed generations.
+
+设置天气城市… is empty by default. If you enter a city, [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives its name and the [weather service](https://open-meteo.com/en/docs) receives the city center coordinates. Only conditions and temperature enter the model request. Device location is unnecessary. Clear the field to disable weather.
+
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.6.6 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.7.1 remain in Chinese. The speech model is independent of the interface language.
 - Open 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
 - **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
+
+Serena keeps short clauses together even when the expression changes. Tags no longer change playback speed. When a busy Mac synthesizes more slowly than playback, buffering can add a few seconds before speech starts to reduce gaps within a sentence. Prosody still varies with the local model.
 
 ## Continue a group conversation
 
@@ -62,6 +70,12 @@ DSH sessions hold conversation context. An optional persona adds cross-session r
 
 An export includes the persona, visible memories and preferences. Raw conversations, credentials, tool grants and voiceprints stay behind. Import trusted `.dshsoul` files only. Generic archives are unsupported. Recall depends on the current question and may omit past events.
 
+### Inspect learned habits
+
+Open 分身与记忆 → 查看和管理记忆… → 成长记录 to inspect established habits, tentative patterns, earlier moods and learning notes. Choose 立即回顾 for a manual review or 开启自动回顾 for automatic review, which starts off. The selected model receives screened excerpts from the owner and may charge for usage. Filters can miss sensitive details. Visible memories in exports may include short quotations.
+
+Idle reviews take up to eight records at a time, usually after three accumulate or the oldest has waited six hours. A habit needs support in two separate sessions within 90 days. Explicit preferences take priority. Ask “我们最近学到了什么？” for recent learning notes. These come from eligible answers and need verification. Hide evidence to withdraw its influence or pause the persona.
+
 ## Choose DSH permissions by speaker
 
 Open the menu bar icon → DSH 权限, choose a role, then pick an available DSH preset. The radio selection marks the saved default. Companion applies the speaker’s default at the start of each turn it submits.
@@ -82,7 +96,9 @@ Open the menu bar icon → DSH 权限, choose a role, then pick an available DSH
 
 **Full Access automatically approves supported actions for any role.** Companion skips prompts for commands, file operations and Computer Use. Selecting Full Access for visitors lets unrecognized voices initiate these actions, including file changes or deletion. Upgrades preserve existing selections. Review all three roles. Explicit DSH denials, unavailable services and macOS permission requirements still apply.
 
-At other access levels, 工具授权 controls the owner's command, file and Computer Use approvals. Other speakers use individual DSH approvals by default. Check any saved owner approval preferences when lowering access.
+**Read Only** keeps queries that require no approval, such as the system overview. Companion declines commands, file actions and Computer Use requiring approval and explains the restriction in chat. It skips approval cards and ignores earlier grants.
+
+With **Workspace Write**, 工具授权 controls the owner's command, file and Computer Use approvals. Other speakers at this level use individual DSH approvals by default. Check any saved owner approval preferences when lowering access.
 
 ### Allow for this session
 

@@ -21,7 +21,7 @@ Function(
   compiled,
 )((name) => (['electron', './prompt'].includes(name) ? {} : require(name)), ui)
 const cwd = '/tmp/companion-approval-test/work'
-function fixture(standalone = false) {
+function fixture(standalone = false, run = '/tmp/companion-approval-test') {
   const owner = new AbortController(),
     remote = Promise.withResolvers(),
     pet = Promise.withResolvers(),
@@ -48,18 +48,15 @@ function fixture(standalone = false) {
       return listener && key === 'approval/request' ? listener.call(target, req, next) : next()
     },
   }
-  const agent = { ctx, session: { id: 'session-' + randomUUID(), header: { cwd } } }
+  const agent = {
+    ctx,
+    session: { id: 'session-' + randomUUID(), header: { cwd: join(run, 'work') } },
+  }
   const review = (run, op, signal) => {
     panels.push({ op, signal })
     return pet.promise
   }
-  const bridge = approvalBridge(
-    agent,
-    '/tmp/companion-approval-test',
-    owner.signal,
-    () => true,
-    review,
-  )
+  const bridge = approvalBridge(agent, run, owner.signal, () => true, review)
   const req = {
     agent,
     callId: 'call1',
@@ -333,12 +330,12 @@ test('guest computer scripts can be approved together, never covering native app
     tool: 'cua_run_code',
     speakerId: 'unknown',
     speakerScope: 'guest',
-    preset: 'read-only',
+    preset: 'workspace-write',
     args: { code: 'example()' },
     reason: '访客请求操作电脑',
   }
   assert.equal(await submit(script), 'session')
-  assert.match(cards[0].detail, /访客.*Read Only/)
+  assert.match(cards[0].detail, /访客.*Workspace Write/)
   assert.match(cards[0].detail, /请求说明  访客请求操作电脑/)
   assert.doesNotMatch(cards[0].detail, /example/)
   assert.match(cards[0].disclosure.code, /example/)
@@ -400,5 +397,32 @@ test('only the winning pet session decision is acknowledged, and DSH receives on
       nativeWins ? [] : [id],
     )
     bridge.stop()
+  }
+})
+
+test('Read Only has no card, cache grant or session action at the UI boundary', async (t) => {
+  const { submit, check, cards, host } = await socketFixture(t)
+  for (const preset of [
+    { preset: 'read-only' },
+    { preset: 'read-only', speakerId: 'unknown', speakerScope: 'guest' },
+  ]) {
+    assert.equal(await submit(preset), 'rejected')
+    assert.equal(await submit(preset, false), false)
+    assert.equal(await check(preset), 'defer')
+  }
+  assert.equal(host.sessionGrantCount(), 0)
+  assert.equal(cards.length, 0)
+})
+
+test('a late native DSH request under live Read Only opens neither review surface', async () => {
+  for (const standalone of [true, false]) {
+    const f = fixture(standalone, '/tmp/companion-approval-test/run')
+    f.agent.ctx.get = (name) =>
+      name === 'permissionPresets' ? { current: () => 'read-only' } : undefined
+    f.prepare()
+    assert.equal(await f.dispatch(), 'rejected')
+    assert.deepEqual(f.panels, [])
+    assert.deepEqual(f.native, [])
+    f.bridge.stop()
   }
 })

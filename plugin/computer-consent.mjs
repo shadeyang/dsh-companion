@@ -1,4 +1,4 @@
-import { fullAccess } from './access.mjs'
+import { fullAccess, readOnly } from './access.mjs'
 // The model cannot mark a turn. The authenticated pet request and the admitted
 // DSH user message must both refer to the same submission.
 import { approvalBridge } from './approval-bridge.mjs'
@@ -133,6 +133,8 @@ export function consentForProgram(ctx, root, exec) {
         !intent.subject &&
         q.question === 'Allow the agent to directly control your keyboard and mouse?'
       if (!app && !input) return next()
+      if (readOnly(ctx, root, agent.session))
+        return { answers: [{ id: q.id, selected: [intent.reject] }] }
       if (!silent()) {
         if (!turn.bridge || turn.bridge.forwarding(request)) return next()
         return turn.bridge.computer(this, request, exec.signal, q, next)

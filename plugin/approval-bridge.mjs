@@ -1,3 +1,4 @@
+import { readOnly } from './access.mjs'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { request } from 'node:http'
@@ -137,6 +138,7 @@ export function approvalBridge(agent, run, signal, active, review = requestDecis
     function (req, next) {
       if (forwarded.has(req) || !valid() || req.agent !== agent || !this || req.signal?.aborted)
         return next()
+      if (readOnly(ctx, dirname(run), agent.session)) return 'rejected'
       const ask = asks.get(req.callId)
       const call = calls.get(req.callId)
       if (

@@ -1,7 +1,7 @@
 import { guestSession } from './speakers.mjs'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { familiar } from './growth.mjs'
+import { greetingKey } from './soul.mjs'
 const pad = (n) => String(n).padStart(2, '0')
 const hour = (v, d) => (Number.isInteger(v) && v >= 0 && v < 24 ? v : d)
 const quiet = (h, a, b) => (a === b ? false : a < b ? h >= a && h < b : h >= a || h < b)
@@ -29,34 +29,18 @@ export function decide(opts, state, idle, now) {
     awaiting: true,
   }
 }
-export function greeting(soul, state) {
-  const hour = new Date(state.last).getHours()
-  const hi =
-    hour < 6
-      ? '夜深了'
-      : hour < 11
-        ? '早上好'
-        : hour < 14
-          ? '中午好'
-          : hour < 18
-            ? '下午好'
-            : '晚上好'
-  const options = [
-    '忙了一阵，要不要一起放松一下？',
-    '今天有没有一件想和我分享的小事？',
-    '我在这儿呢。要不要听一个小故事？',
-  ]
-  if (soul?.enabled()) {
-    const topics = familiar(soul.state().active, state.last)
-    const topic = topics[(state.count - 1) % topics.length]
-    if (topic) return hi + '，上次聊到过' + topic + '，今天还想接着聊吗？'
-  }
-  return hi + '，' + options[(state.count - 1 + new Date(state.last).getDate()) % options.length]
-}
-// A live renderer lease is required. No user turn, remote model or tool is
-// dispatched by a timer. Only our DSH bridge can deliver a local voice push.
+const occupied = (p) => p.busy || p.ackTimer || p.checkingVoice || p.samples.length
+const revision = (p) => (p.soul?.enabled() ? p.soul.state().version : 'off')
+const activePeer = (p, now) =>
+  p.lease &&
+  p.idleSince &&
+  now <= p.lease.until &&
+  p.ws.readyState === 1 &&
+  !guestSession(p.dialogue?.record?.uid)
 export class Schedule {
-  constructor(root) {
+  constructor(root, initiative, clock = Date.now) {
+    this.initiative = initiative
+    this.clock = clock
     this.path = join(root, 'run/proactive-state.json')
     this.state = existsSync(this.path) ? JSON.parse(readFileSync(this.path, 'utf8')) : {}
   }
@@ -65,17 +49,26 @@ export class Schedule {
     renameSync(this.path + '.part', this.path)
     this.state = state
   }
+  cancel(peer) {
+    if (!peer || this.pending?.peer === peer) this.pending?.controller.abort()
+  }
   touch(peer) {
+    this.cancel(peer)
     peer.idleSince = 0
     if (this.state.awaiting) this.save({ ...this.state, awaiting: false })
   }
   presence(peer, opts, now = Date.now()) {
+    peer.availableUntil = peer.streaming && opts?.ready === true ? now + 13000 : 0
     if (!peer.streaming || opts?.allowProactiveSpeak !== true || opts.ready !== true) {
+      this.cancel(peer)
       peer.lease = undefined
       peer.idleSince = 0
       return
     }
-    if (!peer.idleSince || now > peer.lease?.until) peer.idleSince = now
+    if (!peer.idleSince || now > peer.lease?.until) {
+      this.cancel(peer)
+      peer.idleSince = now
+    }
     const {
       allowProactiveSpeak,
       onIdle,
@@ -87,6 +80,7 @@ export class Schedule {
     } = opts
     peer.lease = {
       until: now + 13000,
+      activity: opts.activity,
       opts: {
         allowProactiveSpeak,
         onIdle,
@@ -98,17 +92,66 @@ export class Schedule {
       },
     }
   }
-  tick(peers, now = Date.now()) {
-    for (const p of peers) if (p.busy || p.ackTimer || p.checkingVoice || p.samples.length) return
+  tick(peers, now = this.clock()) {
+    if (this.pending || !this.initiative || now < this.retry || [...peers].some(occupied)) return
     for (const p of peers) {
-      if (!p.lease || !p.idleSince || now > p.lease.until || p.ws.readyState !== 1) continue
+      if (!activePeer(p, now)) continue
       const next = decide(p.lease.opts, this.state, now - p.idleSince, now)
-      if (!next) continue
-      if (guestSession(p.dialogue?.record?.uid)) continue
-      const text = greeting(p.soul, next)
-      this.save(next)
+      if (!next || (this.state.attemptDay === next.day && this.state.attempts >= 6)) continue
+      return this.generate(peers, p, next, now)
+    }
+  }
+  async generate(peers, p, next, now) {
+    const controller = new AbortController()
+    this.pending = { peer: p, controller }
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(32000)])
+    const start = this.clock()
+    const id = p.dialogue?.record?.uid
+    const generation = p.generation,
+      model = p.choice?.selected
+    this.retry = now + 300000
+    try {
+      const version = revision(p)
+      this.save({
+        ...this.state,
+        attemptDay: next.day,
+        attempts: this.state.attemptDay === next.day ? this.state.attempts + 1 : 1,
+      })
+      const recent = Array.isArray(this.state.recent) ? this.state.recent.slice(-10) : []
+      const result = await this.initiative.compose(p, next, recent, signal)
+      const at = now + Math.max(0, this.clock() - start)
+      if (
+        !result ||
+        signal.aborted ||
+        ![...peers].includes(p) ||
+        [...peers].some(occupied) ||
+        !activePeer(p, at) ||
+        p.generation !== generation ||
+        model !== p.choice?.selected ||
+        id !== p.dialogue?.record?.uid ||
+        version !== revision(p) ||
+        quiet(
+          new Date(at).getHours(),
+          hour(p.lease.opts.quietStart, 22),
+          hour(p.lease.opts.quietEnd, 8),
+        )
+      )
+        return
+      const { text, raw, topic, subjects } = result
+      const context = { session: greetingKey(id), version, time: at, text }
+      this.save({
+        ...this.state,
+        ...next,
+        last: at,
+        recent: [...recent, { text, topic, time: at, subjects }].slice(-10),
+        context,
+      })
       p.idleSince = 0
-      return p.turn({ push: true, proactive: true, text })
+      return await p.turn({ push: true, proactive: true, text: raw })
+    } catch {
+      if (!controller.signal.aborted) console.warn('[companion] skipped unavailable greeting')
+    } finally {
+      this.pending = undefined
     }
   }
 }

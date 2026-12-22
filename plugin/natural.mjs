@@ -13,6 +13,9 @@ export class NaturalVoice {
     this.dir = naturalPath(root, payload)
     this.retryAt = 0
   }
+  get continuous() {
+    return selectedVoice(this.root) === 'serena' && ready(this.dir) && this.retryAt <= Date.now()
+  }
   status() {
     const voice = selectedVoice(this.root)
     if (voice === 'melo') return 'melo'

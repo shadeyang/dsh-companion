@@ -1,4 +1,4 @@
-import { fullAccess, speakerRole } from './access.mjs'
+import { fullAccess, speakerRole, readOnly } from './access.mjs'
 import { guestSession } from './speakers.mjs'
 import { approvalContext, requestDecision } from './approval-bridge.mjs'
 import { workspace } from './workspace.mjs'
@@ -33,6 +33,8 @@ function approvalReason(root, exec) {
       : ''
   return who + '请求' + actions.get(exec.name) + summary
 }
+const readOnlyReason =
+  '当前说话人只有只读权限，不能批准这项操作。本次没有执行。请用一句自然的话向对方说明，不要请求授权、提示切换权限或改用其他工具。'
 const denied = '未获本次操作的桌宠授权。不要重试或换用其他工具绕过，请告知用户。'
 const refuse = (reason) => ({ kind: 'deny', reason })
 const sum = (cpu) => Object.values(cpu.times).reduce((a, b) => a + b, 0)
@@ -85,6 +87,8 @@ export function installPolicy(ctx, root, approve = requestOnce) {
     })
   ctx.systemPrompt.variable('companion_tool_policy', ({ session }) => {
     if (session?.header?.cwd !== cwd || session.header.origin === 'subagent') return ''
+    if (readOnly(ctx, root, session))
+      return '当前说话人是 Read Only（只读），不能授权。系统概览可正常查询。写入、修改、执行命令、控制电脑或其他需要批准的操作都不要发起，直接结合对方要求，只用一句口语说明当前用户只有只读权限、无法授权这项操作。比如“你现在只有只读权限，我没法帮你改这份文件。”说完就停，不列其他能力，不反问，不说等待审批、索要授权或建议切换权限。'
     if (fullAccess(ctx, root, session))
       return '当前会话为 Full Access。直接使用本轮启用的工具，无需口头询问或额外审批。只执行用户本轮要求的操作。若工具或操作系统拒绝，说明实际原因并停止。'
     if (guestSession(session.id))
@@ -115,6 +119,7 @@ export function installPolicy(ctx, root, approve = requestOnce) {
   }
   ctx.on('tools/execute', async (exec, next) => {
     if (!computer(exec)) return next()
+    if (readOnly(ctx, root, exec.agent.session)) return { isError: true, value: readOnlyReason }
     if (exec.name === 'cua') return dispatchPetApp(exec, next)
     const release = consentForProgram(ctx, root, exec)
     activePrograms.set(exec.token, exec)
@@ -130,7 +135,12 @@ export function installPolicy(ctx, root, approve = requestOnce) {
   ctx.systemPrompt.variable('companion_computer_use', () => '')
   ctx.on('system-prompt/assemble', async (_assembly, { session }, next) => {
     const view = await next()
-    if (session?.header?.cwd !== cwd || session.header.origin === 'subagent' || !nativeEnabled())
+    if (
+      session?.header?.cwd !== cwd ||
+      session.header.origin === 'subagent' ||
+      readOnly(ctx, root, session) ||
+      !nativeEnabled()
+    )
       return view
     const guide = view.sections.find((s) => s.name === 'computer-use:dsh-cua' && !s.retire)
     if (guide?.text) {
@@ -144,6 +154,16 @@ export function installPolicy(ctx, root, approve = requestOnce) {
   })
   ctx.tools.guard((exec) => {
     const cua = computer(exec)
+    if (fixed(exec) && readOnly(ctx, root, exec.agent.session) && !summary(exec)) {
+      const token = tickets.get(exec.token)
+      if (
+        !token?.readOnly ||
+        exec.name !== 'read' ||
+        separate(exec) ||
+        readToolMode(root) !== 'auto'
+      )
+        return readOnlyReason
+    }
     if (summary(exec) || (cua && (exec.parent || !separate(exec)))) return
     if (!fixed(exec) || (!cua && !allowed.has(exec.name)) || exec.signal?.aborted) return denied
     // DSH only reaches this guard after its own approval service grants the call.
@@ -163,6 +183,27 @@ export function installPolicy(ctx, root, approve = requestOnce) {
   ctx.on(
     'tools/pre-execute',
     async (exec, next) => {
+      if (fixed(exec) && readOnly(ctx, root, exec.agent.session)) {
+        if (exec.signal?.aborted) return { kind: 'cancel' }
+        // Only retain reads that needed no grant under either policy. Do not
+        // silently authorize a guest read or use a previously cached grant.
+        const plainRead =
+          exec.name === 'read' &&
+          !separate(exec) &&
+          readToolMode(root) === 'auto' &&
+          exec.arguments &&
+          !exec.arguments.run_in_background &&
+          [undefined, 'read-only'].includes(exec.arguments.sandbox_permissions)
+        if (!summary(exec) && !plainRead) return refuse(readOnlyReason)
+        const decision = await next()
+        if (decision.kind === 'cancel' || exec.signal?.aborted) return { kind: 'cancel' }
+        if (decision.kind !== 'allow') return refuse(readOnlyReason)
+        if (plainRead) {
+          issue(exec, true)
+          tickets.get(exec.token).readOnly = true
+        }
+        return decision
+      }
       const cua = computer(exec)
       if (summary(exec) || (cua && (exec.parent || !separate(exec)))) return next()
       if (
@@ -175,6 +216,7 @@ export function installPolicy(ctx, root, approve = requestOnce) {
       const decision = await next()
       if (!['ask', 'allow'].includes(decision.kind)) return decision
       if (exec.signal.aborted) return { kind: 'cancel' }
+      if (readOnly(ctx, root, exec.agent.session)) return refuse(readOnlyReason)
       // Full Access uses DSH's never-ask policy. Fabricating an ask here
       // would be rejected immediately. Preserve DSH's own decision verbatim.
       if (fullAccess(ctx, root, exec.agent.session)) {

@@ -1,3 +1,5 @@
+import { weatherCity, setWeatherCity } from '../../../plugin/weather.mjs';
+import { automatic, setAutomatic } from '../../../plugin/reflection.mjs';
 import { openPersona } from './persona-editor';
 import { setCompanionLayer } from './window-layer';
 import { withPrompt } from './prompt';
@@ -42,7 +44,7 @@ footer{padding:12px 16px;justify-content:flex-end;background:#0002;border-top:1p
 </style><main><header><i class="dot"></i>DSH Companion　/　分身与记忆<button id="close" aria-label="关闭">×</button></header>
 <section><h1></h1><p id="intro"></p><div id="content"></div><p id="status" role="status"></p></section><footer></footer></main></html>`;
 
-type Mode = 'manage' | 'export' | 'import' | 'preview' | 'done';
+type Mode = 'city' | 'create' | 'manage' | 'export' | 'import' | 'preview' | 'done';
 type Input = { op: string; password?: string; id?: string; query?: string; offset?: number };
 type Screen = {
   mode: Mode;
@@ -93,6 +95,27 @@ function step(ui: Screen) {
       if (primary) b.className = 'primary';
       b.onclick = (e) => finish(e, { op });
       return b;
+    }
+    if (ui.mode === 'city') {
+      const input = add(add(content, 'label', '城市名称'), 'input');
+      input.maxLength = 40;
+      input.placeholder = '例如 杭州 或 London';
+      input.value = ui.query || '';
+      add(content, 'p', '天气数据由 Open-Meteo 提供。留空或选择关闭后不再查询。');
+      button('取消', 'close');
+      button('关闭天气', 'clear');
+      const save = button('保存', 'city', true);
+      save.onclick = (e) => finish(e, { op: 'city', query: input.value });
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing) finish(e, { op: 'city', query: input.value });
+      };
+      input.focus();
+      return;
+    }
+    if (ui.mode === 'create') {
+      button('取消', 'close');
+      button('创建本地分身', 'create', true);
+      return;
     }
     if (ui.mode === 'export' || ui.mode === 'import') {
       const saving = ui.mode === 'export';
@@ -149,6 +172,9 @@ function step(ui: Screen) {
           ['已养成', p.growth.active],
           ['观察中', p.growth.pending],
           ['常聊话题', p.growth.familiar],
+          ['聊过的喜好', p.growth.interests],
+          ['当时的心情', p.growth.feelings],
+          ['回顾进度', [p.growth.reviewed + ' 条已回顾，' + p.growth.knowledge + ' 条共同学习']],
         ]) {
           add(details, 'p', name + '　' + (items.join('、') || '暂无'));
         }
@@ -198,6 +224,14 @@ function step(ui: Screen) {
       search.oninput = render;
       render();
       section.scrollTop = ui.offset || 0;
+      if (!p.paused) {
+        const review = button('立即回顾', 'review');
+        review.onclick = (e) => {
+          $('#status').textContent = '正在请当前模型回顾筛选后的片段…';
+          finish(e, { op: 'review', query: search.value });
+        };
+        button(p.automatic ? '关闭自动回顾' : '开启自动回顾', 'auto');
+      }
       button(p.paused ? '恢复分身' : '暂停分身', 'pause');
       button('关闭', 'close', true);
       return;
@@ -276,6 +310,28 @@ async function openIdentity(mode: Mode) {
   };
   try {
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(page));
+    if (mode === 'city') {
+      let value = weatherCity(root),
+        error = '';
+      for (;;) {
+        const action = await prompt({
+          mode,
+          title: '主动问候 · 当地天气',
+          intro:
+            '启用后，问候前会将城市名和城市中心坐标用于天气查询。只把天气概况和气温提供给所选模型。不会读取设备定位。',
+          query: value,
+          error,
+        });
+        if (action.op !== 'city' && action.op !== 'clear') return;
+        value = action.query || '';
+        try {
+          setWeatherCity(root, value);
+          return;
+        } catch {
+          error = '请填写城市名，不要填写街道、门牌或坐标。';
+        }
+      }
+    }
     if (mode === 'import') {
       const picked = await withPrompt(() =>
         dialog.showOpenDialog({
@@ -331,6 +387,29 @@ async function openIdentity(mode: Mode) {
       }
     }
     let view = describe(root);
+    if (!view && mode === 'manage') {
+      const result = await prompt({
+        mode: 'create',
+        title: '创建本地分身',
+        intro:
+          '从空白记忆开始，在本机记录经过筛选的共同经历、交流偏好和学习内容。也可以从菜单导入已有分身。',
+      });
+      if (result.op !== 'create') return;
+      await idle(root);
+      if (describe(root)) return;
+      replaceIdentity(root, {
+        version: 1,
+        paused: false,
+        seed: {
+          version: 1,
+          persona: '你是 DSH Companion，像朋友一样自然交流。',
+          asOf: new Date().toISOString().slice(0, 10),
+          cards: [],
+        },
+        updates: [],
+      });
+      view = describe(root);
+    }
     if (!view) {
       await done(
         '尚未导入分身',
@@ -344,7 +423,7 @@ async function openIdentity(mode: Mode) {
         title: '导出分身',
         intro:
           summary(view) +
-          '\n包含人格、未隐藏的记忆和偏好。不会导出聊天原文、登录凭据或授权。请保管好密码，遗忘后无法恢复。',
+          '\n包含人格、未隐藏的记忆和偏好。可能包含筛选后的发言和学习摘录，不含完整聊天历史、登录凭据或授权。请保管好密码，遗忘后无法恢复。',
       });
       if (answer.op !== 'export') return;
       const result = await dialog.showSaveDialog(win, {
@@ -364,17 +443,42 @@ async function openIdentity(mode: Mode) {
     }
     let query = '',
       offset = 0;
+    let notice = '';
     while (view && !win.isDestroyed()) {
       const answer = await prompt({
         mode: 'manage',
         title: view.paused ? '分身记忆 · 已暂停' : '分身记忆',
-        profile: view,
+        profile: { ...view, automatic: automatic(root) },
+        error: notice,
         query,
         offset,
-        intro: summary(view) + '\n隐藏后不再检索和导出。原对话仍保留，建议新开会话检查效果。',
+        intro:
+          summary(view) +
+          '\n回顾会将筛选后的本人片段交给所选模型，可能产生费用。隐藏后停止引用该条，原对话保留。',
       });
-      if (answer.op !== 'pause' && answer.op !== 'toggle') break;
-      toggle(root, answer.op === 'pause' ? 'pause' : answer.id);
+      notice = '';
+      if (answer.op === 'review') {
+        try {
+          const res = await fetch('http://127.0.0.1:12493/reflect', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + process.env.COMPANION_KEY },
+            signal: AbortSignal.timeout(61000),
+          });
+          if (res.status === 409) notice = '请在本人会话空闲时再试。';
+          else if (!res.ok) throw Error('FAILED');
+          else {
+            const { count } = (await res.json()) as { count: number };
+            notice = count ? '本次已回顾 ' + count + ' 条。' : '暂无需要回顾的新记录。';
+          }
+        } catch {
+          notice = '回顾未完成，请检查当前模型是否可用后重试。';
+        }
+      } else if (answer.op === 'auto') {
+        setAutomatic(root, !automatic(root));
+        notice = automatic(root) ? '自动回顾已开启，空闲时每两小时最多一次。' : '自动回顾已关闭。';
+      } else if (answer.op === 'pause' || answer.op === 'toggle')
+        toggle(root, answer.op === 'pause' ? 'pause' : answer.id);
+      else break;
       query = answer.query || '';
       offset = answer.offset || 0;
       view = describe(root);
@@ -393,6 +497,10 @@ async function openIdentity(mode: Mode) {
     close();
   }
 }
+export function editCity() {
+  return openIdentity('city');
+}
+
 export function identityMenu(): MenuItemConstructorOptions {
   return {
     label: '分身与记忆',
