@@ -14,6 +14,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 - 字幕默认关闭。播放位置由 `spoken-turn.ts` 估算。短句可能在合成时合并，按句显示时保留原文偏移。`caption-track.ts` 映射 Markdown 中的原文位置，`caption-line.tsx` 按实际字宽和字符内进度移动。字幕模式只看 `captionAt`，普通对话仍用 `updatedAt`。字幕模式和手动整组显隐的选择会保留。
 - `portable/storage.mjs` 枚举可管理的公共资源。主进程复核选择和使用状态后调用系统废纸篓。语音输入和轻量播报的手动清理状态会保留。两种自然音色共用资源。
 - 本轮接手后已补齐 3.7.2–3.7.5 的中英文文档（字幕、存储管理、多音字）。README 增加多音字播报入口；中英文架构文档新增「字幕、存储管理与多音字」小节，说明字幕轨道与溢出滚动、存储清理与 `voice/removed.json`、本地读音提示的实现和边界。首页及使用指南中的 `mao-chat.gif`、`haru-chat.gif`、`caption-3.7.5.gif`、`storage-3.7.5.gif` 均为隔离环境真实 Live2D 渲染或真实界面逐帧录制的交互动图；旧的静态 PNG 截图已移除，`scripts/check-source.mjs` 白名单同步更新。链接检查无断链，`check-source` 通过 358 个文件，172 项测试通过。
+- 新增 GitHub Actions：`.github/workflows/ci.yml` 在推送到 `main` 或 PR 时于 `macos-15`（arm64）运行 `check:source` 与 `npm test`；`.github/workflows/release.yml` 在推送 `v*` 标签或手动运行时测试、校验标签与两处 `package.json` 版本一致、执行类型检查与打包，并上传 ZIP 与 `.sha256`，标签触发会创建或更新同名 Release。工作流需要仓库 Secret `CUBISM_SDK_ZIP_BASE64`（`CubismSdkForWeb-5-r.1.zip` 的 base64）或已接受 Live2D 条款后的 Variable `CUBISM_SDK_ACCEPTED=1`。运行器无本机签名身份，产物为 ad-hoc 签名、未公证。`scripts/release-notes.mjs` 从 `CHANGELOG.md` 生成发布说明并附下载注意事项与校验和。中英文安装指南新增「直接下载 Release 版本」与「自动构建与发布（维护者）」章节；README 更新说明。本轮测试 174 项通过（新增 2 项发布说明测试），`check-source` 通过 362 个文件。
 
 ## 前一版本
 
@@ -34,10 +35,11 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-1. 3.7.2–3.7.5 的源码、文档和交互动图已提交并推送（commit `4fdf60a`）；真实 Live2D 交互动图替换为 `0820c71`；字幕与存储管理功能动图及文档补充为 `497a608`。`node scripts/check-source.mjs` 与 172 项测试均通过。
-2. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
-3. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
-4. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
+1. 3.7.2–3.7.5 的源码、文档和交互动图已提交并推送（commit `4fdf60a`）；真实 Live2D 交互动图替换为 `0820c71`；字幕与存储管理功能动图及文档补充为 `497a608`；GitHub Actions 工作流与 Release 下载说明为 `bb4cb0d`。`node scripts/check-source.mjs` 与 174 项测试均通过。
+2. 尚未发布任何 GitHub Release。需要先配置 `CUBISM_SDK_ZIP_BASE64` 或 `CUBISM_SDK_ACCEPTED=1`，再推送 `v3.7.5` 标签触发首次构建；发布后核对 Release 资产、SHA-256 与发布说明。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换资产。
+3. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
+4. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
+5. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
 
 ## 接续方式
 
