@@ -99,7 +99,9 @@ jobs:
   test:
     needs: plan
     if: needs.plan.outputs.build == 'true'
-    runs-on: macos-15
+    # Tests only need Node. Keeping them off the arm64 macOS runner avoids
+    # queueing behind the packaging job and GitHub's macOS capacity limits.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

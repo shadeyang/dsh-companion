@@ -14,7 +14,8 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 - 字幕默认关闭。播放位置由 `spoken-turn.ts` 估算。短句可能在合成时合并，按句显示时保留原文偏移。`caption-track.ts` 映射 Markdown 中的原文位置，`caption-line.tsx` 按实际字宽和字符内进度移动。字幕模式只看 `captionAt`，普通对话仍用 `updatedAt`。字幕模式和手动整组显隐的选择会保留。
 - `portable/storage.mjs` 枚举可管理的公共资源。主进程复核选择和使用状态后调用系统废纸篓。语音输入和轻量播报的手动清理状态会保留。两种自然音色共用资源。
 - 本轮接手后已补齐 3.7.2–3.7.5 的中英文文档（字幕、存储管理、多音字）。README 增加多音字播报入口；中英文架构文档新增「字幕、存储管理与多音字」小节，说明字幕轨道与溢出滚动、存储清理与 `voice/removed.json`、本地读音提示的实现和边界。首页及使用指南中的 `mao-chat.gif`、`haru-chat.gif`、`caption-3.7.5.gif`、`storage-3.7.5.gif` 均为隔离环境真实 Live2D 渲染或真实界面逐帧录制的交互动图；旧的静态 PNG 截图已移除，`scripts/check-source.mjs` 白名单同步更新。链接检查无断链，`check-source` 通过 358 个文件，172 项测试通过。
-- 新增 GitHub Actions：`.github/workflows/ci.yml` 在推送到 `main` 或 PR 时于 `macos-15`（arm64）运行 `check:source` 与 `npm test`；`.github/workflows/release.yml` 在推送 `v*` 标签或手动运行时测试、校验标签与两处 `package.json` 版本一致、执行类型检查与打包，并上传 ZIP 与 `.sha256`，标签触发会创建或更新同名 Release。工作流需要仓库 Secret `CUBISM_SDK_ZIP_BASE64`（`CubismSdkForWeb-5-r.1.zip` 的 base64）或已接受 Live2D 条款后的 Variable `CUBISM_SDK_ACCEPTED=1`。运行器无本机签名身份，产物为 ad-hoc 签名、未公证。`scripts/release-notes.mjs` 从 `CHANGELOG.md` 生成发布说明并附下载注意事项与校验和。中英文安装指南新增「直接下载 Release 版本」与「自动构建与发布（维护者）」章节；README 更新说明。本轮测试 174 项通过（新增 2 项发布说明测试），`check-source` 通过 362 个文件。
+- 自动构建与发布：`.github/workflows/ci.yml` 在推送到 `main` 或 PR 时于 `ubuntu-latest` 运行 `check:source` 与 `npm test`；`.github/workflows/release.yml` 在推送到 `main` 时先由 `plan` 作业比较根目录与 `desktop/package.json` 的版本号：若 `v<版本>` 尚无 Release，就运行同一组测试（`ubuntu-latest`）、在 `macos-15` 校验 `Darwin arm64`、执行类型检查与打包，并在本次提交上创建标签、发布 Release（ZIP 与 `.sha256`）；版本已发布时跳过构建。推送 `v*` 标签会重建并覆盖同名 Release 资产；手动运行默认只上传 artifact，勾选 `publish` 才发布。Cubism Core 通过仓库 Variable `CUBISM_SDK_ACCEPTED=1`（已配置）由 `scripts/prepare-core` 从 `cubism.live2d.com` 下载官方 `CubismSdkForWeb-5-r.1.zip` 并校验哈希；`prepare-core` 同时接受官方未修改的 `live2dcubismcore.js`（`2e9b56…`）与旧的本地副本（`2d0b15…`），本机 Core 已换回官方文件并通过类型检查与隔离渲染验证。Core 不放进 GitHub Secret（48 KB 上限，压缩后仍超出）。运行器无本机签名身份，产物为 ad-hoc 签名、未公证。`scripts/release-notes.mjs` 从 `CHANGELOG.md` 生成发布说明并附下载注意事项与校验和。中英文安装指南「直接下载 Release 版本」与「自动构建与发布（维护者）」章节、README 与 `CHANGELOG.md` 已同步。174 项测试、类型检查与 `check-source`（362 个文件）通过。
+- 已发布首个 Release：`v3.7.5`（https://github.com/shadeyang/dsh-companion/releases/tag/v3.7.5），由提交 `4d78de5` 推送到 `main` 自动触发（run `51014354031`）。资产 `DSH-Companion-3.7.5-arm64.zip`（137 MB）与 `.sha256`；已下载核对 `shasum -a 256 -c` 通过，解压后 `codesign` 显示 ad-hoc、`codesign --verify --strict --deep` 通过，版本 3.7.5，内置 voice/semantic 与仓库设置正确。
 
 ## 前一版本
 
@@ -35,8 +36,9 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-1. 3.7.2–3.7.5 的源码、文档和交互动图已提交并推送（commit `4fdf60a`）；真实 Live2D 交互动图替换为 `0820c71`；字幕与存储管理功能动图及文档补充为 `497a608`；GitHub Actions 工作流与 Release 下载说明为 `bb4cb0d`。`node scripts/check-source.mjs` 与 174 项测试均通过。
-2. 尚未发布任何 GitHub Release。需要先配置 `CUBISM_SDK_ZIP_BASE64` 或 `CUBISM_SDK_ACCEPTED=1`，再推送 `v3.7.5` 标签触发首次构建；发布后核对 Release 资产、SHA-256 与发布说明。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换资产。
+1. 3.7.5 已发布：源码、文档与交互动图在 `4fdf60a`、`0820c71`、`497a608`、`bb4cb0d`；自动发布工作流与官方 Core 兼容在 `4d78de5`。Release `v3.7.5` 资产与校验和已验证。`node scripts/check-source.mjs` 与 174 项测试均通过。
+2. 后续发版：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main` 即自动构建并发布；只有需要重建已发布版本时才推送 `v<版本>` 标签。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换 Release 资产并更新说明。
+3. 首次自动发布时，`.github/workflows/ci.yml` 在 4d78de5 上的 `test` 作业因 GitHub macOS arm64 运行器容量不足排队 15 分钟后被取消（同提交在 Release 工作流的测试已通过）；已把 CI 与 Release 的测试作业改到 `ubuntu-latest`（提交 `71634d0`，CI 通过；Release `plan` 检测到 v3.7.5 已发布并跳过构建）。若后续 CI 失败，先看是否是依赖或脚本问题，macOS 排队只影响 `build` 作业。
 3. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
 4. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
 5. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
