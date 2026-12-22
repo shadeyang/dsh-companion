@@ -7,6 +7,8 @@ import {
   ensureBackground,
   installCharacter,
 } from '../../../portable/characters.mjs';
+import { openStorage } from './storage';
+import { omitted, setOmitted } from '../../../portable/storage.mjs';
 import { openDownloads, releaseCheck } from './downloads';
 import { service } from '../../../portable/host.mjs';
 import { syncResources } from '../../../portable/resources.mjs';
@@ -41,6 +43,7 @@ let last: View;
 let timer: NodeJS.Timeout;
 let retryAction = () => void update(true);
 let starting = true;
+let storageBusy = false;
 const progress = ({ label, action, detail, value }) =>
   present({ title: action + ' · ' + label, detail, value });
 
@@ -109,7 +112,7 @@ function present(view: View) {
   }
 }
 async function update(manual = false) {
-  if (closing) return;
+  if (closing || storageBusy) return;
   hidden = false;
   if (task) {
     present(last || { title: '正在检查', detail: '正在查询可用版本' });
@@ -183,7 +186,7 @@ async function update(manual = false) {
         title: report.changed.length ? '语音资源已就绪' : '语音资源已是最新版本',
         detail: report.changed.length
           ? report.changed.join('、') + ' 已通过本机试运行。'
-          : '本机语音合成与语音识别均可用。',
+          : '已检查保留的语音资源。',
         value: 1,
         done: true,
       });
@@ -291,7 +294,11 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
     checked: voice === id,
     enabled: id === 'melo' || available,
     click: () => {
+      if (storageBusy || task) return;
+      const restore = id === 'melo' && omitted(portableRoot, 'tts');
+      if (restore) setOmitted(portableRoot, 'tts', false);
       saveVoice(portableRoot, id);
+      if (restore) void update();
       if (id !== 'melo' && !voiceReady(naturalPath(portableRoot, payload))) void update();
     },
   }));
@@ -307,12 +314,23 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
   return [
     { label: '播报音色', submenu: voices },
     { label: '角色资源', submenu: roles },
+    {
+      label: '存储管理…',
+      click: () =>
+        void openStorage(portableRoot, payload, {
+          available: () => !task && !storageBusy && !closing,
+          lock: (value) => {
+            storageBusy = value;
+          },
+          download: () => void update(),
+        }),
+    },
     { label: '下载与更新设置…', click: () => void openDownloads(portableRoot, payload) },
     { label: '检查应用更新…', click: () => void releaseCheck(portableRoot, payload) },
   ];
 }
 async function chooseRole(name: string) {
-  if (closing) return;
+  if (closing || storageBusy) return;
   if (task) {
     hidden = false;
     present(last || { title: '资源正在下载', detail: '请等待下载完成，或暂停后再切换角色。' });

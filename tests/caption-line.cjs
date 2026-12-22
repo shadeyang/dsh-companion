@@ -1,0 +1,151 @@
+// Exercise the packaged renderer on an isolated socket and muted output.
+// A known PCM duration makes the motion independent of model availability.
+const assert = require('node:assert/strict')
+const { setTimeout: pause } = require('node:timers/promises')
+function audio(seconds) {
+  const n = seconds * 16000
+  const buf = Buffer.alloc(44 + 2 * n)
+  buf.write('RIFF')
+  buf.writeUInt32LE(buf.length - 8, 4)
+  buf.write('WAVEfmt ', 8)
+  buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20)
+  buf.writeUInt16LE(1, 22)
+  buf.writeUInt32LE(16000, 24)
+  buf.writeUInt32LE(32000, 28)
+  buf.writeUInt16LE(2, 32)
+  buf.writeUInt16LE(16, 34)
+  buf.write('data', 36)
+  buf.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.sin(i * 0.1) * 1800), 44 + i * 2)
+  return buf.toString('base64')
+}
+module.exports = async function (page, run, until) {
+  const click = (selector) =>
+    run('document.querySelector(' + JSON.stringify(selector) + ').click()')
+  const frame = async (data) => {
+    const json = JSON.stringify({ stream_id: 'caption-demo', ...data })
+    await run(
+      'window.testSocket.dispatchEvent(new MessageEvent("message",{data:' +
+        JSON.stringify(json) +
+        '}))',
+    )
+  }
+  const start = () => frame({ type: 'control', text: 'conversation-chain-start' })
+  const input = () =>
+    frame({ type: 'turn-input', input_kind: 'text', text: '周末想去湖边走走，什么时候出发好？' })
+  const say = (part, text, seconds) =>
+    frame({ type: 'audio', audio: audio(seconds), part, display_text: { text, name: '暖暖' } })
+  const group = 'document.querySelector("[data-caption-group]")'
+  const line = 'document.querySelector("[data-caption-line]")'
+  const strip = 'document.querySelector(".pet-caption-strip")'
+  const shift =
+    '(' + line + '.getBoundingClientRect().left-' + strip + '.getBoundingClientRect().left)'
+  await click('.pet-caption-toggle')
+  await start()
+  await input()
+  await until(group + '?.querySelectorAll(".pet-line").length===2')
+  assert.equal(await run(line + '.textContent'), '…')
+  const height = await run(group + '.offsetHeight')
+  await click('.pet-caption-visibility')
+  await until('!' + group)
+  assert(
+    await run(
+      '!!document.querySelector("[data-companion-input]") && !document.querySelector("[data-companion-reply], [data-companion-prompt]")',
+    ),
+  )
+  await click('.pet-caption-visibility')
+  await until(group + '?.offsetHeight===' + height)
+  await say(0, '我会选傍晚。', 1)
+  await until(line + '?.textContent.includes("傍晚")')
+  assert.equal(await run('getComputedStyle(' + line + ').textAlign'), 'left')
+  assert(Math.abs(await run(shift)) < 1)
+  const next =
+    '沿着湖边的小路慢慢走，等太阳落到远处的树梢，湖面就像铺了一层细碎的金光，还能听见水鸟从芦苇丛里飞起来的声音。'
+  await say(1, next, 5)
+  await until(line + '.textContent.includes("水鸟")')
+  assert.equal(await run(line + '.textContent'), next)
+  assert(Math.abs(await run(shift)) < 1)
+  await until(shift + '>20')
+  const before = await run(shift)
+  await until(shift + '>' + (before + 35))
+  assert.equal(await run(group + '.offsetHeight'), height)
+  assert.equal(await run(line + '.clientHeight'), 22)
+  await click('.pet-caption-visibility')
+  await until('!' + group)
+  await pause(240)
+  await click('.pet-caption-visibility')
+  await until(line + ' && ' + shift + '>' + before)
+  await until(
+    'Math.abs(' +
+      strip +
+      '.getBoundingClientRect().right-' +
+      line +
+      '.getBoundingClientRect().right)<1',
+  )
+  await say(2, '一会儿见。路上小心！', 2)
+  await until(line + '?.textContent==="一会儿见。"')
+  assert(Math.abs(await run(shift)) < 1)
+  await until(line + '?.textContent==="路上小心！"')
+  assert(Math.abs(await run(shift)) < 1)
+  await frame({ type: 'stream-reset', reason: 'interrupted' })
+  const frozen = await run(shift)
+  await pause(300)
+  assert(Math.abs((await run(shift)) - frozen) < 1)
+  // Exercise the actual timeout hook without sleeping or changing the host clock.
+  const advance = async (ms) => {
+    await run('window.captionNow+=' + ms + '; window.dispatchEvent(new Event("focus"))')
+    await pause(80)
+  }
+  const field = 'document.querySelector("[data-companion-input]")'
+  const draft = (value) =>
+    run(`(()=>{
+    const t=${field}
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,${JSON.stringify(value)})
+    t.dispatchEvent(new Event('input',{bubbles:true}))
+  })()`)
+  await run(
+    'window.realNow=Date.now; window.captionNow=Date.now(); Date.now=()=>window.captionNow; void 0',
+  )
+  try {
+    await start()
+    await input()
+    await until(line + '?.textContent==="…"')
+    assert(Math.abs(await run(shift)) < 1)
+    await advance(299999)
+    await draft('未发送的草稿')
+    await frame({
+      type: 'reply-text',
+      part: 0,
+      display_text: { name: '暖暖', text: '稍晚的回复。' },
+    })
+    await until(group + '?.querySelectorAll(".pet-line").length===2')
+    assert.equal(await run(line + '.textContent'), '…')
+    await advance(1)
+    await until('!' + group)
+    assert.equal(await run(field + '.value'), '未发送的草稿')
+    await say(0, '稍晚的回复。', 0.7)
+    await until(line + '?.textContent==="稍晚的回复。"')
+    await frame({ type: 'control', text: 'conversation-chain-end' })
+    await until(
+      'document.querySelector("[data-companion-progress]")?.textContent.trim()==="已播 5/5"',
+    )
+    await advance(299999)
+    assert.equal(await run(group + '.querySelectorAll(".pet-line").length'), 2)
+    await advance(1)
+    await until('!' + group)
+    assert.equal(await run(field + '.value'), '未发送的草稿')
+    await draft('')
+    await start()
+    await input()
+    await until(group + '?.querySelectorAll(".pet-line").length===2')
+    await frame({ type: 'control', text: 'conversation-chain-end' })
+  } finally {
+    await run('Date.now=window.realNow; void 0')
+  }
+  await click('.pet-caption-toggle')
+  await until('!document.querySelector(".pet-caption-visibility")')
+  console.log(
+    'PASS one sentence at a time, overflow motion, group toggle, interruption, 299999/300000 ms timeout, draft and late reply',
+  )
+}

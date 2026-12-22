@@ -23,9 +23,9 @@ scripts/electron-runtime
 )
 app="run/build.noindex/mac-arm64/DSH Companion.app"
 # electron-builder filters node_modules in extraResources. DSH loads its own
-# filesystem plugin, so its runtime dependency must live beside that plugin.
+# filesystem plugin, so its runtime dependencies must live beside that plugin.
 mkdir -p "$app/Contents/Resources/companion/node_modules"
-cp -R run/payload/node_modules/ws "$app/Contents/Resources/companion/node_modules/"
+cp -R run/payload/node_modules/{ws,pinyin-pro} "$app/Contents/Resources/companion/node_modules/"
 chmod -R a+rX "$app"
 # Sign nested code before its enclosing bundle. Keep the same pinned leaf for
 # the Electron framework, helpers, and the standalone speech executables.
@@ -47,6 +47,7 @@ done
 /usr/bin/codesign --verify --strict --deep "$app"
 cmp desktop/resources/companion.icns "$app/Contents/Resources/icon.icns"
 test -e "$app/Contents/Resources/companion/node_modules/ws/package.json"
+test -e "$app/Contents/Resources/companion/node_modules/pinyin-pro/dist/esm/index.mjs"
 test -x "$app/Contents/Resources/companion/voice/voice"
 test -x "$app/Contents/Resources/companion/voice/semantic"
 test "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" = true

@@ -12,6 +12,10 @@ const screenshots = new Set([
   'docs/images/mao-chat.png',
   'docs/images/haru-chat.png',
   'docs/images/downloads.png',
+  'docs/images/mao-chat.gif',
+  'docs/images/haru-chat.gif',
+  'docs/images/caption-3.7.5.png',
+  'docs/images/storage-3.7.5.png',
 ])
 const failures = []
 for (const path of paths) {
@@ -25,6 +29,7 @@ for (const path of paths) {
       'README.md',
       'README.en.md',
       'CHANGELOG.md',
+      'HANDOFF.md',
       'LICENSE',
       'THIRD_PARTY.md',
       'package.json',
@@ -52,6 +57,7 @@ for (const path of paths) {
     )
       failures.push(path)
   } else if (
+    !/\.gif$/i.test(path) &&
     /\/Users\/[\w.-]+\/|-----BEGIN (?:[A-Z ]*PRIVATE KEY|CERTIFICATE)-----|(?:gh[pousr]_|github_pat_|sk-)[\w-]{24,}|\x00/.test(
       readFileSync(path, 'utf8'),
     )

@@ -8,6 +8,7 @@
 | Live2D Cubism Web Framework、Core 与示例代码 | 见 desktop/src/renderer/WebSDK 各子目录中的声明、LICENSE.md 和 Core/RedistributableFiles.txt。Core 属于单独授权组件。发布前应核对 [SDK 许可](https://www.live2d.com/en/download/cubism-sdk/release-license/)。 |
 | Mao、Haru、示例背景 | 模型文件和示例背景不随源码或安装包分发。文档的桌宠截图展示了 Mao 和 Haru（© Live2D Inc.），使用演示对话，角色形象保留各自授权。客户端从 [CubismWebSamples](https://github.com/Live2D/CubismWebSamples) 下载清单锁定的资源。使用和再分发请核对 [示例数据条款](https://www.live2d.com/en/learn/sample/)。 |
 | Electron、React、ws、js-yaml 及前端依赖 | 版本见两份 package-lock.json。Electron、ws 和 js-yaml 声明在 licenses 目录。 |
+| pinyin-pro | [3.29.5](https://github.com/zh-lx/pinyin-pro)，用于离线判断中文词组读音。构建时附带 MIT 许可原文 `licenses/pinyin-pro.txt`。 |
 | sherpa-onnx | [1.10.46](https://pypi.org/project/sherpa-onnx/1.10.46/)，构建时提取 C API、运行库和 LICENSE。 |
 | ONNX Runtime、Silero VAD、vad-web | 见 licenses 目录。 |
 | 合成、识别、声纹模型 | 来自 [sherpa-onnx 发布资源](https://github.com/k2-fsa/sherpa-onnx/releases)，见 portable/voice.json 和 portable/resources.mjs。模型单独下载，适用各自上游授权。 |

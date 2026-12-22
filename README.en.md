@@ -6,15 +6,15 @@
 <p align="center">Chat with a Live2D character on your Mac and pick up the same conversation in DeepSeek Harness.</p>
 <p align="center"><a href="docs/en/install.md">Install &amp; build</a> · <a href="docs/en/usage.md">User guide</a> · <a href="docs/en/architecture.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-![Haru beside an English conversation, with playback progress and model and speaker controls.](docs/images/haru-chat.png)
+![Haru beside an English conversation, shown as an animated demo.](docs/images/haru-chat.gif)
 
-*Captured from the 3.6.0 renderer with a demo conversation and background in an isolated profile. Haru © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
+*Animated demo made from the 3.6.0 renderer with a demo conversation and background in an isolated profile. Haru © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
 
 DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.deepseek.com/harness/en/) (DSH). Type a message, interrupt a spoken answer, or follow a long task from the corner of your screen. DSH runs the model, sessions and tools. Companion handles speech, animation and desktop controls without modifying the DSH app bundle.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.1 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.5 was tested with DSH 0.3.0-rc.4. This repository currently distributes source. There is no prebuilt release yet. **Code → Download ZIP** gives you source files.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. Follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app. If you already have a trusted build, unzip and install it directly.
@@ -31,6 +31,8 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | --- | --- |
 | Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
+| Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
+| Manage storage | Open 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
 | Switch characters | Download Haru from 角色资源. Drag and resize the character independently of the chat panel. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |

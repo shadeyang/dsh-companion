@@ -1,5 +1,47 @@
 # 更新记录
 
+## 3.7.5 · 2026-12-22
+
+- 播报前在本机根据上下文区分「重新调」与「重新调用」。轻量音色还会结合分词和离线词典处理常见多音字。字幕和历史保留原文。
+- 流式分段尽量保留多音字前后的词语，避免把「调」和「用」拆到不同的合成请求中。
+- 中英文文档补齐单行字幕、存储管理和多音字说明，并补充演示截图。首页与使用指南的桌宠画面改为动图展示。
+
+### English
+
+- Added local pronunciation hints for Mandarin speech. MeloTTS also uses word segmentation and an offline phrase dictionary. Captions and history keep the original text.
+- Streaming speech preserves nearby context at length-based splits, including the distinction between 重新调 and 重新调用.
+- Completed the Chinese and English guides for captions, storage management and pronunciation, with demo screenshots. The companion images in the README and guides are now animated demos.
+
+## 3.7.4 · 2026-12-22
+
+- 单行字幕逐句替换。能放下的句子保持左对齐，超出宽度的句子随播报平滑左移。语音连续合成时也会按句切换。
+- 字幕五分钟没有变化时，提问和回复一起隐藏。草稿和待播文字不会延长计时。新消息或迟到的语音回复可恢复显示。
+
+### English
+
+- Captions show one sentence at a time, including when several sentences share one audio clip. Only an overflowing sentence scrolls left with playback.
+- The question and reply hide together after five minutes without a caption update. Draft edits and queued text leave the timer unchanged. New input or delayed playback restores both rows.
+
+## 3.7.3 · 2026-12-22
+
+- 字幕改为左对齐。长句随语音播放向左滚动，跨语音片段连续显示。
+- 字幕模式新增眼睛按钮，统一显示和隐藏本轮提问与回复。再次展开时跟随当前进度，重启后保留选择。
+
+### English
+
+- Left-aligned captions scroll with playback and continue across audio segments.
+- The eye button shows or hides the question and reply together. Reopening follows current playback and the choice persists across restarts.
+
+## 3.7.2 · 2026-12-22
+
+- 对话框增加单行字幕开关。按实际播报进度和容器宽度换页，默认关闭，重启后保留选择。
+- 新增「存储管理…」。可复核并移走闲置公共资源，单独恢复语音输入和轻量播报。保留正在使用的资源、个人数据和备份。
+
+### English
+
+- Optional single-line captions follow audio progress and available width. The setting persists across restarts.
+- Storage management shows sizes and lets you review and move selected public resources to Trash. Restore speech recognition or lightweight speech independently. Active resources, personal data and backups are protected.
+
 ## 3.7.1 · 2026-12-22
 
 - Serena 连读带有表情标签的短句，按语音生成速度缓冲，平滑音量。同轮表情变化至少间隔 1.8 秒。

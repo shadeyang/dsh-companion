@@ -1,7 +1,18 @@
 import { SpeakerPicker } from '@/components/ui/speaker-picker';
 import { useVAD } from '@/context/vad-context';
 import { ChatModelPicker } from '@/components/ui/chat-model-picker';
-import { LuArrowUp, LuMic, LuMicOff, LuSquare, LuX, LuUserRound, LuPawPrint } from 'react-icons/lu';
+import {
+  LuCaptions,
+  LuEye,
+  LuEyeOff,
+  LuArrowUp,
+  LuMic,
+  LuMicOff,
+  LuSquare,
+  LuX,
+  LuUserRound,
+  LuPawPrint,
+} from 'react-icons/lu';
 import { Box, Text } from '@chakra-ui/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -9,6 +20,8 @@ import { useEffect, useCallback, useRef, useLayoutEffect } from 'react';
 import { useInputSubtitle } from '@/hooks/electron/use-input-subtitle';
 import { useDraggable } from '@/hooks/electron/use-draggable';
 import './input-subtitle.css';
+import { useLocalStorage } from '@/hooks/utils/use-local-storage';
+import { CaptionLine } from './caption-line';
 import { useMode } from '@/context/mode-context';
 
 // Markdown component styles for pet mode message display
@@ -57,6 +70,7 @@ const messageMarkdownStyles = {
 };
 
 export function InputSubtitle() {
+  const [compact, setCompact] = useLocalStorage('companion.caption-line', false);
   const {
     inputValue,
     handleInputChange,
@@ -71,10 +85,11 @@ export function InputSubtitle() {
     replyId,
     aiState,
     micOn,
-  } = useInputSubtitle();
+  } = useInputSubtitle(compact);
 
   const { mode } = useMode();
   const { micOn: listening } = useVAD();
+  const [showCaptions, setShowCaptions] = useLocalStorage('companion.caption-visible', true);
   const isPet = mode === 'pet';
 
   const {
@@ -129,14 +144,20 @@ export function InputSubtitle() {
       (canStopFromMeter ? '，点击或按 Esc 打断并保留草稿' : '');
   const origin = turn?.kind === 'voice' ? '语音输入' : '文字输入';
 
+  // Reserve the reply row as soon as input arrives. Both rows share one
+  // visibility decision, including while waiting for a tool or the first audio.
+  const captionsVisible = showCaptions && !!(turn?.input || turn?.subtitle || lastAIMessage);
+  const showMessages = !compact || captionsVisible;
+  const captionControl = showCaptions ? '隐藏提问和回复' : '显示提问和回复';
+
   // Follow streamed text until the user scrolls up to read it.
   useLayoutEffect(() => {
     followEnd.current = true;
-  }, [replyId, isVisible]);
+  }, [replyId, isVisible, compact]);
   useLayoutEffect(() => {
     const el = messageContainerRef.current;
     if (el && followEnd.current) el.scrollTop = el.scrollHeight;
-  }, [lastAIMessage, replyId, isVisible]);
+  }, [lastAIMessage, replyId, isVisible, compact]);
 
   const handleClose = useCallback(() => {
     if (isPet) {
@@ -203,93 +224,109 @@ export function InputSubtitle() {
       onMouseLeave={handleMouseLeave}
     >
       <div data-companion-anchor="" className="pet-dialog">
-        {turn?.input && (
-          <div className="pet-line pet-question">
-            <span className="pet-avatar" role="img" aria-label={origin} title={origin}>
-              {turn.kind === 'voice' ? <LuMic /> : <LuUserRound />}
-            </span>
-            <div className="pet-copy" data-companion-prompt="" key={turn.id}>
-              {turn.input}
-            </div>
-          </div>
-        )}
-        {lastAIMessage && (
-          <div className="pet-line pet-answer">
-            <span className="pet-avatar" role="img" aria-label="桌宠回复" title="桌宠回复">
-              <LuPawPrint />
-            </span>
-            <div
-              className="pet-copy"
-              data-companion-reply=""
-              ref={messageContainerRef}
-              onScroll={({ currentTarget: el }) => {
-                followEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8;
-              }}
-            >
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  p: ({ children }) => <Text {...messageMarkdownStyles.p}>{children}</Text>,
-                  a: ({ href, children }) => (
-                    <a
-                      href={href}
-                      style={{
-                        color: '#90cdf4',
-                        textDecoration: 'underline',
+        {showMessages && (
+          <div className="pet-transcript" data-caption-group={compact ? '' : undefined}>
+            {turn?.input && (
+              <div className="pet-line pet-question">
+                <span className="pet-avatar" role="img" aria-label={origin} title={origin}>
+                  {turn.kind === 'voice' ? <LuMic /> : <LuUserRound />}
+                </span>
+                <div className="pet-copy" data-companion-prompt="" key={turn.id}>
+                  {turn.input}
+                </div>
+              </div>
+            )}
+            {(compact || lastAIMessage) && (
+              <div className="pet-line pet-answer">
+                <span className="pet-avatar" role="img" aria-label="桌宠回复" title="桌宠回复">
+                  <LuPawPrint />
+                </span>
+                <div
+                  className="pet-copy"
+                  data-companion-reply=""
+                  ref={messageContainerRef}
+                  onScroll={({ currentTarget: el }) => {
+                    followEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8;
+                  }}
+                >
+                  {compact ? (
+                    <CaptionLine
+                      key={[replyId, turn?.subtitle?.part, turn?.subtitle?.start].join(':')}
+                      text={
+                        turn?.subtitle?.text ||
+                        lastAIMessage ||
+                        (turn?.interrupted ? '已打断' : '…')
+                      }
+                      sentence={turn?.subtitle}
+                    />
+                  ) : (
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      components={{
+                        p: ({ children }) => <Text {...messageMarkdownStyles.p}>{children}</Text>,
+                        a: ({ href, children }) => (
+                          <a
+                            href={href}
+                            style={{
+                              color: '#90cdf4',
+                              textDecoration: 'underline',
+                            }}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {children}
+                          </a>
+                        ),
+                        code: ({ className, children }) => {
+                          const isInline = !className;
+                          return isInline ? (
+                            <Text as="code" {...messageMarkdownStyles.code}>
+                              {children}
+                            </Text>
+                          ) : (
+                            <Box as="pre" {...messageMarkdownStyles.pre}>
+                              <code>{children}</code>
+                            </Box>
+                          );
+                        },
+                        pre: ({ children }) => (
+                          <Box as="pre" {...messageMarkdownStyles.pre}>
+                            {children}
+                          </Box>
+                        ),
+                        ul: ({ children }) => (
+                          <Box as="ul" {...messageMarkdownStyles.ul}>
+                            {children}
+                          </Box>
+                        ),
+                        ol: ({ children }) => (
+                          <Box as="ol" {...messageMarkdownStyles.ol}>
+                            {children}
+                          </Box>
+                        ),
+                        li: ({ children }) => (
+                          <Box as="li" {...messageMarkdownStyles.li}>
+                            {children}
+                          </Box>
+                        ),
+                        strong: ({ children }) => (
+                          <Text as="strong" {...messageMarkdownStyles.strong}>
+                            {children}
+                          </Text>
+                        ),
+                        em: ({ children }) => (
+                          <Text as="em" {...messageMarkdownStyles.em}>
+                            {children}
+                          </Text>
+                        ),
                       }}
-                      target="_blank"
-                      rel="noopener noreferrer"
                     >
-                      {children}
-                    </a>
-                  ),
-                  code: ({ className, children }) => {
-                    const isInline = !className;
-                    return isInline ? (
-                      <Text as="code" {...messageMarkdownStyles.code}>
-                        {children}
-                      </Text>
-                    ) : (
-                      <Box as="pre" {...messageMarkdownStyles.pre}>
-                        <code>{children}</code>
-                      </Box>
-                    );
-                  },
-                  pre: ({ children }) => (
-                    <Box as="pre" {...messageMarkdownStyles.pre}>
-                      {children}
-                    </Box>
-                  ),
-                  ul: ({ children }) => (
-                    <Box as="ul" {...messageMarkdownStyles.ul}>
-                      {children}
-                    </Box>
-                  ),
-                  ol: ({ children }) => (
-                    <Box as="ol" {...messageMarkdownStyles.ol}>
-                      {children}
-                    </Box>
-                  ),
-                  li: ({ children }) => (
-                    <Box as="li" {...messageMarkdownStyles.li}>
-                      {children}
-                    </Box>
-                  ),
-                  strong: ({ children }) => (
-                    <Text as="strong" {...messageMarkdownStyles.strong}>
-                      {children}
-                    </Text>
-                  ),
-                  em: ({ children }) => (
-                    <Text as="em" {...messageMarkdownStyles.em}>
-                      {children}
-                    </Text>
-                  ),
-                }}
-              >
-                {lastAIMessage}
-              </ReactMarkdown>
-            </div>
+                      {lastAIMessage}
+                    </ReactMarkdown>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
         <div className="pet-controls">
@@ -336,6 +373,28 @@ export function InputSubtitle() {
                 {turn.played}/{turn.total}
               </button>
             )}
+            {compact && (
+              <button
+                type="button"
+                className="pet-caption-visibility"
+                aria-label={captionControl}
+                title={captionControl}
+                aria-expanded={!!captionsVisible}
+                onClick={() => setShowCaptions(!showCaptions)}
+              >
+                {showCaptions ? <LuEye size={16} /> : <LuEyeOff size={16} />}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="字幕模式"
+              className="pet-caption-toggle"
+              title={compact ? '切换为完整回复' : '字幕模式 · 跟随语音显示一行'}
+              aria-pressed={compact}
+              onClick={() => setCompact(!compact)}
+            >
+              <LuCaptions size={17} />
+            </button>
             <button type="button" aria-label="隐藏对话框" title="隐藏对话框" onClick={handleClose}>
               <LuX size={16} />
             </button>

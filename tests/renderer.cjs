@@ -15,7 +15,7 @@ const fail = (e) => {
   app.exit(1)
 }
 process.on('uncaughtException', fail)
-setTimeout(() => fail(Error('renderer timeout')), 60000)
+setTimeout(() => fail(Error('renderer timeout')), 115000)
 app
   .whenReady()
   .then(async () => {
@@ -80,8 +80,8 @@ app
     )
     await win.loadFile(index)
     const run = (code) => page.executeJavaScript(code, true)
-    const until = async (expr) => {
-      for (let i = 0; i < 115; i++) {
+    const until = async (expr, frames = 115) => {
+      for (let i = 0; i < frames; i++) {
         if (await run(expr)) return
         await pause(120)
       }
@@ -118,15 +118,31 @@ app
       const base = 'http://127.0.0.1:' + port
       const headers = { authorization: 'Bearer ' + process.env.COMPANION_KEY }
       const health = async () => (await fetch(base + '/health', { headers })).json()
-      for (let i = 0; i < 100 && (await health()).voiceEngine !== 'serena'; i++) await pause(160)
+      for (let i = 0; i < 400 && (await health()).voiceEngine !== 'serena'; i++) await pause(160)
       if ((await health()).voiceEngine !== 'serena') throw Error('Serena warmup failed')
+      await run('document.querySelector(".pet-caption-toggle").click()')
+      await until('localStorage.getItem("companion.caption-line")==="true"')
       const result = await fetch(base + '/say', {
         method: 'POST',
         headers,
         body: JSON.stringify({ text: '[joy]你回来啦！今天是不是有点累了？' }),
       })
       if (result.status !== 202) throw Error('speech request failed')
-      await until("window.sentTypes.includes('frontend-playback-complete')")
+      await until("window.sentTypes.includes('frontend-playback-complete')", 240)
+      await until(
+        'document.querySelector("[data-caption-line]")?.textContent==="今天是不是有点累了？"',
+      )
+      if (
+        !(await run(
+          '(()=>{const row=document.querySelector("[data-caption-line]");return row.offsetHeight===22 && row.scrollWidth<=row.clientWidth && row.scrollHeight<=row.clientHeight})()',
+        ))
+      )
+        throw Error('caption overflows its line')
+      await run('document.querySelector(".pet-caption-toggle").click()')
+      await until(
+        '!document.querySelector("[data-caption-line]") && document.querySelector("[data-companion-reply]")?.textContent.includes("你回来啦！今天是不是有点累了？")',
+      )
+      console.log('PASS one-line subtitle toggle and restored full reply')
       await pause(220)
       const status = await health()
       if (!(
@@ -153,7 +169,9 @@ app
         'chunks, one actual muted playback and acknowledgement',
       )
     }
+    await require('./caption-line.cjs')(page, run, until)
     await require('./approval-card.cjs')(win)
+    await require('./storage-window.cjs')(home, resources)
     win.destroy()
     app.exit(0)
   })

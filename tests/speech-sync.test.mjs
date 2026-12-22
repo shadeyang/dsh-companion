@@ -631,3 +631,147 @@ test('only a fresh live audio feed reserves initial time for late packets', () =
   done.push(undefined, true)
   assert.equal(done.startupDelay(), 0.025)
 })
+
+test('captions follow one active part across packets and exclude queued and stale audio', () => {
+  const { SpokenTurn } = load('renderer/src/utils/spoken-turn.ts')
+  const a = new SpokenTurn()
+  a.begin('abc')
+  const text = '第一句话，第二句说[钢琴](https://example.org)。'
+  a.add('abc', 0, text)
+  a.add('abc', 1, '不应该提前出现。')
+  const first = a.bind('abc', 0, '', 0, 0.5)
+  const second = a.bind('abc', 0, '', 0.5, 1)
+  const next = a.bind('abc', 1)
+  assert.equal(a.snapshot().subtitle, undefined)
+  first(0, false, 0.9)
+  assert.equal(a.snapshot().subtitle.cursor, 0)
+  first(1)
+  const old = a.snapshot().subtitle.cursor
+  second(0.6)
+  assert(a.snapshot().subtitle.cursor > old)
+  assert.equal(a.snapshot().subtitle.text, text)
+  second(1)
+  next(0.4)
+  assert.equal(a.snapshot().subtitle.text, '不应该提前出现。')
+  assert.equal(a.snapshot().subtitle.cursor, 2)
+  assert.equal(a.snapshot().reply, text + '不应')
+  const line = a.snapshot().subtitle
+  a.interrupt()
+  next(1)
+  assert.equal(a.snapshot().subtitle, line)
+  a.begin('next')
+  assert.equal(a.snapshot().subtitle, undefined)
+  const replay = a.bind('next', 0, '重试前')
+  replay(0.1)
+  a.retry('next')
+  replay(1)
+  a.bind('next', 0, '新的内容。')(1, true)
+  assert.equal(a.snapshot().subtitle.text, '新的内容。')
+})
+
+test('rolling captions follow source offsets across links, emoji, spaces and newlines', () => {
+  const { captionTrack } = load('renderer/src/utils/caption-track.ts')
+  const text = '第一句话，第二句说[钢琴](https://example.org)。\n  **琴键**👨‍👩‍👧与 AI。'
+  const { text: line, offsets } = captionTrack(text)
+  assert.equal(line, '第一句话，第二句说钢琴。 琴键👨‍👩‍👧与 AI。')
+  for (const word of ['钢琴', '。', '琴键', '与', 'AI'])
+    assert.equal(offsets[text.indexOf(word)], line.indexOf(word))
+  assert.equal(offsets[text.length], line.length)
+})
+
+test('short captions rest at the left and long captions move only up to their trailing edge', () => {
+  const { captionShift } = load('renderer/src/utils/caption-track.ts')
+  assert.equal(captionShift(330, 214, 200), 0)
+  assert.equal(captionShift(0, 1500, 70), 0)
+  assert.deepEqual(
+    [0, 120, 210, 245, 410, 610, 755, 800].map((pixel) => captionShift(300, 800, pixel)),
+    [0, 0, 0, 35, 200, 400, 500, 500],
+  )
+  assert.equal(captionShift(600, 800, 500), 80)
+})
+
+test('joined speech changes the visible sentence on playback, not preview', () => {
+  const { SpokenTurn, captionSentences } = load('renderer/src/utils/spoken-turn.ts')
+  const a = new SpokenTurn()
+  a.begin('join')
+  const first = '先等我。'
+  const second = '我们走吧！'
+  const third = '好啊？'
+  const text = first + second + third
+  const say = a.bind('join', 0, text)
+  say(2 / 9, false, 0.75)
+  assert.equal(a.snapshot().subtitle.text, first)
+  assert(a.snapshot().reply.includes('我们'))
+  say(3 / 9)
+  assert.equal(a.snapshot().subtitle.text, second)
+  assert.equal(a.snapshot().subtitle.start, first.length)
+  assert.equal(a.snapshot().subtitle.cursor, 0)
+  say(7 / 9)
+  assert.equal(a.snapshot().subtitle.text, third)
+  assert.equal(a.snapshot().subtitle.cursor, 0)
+  say(1)
+  assert.equal(a.snapshot().subtitle.text, third)
+  assert.equal(a.snapshot().subtitle.cursor, third.length)
+  assert.equal(a.snapshot().reply, text)
+  const parts = ['数值为3.14，看[这里](https://example.org/a?b=1)。', '下一行；', '最后一句！🌙']
+  assert.deepEqual(
+    captionSentences(parts.join('')).map((row) => row.text),
+    parts,
+  )
+})
+
+test('only an input or active subtitle advances the caption timeout', (t) => {
+  const { SpokenTurn } = load('renderer/src/utils/spoken-turn.ts')
+  let now = 100
+  t.mock.method(Date, 'now', () => now)
+  const a = new SpokenTurn()
+  a.begin('clock')
+  now = 200
+  a.receive('clock', '提问', 'text')
+  now += 299999
+  a.add('clock', 0, '一二三四五六七八九十。')
+  assert.equal(a.snapshot().captionAt, 200)
+  assert.equal(a.snapshot().updatedAt, now)
+  const say = a.bind('clock', 0)
+  now += 10000
+  say(0)
+  const started = a.snapshot().captionAt
+  assert.equal(started, now)
+  now += 500
+  say(0, false, 0.3)
+  a.add('clock', 1, '在排队。')
+  assert.equal(a.snapshot().captionAt, started)
+  now += 100
+  say(0.5)
+  assert.equal(a.snapshot().captionAt, now)
+  now += 500
+  say(1)
+  const finished = now
+  now += 300000
+  a.add('clock', 2, '稍后再说。')
+  assert.equal(a.snapshot().captionAt, finished)
+  a.bind('clock', 1)(0)
+  assert.equal(a.snapshot().captionAt, now)
+})
+
+test('fractional progress drives the current glyph without publishing extra turns', () => {
+  const { SpokenTurn } = load('renderer/src/utils/spoken-turn.ts')
+  const a = new SpokenTurn()
+  a.begin('move')
+  const say = a.bind('move', 0, '一二三四五六七八九十。')
+  say(0.2)
+  const current = a.snapshot()
+  const frames = []
+  const stop = a.followCaption((line, fraction) => {
+    assert.equal(line, current.subtitle)
+    frames.push(fraction)
+  })
+  say(0.225)
+  say(0.25)
+  say(0.275)
+  assert.deepEqual(frames, [0.25, 0.5, 0.75])
+  assert.equal(current, a.snapshot())
+  stop()
+  say(0.28)
+  assert.equal(frames.length, 3)
+})

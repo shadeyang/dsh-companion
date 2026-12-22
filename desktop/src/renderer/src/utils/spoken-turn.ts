@@ -1,11 +1,38 @@
+/// <reference lib="es2022.intl" />
+
+export type PlayingSentence = {
+  part: number;
+  start: number;
+  text: string;
+  cursor: number;
+  next: number;
+};
+
+const segmenter = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
+
+// TTS may join neighbouring sentences to keep the voice continuous. Split the
+// display only, retaining UTF-16 offsets into the original caption for playback.
+export function captionSentences(text: string) {
+  const masked = text.replace(/\]\([^\n)]*\)|\x60[^\x60\n]*\x60|[；;]/gu, (s) =>
+    s.length === 1 ? '。' : 'x'.repeat(s.length),
+  );
+  const starts = [0];
+  for (const { index, segment } of segmenter.segment(masked)) {
+    if (index && /[\p{L}\p{N}]/u.test(segment)) starts.push(index);
+  }
+  return starts.map((start, i) => ({ start, text: text.slice(start, starts[i + 1]) }));
+}
+
 // The durable transcript can arrive minutes before the sound. Keep the pet's
 // playback cursor ephemeral and tied to one generation of one stream.
 type Snapshot = {
   id: string;
   updatedAt: number;
+  captionAt: number;
   input: string;
   kind: 'voice' | 'text';
   reply: string;
+  subtitle?: PlayingSentence;
   played: number;
   total: number;
   missed: boolean;
@@ -19,7 +46,15 @@ function caption(text: string) {
   for (const m of text.matchAll(/\]\([^\n)]*\)|[\p{L}\p{N}]/gu)) {
     if (!m[0].startsWith(']')) starts.push(m.index!);
   }
-  return { text, starts, counted: 0, shown: 0, done: false };
+  return {
+    text,
+    starts,
+    sentences: captionSentences(text),
+    sentence: 0,
+    counted: 0,
+    shown: 0,
+    done: false,
+  };
 }
 
 export type PlaybackProgress = (
@@ -41,8 +76,26 @@ export class SpokenTurn {
     };
   };
 
-  private publish(next?: Omit<Snapshot, 'updatedAt'>) {
-    this.value = next && { ...next, updatedAt: Date.now() };
+  // Sub-character movement only affects the overflowing line. Avoid updating
+  // every React subscriber at audio-clock frequency.
+  private motion = new Set<(line: PlayingSentence, fraction: number) => void>();
+  followCaption(notify: (line: PlayingSentence, fraction: number) => void) {
+    this.motion.add(notify);
+    return () => {
+      this.motion.delete(notify);
+    };
+  }
+
+  private publish(next?: Omit<Snapshot, 'updatedAt' | 'captionAt'>) {
+    const now = Date.now();
+    const prev = this.value;
+    const changed =
+      !prev ||
+      !next ||
+      prev.id !== next.id ||
+      prev.input !== next.input ||
+      prev.subtitle !== next.subtitle;
+    this.value = next && { ...next, updatedAt: now, captionAt: changed ? now : prev.captionAt };
     this.listeners.forEach((notify) => notify());
   }
 
@@ -106,16 +159,36 @@ export class SpokenTurn {
           ? Math.min(counted + 3, Math.floor(position(1)), Math.round(position(preview)))
           : counted;
       const shown = Math.max(row.shown, ahead);
-      if (!delta && shown === row.shown && !done) return;
+      const active = prev.subtitle?.part === part;
+      if (!delta && !done && active && !silent) {
+        const fraction = Math.max(0, Math.min(1, position(ratio) - row.counted));
+        this.motion.forEach((notify) => notify(prev.subtitle!, fraction));
+      }
+      if (!delta && shown === row.shown && !done && active) return;
       const offset = (n: number) => (n === 0 ? 0 : (row.starts[n] ?? row.text.length));
       const end = done ? row.text.length : offset(shown);
       const reply = prev.reply + row.text.slice(offset(row.shown), end);
       row.counted += delta;
       row.shown = shown;
       row.done = done;
+      // A packet boundary need not be a sentence boundary. Only audible
+      // progress selects the sentence, never a queued part or the text preview.
+      let subtitle = prev.subtitle;
+      if (row.text.trim() && (!active || delta || done)) {
+        const offset = row.starts[row.counted] ?? row.text.length;
+        while (row.sentences[row.sentence + 1]?.start <= offset) row.sentence++;
+        const { start, text } = row.sentences[row.sentence];
+        const cursor = offset - start;
+        const next = Math.min(
+          text.length,
+          (row.starts[row.counted + 1] ?? row.text.length) - start,
+        );
+        subtitle = { part, start, text, cursor, next };
+      }
       this.publish({
         ...prev,
         reply,
+        subtitle,
         played: prev.played + (silent ? 0 : delta),
         missed: prev.missed || (silent && delta > 0),
       });

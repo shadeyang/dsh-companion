@@ -1,3 +1,4 @@
+import { omitted } from './storage.mjs'
 import { endpoints as downloadSources } from './channel.mjs'
 import { execFile } from 'node:child_process'
 import { createReadStream } from 'node:fs'
@@ -300,6 +301,7 @@ export async function syncResources({
     changed = []
   const states = []
   for (const spec of specs) {
+    if(omitted(root,spec.id))continue
     const path = join(dir, spec.id)
     const show = (action, detail, value) =>
       progress({ id: spec.id, label: spec.label, action, detail, value })

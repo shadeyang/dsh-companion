@@ -1,4 +1,4 @@
-import { spokenTurn } from '@/utils/spoken-turn';
+import { captionSentences, spokenTurn } from '@/utils/spoken-turn';
 import { ChangeEvent, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import { useChatHistory } from '@/context/chat-history-context';
 import { useMicToggle } from '@/hooks/utils/use-mic-toggle';
@@ -10,10 +10,11 @@ const idleMs = 5 * 60 * 1000;
 
 // Only hide the presentation. A late reply can resume after a long tool call,
 // and neither a timeout nor reopening the dialog should change DSH history.
-function useDisplayTimeout(activity: number) {
+function useDisplayTimeout(activity: number, compact: boolean) {
   const [edit, setEdit] = useState({ activity: 0, time: 0 });
   const [, refresh] = useReducer((n) => n + 1, 0);
-  const deadline = (edit.activity === activity ? Math.max(activity, edit.time) : activity) + idleMs;
+  const deadline =
+    (!compact && edit.activity === activity ? Math.max(activity, edit.time) : activity) + idleMs;
   const expired = Date.now() >= deadline;
   useEffect(() => {
     if (expired) return;
@@ -37,12 +38,12 @@ function useDisplayTimeout(activity: number) {
     expired,
     noteEdit: () => {
       const time = Date.now();
-      if (time < deadline) setEdit({ activity, time });
+      if (!compact && time < deadline) setEdit({ activity, time });
     },
   };
 }
 
-export function useInputSubtitle() {
+export function useInputSubtitle(compact = false) {
   const {
     inputText: inputValue,
     setInputText: handleChange,
@@ -71,7 +72,14 @@ export function useInputSubtitle() {
     const stamp = Date.parse(lastReply.timestamp || '');
     return Number.isFinite(stamp) ? stamp : Date.now();
   }, [lastReply]);
-  const { expired, noteEdit } = useDisplayTimeout(turn?.updatedAt ?? historyTime);
+  const activity = compact ? turn?.captionAt : turn?.updatedAt;
+  const { expired, noteEdit } = useDisplayTimeout(activity ?? historyTime, compact);
+  const previousText = useMemo(() => {
+    const text = lastReply?.content;
+    if (!compact || turn || !text) return text;
+    const lines = captionSentences(text);
+    return lines[lines.length - 1].text;
+  }, [compact, !!turn, lastReply?.content]);
 
   const handleInterrupt = () => {
     interrupt();
@@ -92,7 +100,7 @@ export function useInputSubtitle() {
     handleInterrupt,
     handleMicToggle,
     turn: expired ? undefined : turn,
-    lastAIMessage: expired ? undefined : turn ? turn.reply : lastReply?.content,
+    lastAIMessage: expired ? undefined : turn ? turn.reply : previousText,
     replyId: turn?.id ?? lastReply?.id,
     aiState,
     micOn,

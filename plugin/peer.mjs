@@ -29,7 +29,7 @@ const labels = {
   ACCOUNT_SIGN_IN_REQUIRED: '请在 DeepSeek Harness 登录',
   ACCOUNT_TOKEN_INVALID: '请重新登录 DeepSeek Harness',
   TIMEOUT: 'DSH 请求超时，请检查当前模型或网络。',
-  VOICE_MISSING: '缺少语音资源，请从状态栏选择「检查语音资源更新」。',
+  VOICE_MISSING: '语音输入资源未安装，请在状态栏「存储管理」中恢复或检查语音资源更新。',
   ASR_TIMEOUT: '语音识别超时，本次录音未发送。请重新说一次。',
   MODEL_IDLE: '模型连续 3 分钟没有返回进展，本次请求已停止。请查看会话记录后再决定是否重试。',
   TOOL_IDLE: '工具或授权连续 6 分钟没有进展，已停止等待。请先核对操作结果，避免重复执行。',

@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>存储管理</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f4f6fa;background:#212328;font:14px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-direction:column;height:100vh;user-select:none}
+header,footer{padding:18px 22px}
+header{padding-bottom:12px}
+h1{font-size:19px;letter-spacing:.3px;margin:0}
+.muted,small{color:#b8bec9;font-size:12px}
+#usage{margin:4px 0 12px;color:#d5dce6}
+#bar{display:flex;height:6px;border-radius:6px;overflow:hidden;background:#505661}
+main{flex:1;min-height:0;overflow:auto;padding:0 22px}
+label{display:flex;align-items:center;gap:12px;border-bottom:1px solid #ffffff14;padding:14px 0;cursor:pointer}
+label:has(:disabled){cursor:default}
+label>div{flex:1;min-width:0}
+label span{white-space:nowrap;font-variant-numeric:tabular-nums}
+small{display:block;margin-top:2px}
+input{margin:0;width:16px;height:16px;accent-color:#92cffd}
+button{color:inherit;font:inherit;background:#ffffff16;border:none;border-radius:8px;padding:6px 13px;cursor:pointer}
+button:hover{background:#ffffff23}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:#a9dcff;color:#142837;font-weight:550}
+button.confirm{background:#ffb5a5;color:#37221d}
+label button{font-size:12px}
+footer{border-top:1px solid #ffffff13;background:#1b1d21;padding-top:13px}
+nav{display:flex;gap:9px;align-items:center;margin-top:12px}
+#size{margin-right:auto;font-size:13px;font-variant-numeric:tabular-nums}
+#info{color:#cbd2db;min-height:38px;font-size:13px}
+#info.alert{color:#ffc5b6}
+</style></head>
+<body>
+<header><h1>存储管理</h1><div id="usage">正在统计本地资源…</div><div id="bar"></div></header>
+<main id="list"></main>
+<footer><div role="status" id="info">仅管理可重新下载的公共资源。个人角色、聊天、分身、声纹档案和回滚备份不会被清理。</div>
+<nav><span id="size"></span><button id="close">关闭</button><button id="submit" class="primary" disabled>检查选择</button></nav></footer>
+<script>
+const get=id=>document.getElementById(id)
+const fmt=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'
+const note=get('info').textContent
+let selected=[], rows=[], review=false,busy=false
+function send(op,ids){
+ if(busy)return
+ busy=true
+ get('submit').disabled=true
+ get('info').textContent=op==='restore'?'正在准备下载…':'正在核对使用状态…'
+ window.open('companion://'+op+'?'+new URLSearchParams({ids:JSON.stringify(ids)}))
+}
+function draw(message=''){
+ const list=get('list'),submit=get('submit')
+ const chosen=rows.filter(r=>selected.includes(r.id)), bytes=chosen.reduce((n,r)=>n+r.bytes,0)
+ const total=rows.reduce((n,r)=>n+r.bytes,0)
+ get('usage').textContent='公共资源占用 '+fmt(total)+'　·　可清理 '+fmt(rows.filter(r=>!r.locked).reduce((n,r)=>n+r.bytes,0))
+ get('bar').replaceChildren()
+ for(const row of rows){
+  const segment=document.createElement('div')
+  segment.style.width=(100*row.bytes/(total||1))+'%'
+  segment.style.background=selected.includes(row.id)?'#a9dcff':row.locked?'#565e69':'#5283a5'
+  get('bar').append(segment)
+ }
+ get('close').textContent=review?'返回':'关闭'
+ get('info').className=review?'alert':''
+ get('info').textContent=message||(review?'仅将以下资源移入废纸篓。清倒废纸篓后才会释放磁盘空间，恢复使用时可能需要重新下载。':note)
+ submit.textContent=review?'移入废纸篓':'检查选择'
+ submit.className=review?'primary confirm':'primary'
+ submit.disabled=busy||!chosen.length
+ get('size').textContent=chosen.length?'已选 '+chosen.length+' 项 · '+fmt(bytes):'未选择资源'
+ list.replaceChildren()
+ for(const row of review?chosen:rows){
+  const label=document.createElement('label'),body=document.createElement('div'),desc=document.createElement('small')
+  if(!review&&!row.restore){
+    const input=document.createElement('input')
+    input.type='checkbox';input.checked=selected.includes(row.id)
+    input.disabled=!!row.locked
+    input.onchange=()=>{
+      selected=input.checked?[...selected,row.id]:selected.filter(x=>x!==row.id)
+      const offset=list.scrollTop
+      draw()
+      list.scrollTop=offset
+      list.querySelectorAll('input')[rows.filter(r=>!r.restore).indexOf(row)]?.focus({preventScroll:true})
+    }
+    label.append(input)
+  }
+  body.textContent=row.label;desc.textContent=row.locked||row.detail;body.append(desc)
+  const size=document.createElement(row.restore?'button':'span')
+  size.textContent=row.restore?'重新下载':fmt(row.bytes)
+  if(row.restore)size.onclick=()=>send('restore',[row.id])
+  label.append(body,size);list.append(label)
+ }
+ if(!rows.length)list.textContent='暂时没有可管理的资源。'
+}
+get('close').onclick=()=>{if(review&&!busy){review=false;draw()}else window.close()}
+get('submit').onclick=()=>{if(review)send('remove',selected);else{review=true;draw();get('list').scrollTop=0}}
+window.showResources=(items,message)=>{busy=false;rows=items;review=false;selected=[];draw(message)}
+document.onkeydown=e=>{if(e.key==='Escape')get('close').click()}
+</script></body></html>

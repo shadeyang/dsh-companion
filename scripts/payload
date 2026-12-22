@@ -6,10 +6,14 @@ mkdir -p run
 if [ -e "$out" ]; then mv "$out" "$(mktemp -d run/previous.XXXXXXXX)/payload";fi
 mkdir -p "$out"/{node_modules,profile,plugin,integration,assets/avatars,licenses}
 cp -R node_modules/ws "$out/node_modules/"
+mkdir -p "$out/node_modules/pinyin-pro/dist"
+cp node_modules/pinyin-pro/package.json "$out/node_modules/pinyin-pro/"
+cp -R node_modules/pinyin-pro/dist/esm "$out/node_modules/pinyin-pro/dist/"
+cp node_modules/pinyin-pro/LICENSE "$out/licenses/pinyin-pro.txt"
 cp plugin/*.mjs "$out/plugin/"
 cp integration/desktop.{mjs,patch.yml} "$out/integration/"
 cp profile/{package.json,cordis.patch.yml} "$out/profile/"
-cp portable/{progress.html,voice.json,speaker.html,downloads.html,characters.json} "$out/"
+cp portable/{progress.html,voice.json,speaker.html,downloads.html,storage.html,characters.json} "$out/"
 cp desktop/resources/companion.png "$out/assets/avatars/companion.png"
 cp LICENSE "$out/licenses/DSH-Companion-MIT.txt"
 cp desktop/LICENSE "$out/licenses/Open-LLM-VTuber.txt"

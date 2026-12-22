@@ -6,15 +6,15 @@
 <p align="center">在 Mac 桌面上和 Live2D 角色聊天，在 DeepSeek Harness 里接着聊。</p>
 <p align="center"><a href="docs/zh-CN/install.md">安装与构建</a> · <a href="docs/zh-CN/usage.md">使用指南</a> · <a href="docs/zh-CN/architecture.md">架构设计</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-![Mao 与用户讨论下班后的安排。对话框显示输入、回复、已播字数、模型和说话人。](docs/images/mao-chat.png)
+![Mao 与用户讨论下班后的安排，桌宠与对话框以动图展示。](docs/images/mao-chat.gif)
 
-*3.6.0 桌宠模式实拍。使用独立测试环境、演示对话与示例背景。Mao © Live2D Inc.，见[示例素材](https://www.live2d.com/en/learn/sample/)。*
+*桌宠模式动图，由 3.6.0 演示画面制成。使用独立测试环境、演示对话与示例背景。Mao © Live2D Inc.，见[示例素材](https://www.live2d.com/en/learn/sample/)。*
 
 DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）的第三方 macOS 桌面客户端。你可以直接打字、开麦插话，或让角色在桌面一角播报长任务进度。DSH 管理模型、会话与工具，桌宠处理本地语音、动作和交互。官方应用包保持原样。
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.1 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.5 已在 DSH 0.3.0-rc.4 上验证。当前仓库提供源码，尚未发布预编译安装包。GitHub 的 **Code → Download ZIP** 下载的是源码。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
 2. 按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。已有可信构建的用户可直接解压并打开 App。
@@ -31,6 +31,8 @@ macOS 15 及以上默认在后台下载约 1.83 GB 的 Qwen3-TTS 资源。状态
 | --- | --- |
 | 换模型、查看长任务 | 在对话框选模型，下一条消息生效。工具进度和待审批操作会在桌宠侧提示。 |
 | 边听边说 | 点击麦克风。语音识别与合成都在本机进行，字幕略早于声音，口型跟随播放。 |
+| 单行字幕 | 点击关闭按钮旁的字幕图标，逐句显示。只有当前句放不下时才随播报左移。提问和回复可一起收起，字幕五分钟无变化后自动隐藏。 |
+| 管理空间 | 菜单栏「存储管理…」查看可清理资源、复核所选项目或恢复语音输入。 |
 | 切换角色 | 在「角色资源」中下载 Haru。可单独调整角色大小、位置和对话框位置。 |
 | 区分说话人 | 在「声纹与称呼」登记，文字输入可选本人、指定对象或自动跟随语音。 |
 | 接着大家的话题聊 | 在菜单栏启用「群聊记忆 · 包括访客」。可共享经过筛选的历史发言、回复与事件，未识别的访客也能参与。 |

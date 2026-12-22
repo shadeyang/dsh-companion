@@ -1,4 +1,5 @@
 import { director, reactionsForSpeech } from './reactions.mjs'
+import { pronounce, speechBreak } from './pronunciation.mjs'
 import { spokenText } from './reading.mjs'
 
 // The same parser is used for live captions, speech and the history drawer.
@@ -47,11 +48,11 @@ export function presentation(text, model = {}) {
 function safeEnd(text) {
   if (text.length <= 280) return text.length
   for (let i = 279; i >= 160; i--) if (/[，。！？,!?；;\s]/.test(text[i])) return i + 1
-  return /[\uD800-\uDBFF]/.test(text[279]) ? 279 : 280
+  return /[\uD800-\uDBFF]/.test(text[279]) ? 279 : speechBreak(text, 280)
 }
 export function speech(text) {
   const value = spokenText(text)
-  return value.slice(0, safeEnd(value))
+  return pronounce(value.slice(0, safeEnd(value)))
 }
 
 // Keep unfinished tags, URLs and code in the buffer. Never split decimals or a surrogate pair.
@@ -116,7 +117,7 @@ function boundary(s, first, final) {
       (/\p{Script=Han}/u.test(s[i]) ||
         (/\s/.test(s[i]) && !/[0-9０-９]/.test(s.slice(0, i).trimEnd().slice(-1))))
     )
-      return i + 1
+      return speechBreak(s, i + 1)
     if (i >= 239 && !/[\uD800-\uDBFF]/.test(s[i])) return i + 1
   }
   return 0
@@ -349,7 +350,7 @@ export class VoiceStream {
     }
     const buffer = this.continuous ? speechBuffer(estimate, emit) : null
     try {
-      await this.natural.stream(spoken, this.signal, buffer?.push ?? emit)
+      await this.natural.stream(pronounce(spoken, 'natural'), this.signal, buffer?.push ?? emit)
       buffer?.drain()
     } catch {
       failed = true
@@ -393,7 +394,7 @@ export class VoiceStream {
         let data = { audio: null, volumes: [], slice_length: 20 }
         if (/[\p{L}\p{N}]/u.test(spoken)) {
           try {
-            data = await this.media.request({ op: 'tts', text: spoken }, this.signal)
+            data = await this.media.request({ op: 'tts', text: pronounce(spoken) }, this.signal)
             this.stats.synth++
           } catch {
             if (this.signal.aborted || this.stale) return
