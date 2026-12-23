@@ -76,12 +76,14 @@ main()
     process.exitCode = code
   })
   .catch((error) => {
-    // A failed postinstall must not break `npm i -g`. Print the manual path.
+    // A failed postinstall must not fail `npm i -g`: the package is installed
+    // either way and the user can retry the download later.
     if (process.env.npm_lifecycle_event === 'postinstall') {
       console.error('DSH Companion 自动安装未完成：' + (error?.message || error))
       console.error('可稍后手动运行：dsh-companion install')
-    } else {
-      console.error(error?.message || error)
+      process.exitCode = 0
+      return
     }
+    console.error(error?.message || error)
     process.exitCode = 1
   })

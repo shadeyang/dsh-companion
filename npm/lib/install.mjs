@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -119,10 +119,11 @@ export async function install({ version, directory, force = false } = {}) {
   if (current === wanted && !force) {
     return { version: wanted, folder, action: 'kept' }
   }
-  const stage = mkdtempSync(join(tmpdir(), 'dsh-companion-'))
+  // Stage inside the destination folder so every move stays on one volume.
+  const work = mkdtempSync(join(folder, '.dsh-companion-stage-'))
   try {
-    const zip = join(stage, `DSH-Companion-${wanted}-arm64.zip`)
-    const sums = join(stage, `DSH-Companion-${wanted}-arm64.zip.sha256`)
+    const zip = join(work, `DSH-Companion-${wanted}-arm64.zip`)
+    const sums = join(work, `DSH-Companion-${wanted}-arm64.zip.sha256`)
     console.log('正在下载 DSH Companion ' + wanted + ' …')
     await download(releaseUrl(wanted, `DSH-Companion-${wanted}-arm64.zip`), zip)
     await download(releaseUrl(wanted, `DSH-Companion-${wanted}-arm64.zip.sha256`), sums)
@@ -131,12 +132,12 @@ export async function install({ version, directory, force = false } = {}) {
     const actual = digest(zip)
     if (actual !== expected) throw Error('校验和不匹配，下载的文件已损坏。')
     console.log('校验和一致，正在解压 …')
-    const unpack = join(stage, 'unpacked')
+    const unpack = join(work, 'unpacked')
     mkdirSync(unpack, { recursive: true })
     extract(zip, unpack)
     const source = join(unpack, app)
     if (!existsSync(source)) throw Error('压缩包里没有找到 ' + app + '。')
-    const previous = join(stage, 'previous')
+    const previous = join(folder, '.dsh-companion-previous-' + process.pid)
     const had = existsSync(target)
     if (had) renameSync(target, previous)
     try {
@@ -146,12 +147,10 @@ export async function install({ version, directory, force = false } = {}) {
       throw error
     }
     if (had) rmSync(previous, { recursive: true, force: true })
-    for (const file of ['Contents/MacOS/DSH Companion']) {
-      const executable = join(target, file)
-      if (existsSync(executable)) chmodSync(executable, 0o755)
-    }
+    const executable = join(target, 'Contents/MacOS/DSH Companion')
+    if (existsSync(executable)) chmodSync(executable, 0o755)
     return { version: wanted, folder, action: had ? 'replaced' : 'installed' }
   } finally {
-    rmSync(stage, { recursive: true, force: true })
+    rmSync(work, { recursive: true, force: true })
   }
 }
