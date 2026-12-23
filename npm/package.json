@@ -1,0 +1,34 @@
+{
+  "name": "@shadeyang/dsh-companion",
+  "version": "3.7.9",
+  "description": "Installer for DSH Companion, the Live2D desktop pet client for DeepSeek Harness",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "dsh-companion": "bin/dsh-companion.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shadeyang/dsh-companion.git"
+  },
+  "homepage": "https://github.com/shadeyang/dsh-companion",
+  "bugs": "https://github.com/shadeyang/dsh-companion/issues",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "live2d",
+    "macos",
+    "installer"
+  ],
+  "scripts": {
+    "postinstall": "node bin/dsh-companion.mjs install --yes"
+  }
+}

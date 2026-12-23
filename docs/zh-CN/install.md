@@ -2,13 +2,52 @@
 
 # 在 Mac 上安装 DSH Companion
 
-先完成第 1 步，确保 DSH 能正常对话。若 [Releases](https://github.com/shadeyang/dsh-companion/releases) 页面已有正式版本，可按[直接下载 Release 版本](#直接下载-release-版本)安装并跳过第 2 步；没有正式版本时从源码构建。GitHub 自动生成的源码压缩包不包含 `.app`。
+先完成第 1 步，确保 DSH 能正常对话。若 [Releases](https://github.com/shadeyang/dsh-companion/releases) 页面已有正式版本，可用 [Homebrew](#homebrew) 或 [npm](#npm) 在线安装，也可按[直接下载 Release 版本](#直接下载-release-版本)手动下载；没有正式版本时从源码构建。GitHub 自动生成的源码压缩包不包含 `.app`。
 
 ## 1. 先验证 DeepSeek Harness
 
 - 在「关于本机」确认使用 Apple 芯片，系统为 macOS 13 或更高版本。当前构建脚本只支持 `arm64`。
 - 从 [DeepSeek 官方下载页](https://deepseek.com/download/)获取 **DeepSeek Harness** 桌面端。将 `DeepSeek Harness.app` 放在 `/Applications` 或 `~/Applications`，保留原文件名。
-- 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.7.8，已测试 DSH 0.3.0-rc.4。
+- 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.7.9，已测试 DSH 0.3.0-rc.4。
+
+## 在线安装
+
+两种方式取的是同一个 GitHub Release 里的应用本体，都会先校验发布方给出的 SHA-256，再放入 `/Applications`；该目录不可写时改用 `~/Applications`。**DeepSeek Harness 桌面端不包含在内**，需要先完成第 1 步。
+
+### Homebrew
+
+```sh
+brew tap shadeyang/homebrew-dsh-companion
+brew trust shadeyang/dsh-companion
+brew install --cask shadeyang/dsh-companion/dsh-companion
+```
+
+`brew trust` 是 Homebrew 7 及以上对第三方 tap 的要求；更早的版本没有这一步，直接安装即可。信任只针对这一个 tap，不会放开其他来源。
+
+tap 里的 cask 由应用仓库的 `scripts/homebrew-cask.mjs` 从已发布附件生成，版本号与 SHA-256 始终与 Release 一致。应用仓库发布新版本后，tap 会在半小时内自动同步。
+
+更新与卸载：
+
+```sh
+brew update && brew upgrade --cask dsh-companion
+brew uninstall --cask dsh-companion          # 保留角色、记忆与对话记录
+brew uninstall --cask --zap dsh-companion     # 同时删除 ~/.dsh-companion 中的数据
+```
+
+### npm
+
+```sh
+npm install -g @shadeyang/dsh-companion
+```
+
+安装器自身不含应用体积。安装完成后 `postinstall` 会下载最新的 arm64 安装包并安装；网络受限或自动安装失败时，可稍后手动执行：
+
+```sh
+dsh-companion install
+dsh-companion install --release 3.7.9   # 安装指定版本
+```
+
+**签名与公证状态与直接下载一致。** 两种方式拿到的都是 ad-hoc 临时签名、未经 Developer ID 签名和 Apple 公证的构建，首次打开可能被 macOS 拦截。确认来源可靠且校验和一致后，在「系统设置 → 隐私与安全性」选择「仍要打开」。不要关闭 Gatekeeper 或系统完整性保护。Homebrew 会在安装时校验 SHA-256，npm 安装器也会校验发布方给出的同一个值。
 
 ## 直接下载 Release 版本
 
@@ -141,6 +180,8 @@ npm run test:desktop
 - Cubism Core 不进入仓库。接受 [Live2D SDK 条款](https://www.live2d.com/en/sdk/download/web/)后，在仓库 Settings → Secrets and variables → Actions → Variables 新建 `CUBISM_SDK_ACCEPTED`，值设为 `1`。构建会从 `cubism.live2d.com` 下载官方 `CubismSdkForWeb-5-r.1.zip` 并校验 Core 文件哈希；未配置时流程会明确报错。Core 不放进 GitHub Secret：Secret 单个上限 48 KB，压缩后的 Core 仍超出这一限制。
 - 运行器没有本机签名身份，`scripts/package-mac` 使用 ad-hoc 临时签名，产物未公证，Release 说明与安装指南均按此说明。需要发布 Developer ID 签名并公证的构建时，请在本机按 Apple 流程签名、公证后手动上传替换 Release 资产，并更新说明。
 - 发版步骤：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main`，等待 Release 工作流完成即可；需要重建已发布版本时再推送 `v<版本>` 标签。Release 说明由 `scripts/release-notes.mjs` 从 `CHANGELOG.md` 对应版本条目生成，并附下载注意事项与 SHA-256。
+- Release 发布后，工作流同时发布 npm 包 `@shadeyang/dsh-companion`（源码在仓库的 `npm/` 目录）。它不含应用体积，只在安装时从 Release 下载并校验 SHA-256。先在 npmjs.com 建立公开组织 `shadeyang`，再创建 automation token 并作为仓库 Secret `NPM_TOKEN` 保存；未配置时只跳过 npm 发布，不影响 Release。发布带 `--provenance`，npm 页面会显示对应的构建记录。
+- Homebrew cask 放在独立仓库 `shadeyang/homebrew-dsh-companion`，其工作流每半小时检查一次应用仓库的最新 Release，用仓库内的 `scripts/homebrew-cask.mjs` 重新生成 cask 并提交。若仓库 Secret `TAP_TOKEN`（具备 `repo` 权限的令牌）已配置，Release 工作流会额外触发一次即时同步；未配置时依靠定时任务，同样会更新。
 
 ## 升级、回退和卸载
 

@@ -40,6 +40,8 @@ desktop/resources/*.icns
 .vscode/
 .idea/
 .qwen/
+# Qwen Code generated context file. Local to this workstation only.
+QWEN.md
 # Developer-supplied Live2D SDK. Keep Core outside the repository history.
 desktop/src/renderer/WebSDK/Core/live2dcubismcore.*
 *.dshsoul

@@ -17,13 +17,34 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 **Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.8 was tested with DSH 0.3.0-rc.4. The Releases page provides arm64 packages built and published automatically by GitHub Actions (ad hoc signed, not notarized by Apple); pushing a new version to `main` builds and releases it. **Code → Download ZIP** gives you source files only and is not runnable.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
-2. If a release is available, read [Download a release](docs/en/install.md#download-a-release) for its signing status, checksum verification and replacement steps; otherwise follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app.
+2. If a release is available, install it online or download it directly:
+
+   ```sh
+   brew tap shadeyang/homebrew-dsh-companion
+   brew trust shadeyang/dsh-companion
+   brew install --cask shadeyang/dsh-companion/dsh-companion
+   ```
+
+   ```sh
+   npm install -g @shadeyang/dsh-companion
+   ```
+
+   Both paths verify the published SHA-256 before placing the app in `/Applications`. For a manual download, read [Download a release](docs/en/install.md#download-a-release) for its signing status, checksum verification and replacement steps; otherwise follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app.
 3. The first launch downloads Mao and a background. Look for the cat in the menu bar, then ask the character to introduce itself. Speech resources download in the background.
 4. Open the **DSH Companion** workspace in DSH and look for that conversation. If DSH hasn't picked up the plugin yet, quit and reopen DSH.
 
 On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choose Serena, Vivian or lightweight MeloTTS in the 播报音色 menu. Speech synthesis runs locally.
 
 **Optional local signing.** Builds use an ad hoc signature by default. For repeated builds on one Mac, follow the [installation guide](docs/en/install.md) and run `npm run signing:setup` once to reuse your own code signing certificate. Never import another contributor’s certificate. Development builds are not notarized by Apple.
+
+## New in 3.7.9
+
+Two online install paths are now available. Both fetch the same application payload from the same GitHub Release and verify the published SHA-256 first:
+
+- **Homebrew:** run `brew tap shadeyang/homebrew-dsh-companion`, `brew trust shadeyang/dsh-companion` and then `brew install --cask shadeyang/dsh-companion/dsh-companion`. The cask is generated from the published assets by the repository's `scripts/homebrew-cask.mjs`, so its version and SHA-256 always match the Release, and the tap syncs itself every half hour.
+- **npm:** `npm install -g @shadeyang/dsh-companion`. The installer carries no application payload and only downloads and verifies the archive at install time.
+
+After the version is bumped and pushed to `main`, GitHub Actions publishes the npm package alongside the GitHub Release and notifies the tap. See [Install online](docs/en/install.md#install-online) and the [changelog](CHANGELOG.md).
 
 ## New in 3.7.8
 

@@ -20,7 +20,7 @@ const screenshots = new Set([
 const failures = []
 for (const path of paths) {
   if (
-    !/^(?:desktop|scripts|plugin|portable|profile|media|design|licenses|integration|tests)\//.test(
+    !/^(?:desktop|scripts|plugin|portable|profile|media|design|licenses|integration|tests|npm)\//.test(
       path,
     ) &&
       !/^docs\/(?:zh-CN|en)\/(?:install|usage|architecture)\.md$/.test(path) &&

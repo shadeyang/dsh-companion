@@ -17,13 +17,34 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 **适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.8 已在 DSH 0.3.0-rc.4 上验证。Releases 页面提供由 GitHub Actions 自动构建并发布的 arm64 安装包（ad-hoc 临时签名，未经 Apple 公证）；推送新版本号到 `main` 会自动构建并发布。GitHub 的 **Code → Download ZIP** 只包含源码，不能直接运行。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
-2. 如果 Releases 已有正式版本，先阅读[直接下载 Release 版本](docs/zh-CN/install.md#直接下载-release-版本)中的签名状态、校验和替换说明；否则按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。
+2. 如果 Releases 已有正式版本，可以在线安装，也可以直接下载：
+
+   ```sh
+   brew tap shadeyang/homebrew-dsh-companion
+   brew trust shadeyang/dsh-companion
+   brew install --cask shadeyang/dsh-companion/dsh-companion
+   ```
+
+   ```sh
+   npm install -g @shadeyang/dsh-companion
+   ```
+
+   两种方式都会校验发布方的 SHA-256 后再放入 `/Applications`。直接下载请先阅读[直接下载 Release 版本](docs/zh-CN/install.md#直接下载-release-版本)中的签名状态、校验和替换说明；没有正式版本时按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。
 3. 首次启动会下载 Mao 与背景。看到菜单栏的猫咪图标后，在桌宠里发送「用一句话介绍你自己」。语音资源会在后台继续下载。
 4. 在 DSH 桌面端打开 **DSH Companion** 工作区，找到刚才的会话。首次加载插件有问题时，退出并重新打开 DSH。
 
 macOS 15 及以上默认在后台下载约 1.83 GB 的 Qwen3-TTS 资源。状态栏「语音与主动交流 → 播报音色」可切换 Serena、Vivian 和轻量 MeloTTS。语音合成在本机进行。
 
 **本机签名可选。** 默认构建使用临时签名。经常在同一台 Mac 上编译时，可按[安装说明](docs/zh-CN/install.md)运行一次 `npm run signing:setup`，后续构建会复用本人的代码签名证书。请勿导入其他贡献者的证书。开发构建未经过 Apple 公证。
+
+## 3.7.9 新功能
+
+新增两种在线安装方式，应用本体仍来自同一个 GitHub Release，都会先校验发布方给出的 SHA-256：
+
+- **Homebrew**：`brew tap shadeyang/homebrew-dsh-companion`、`brew trust shadeyang/dsh-companion` 后运行 `brew install --cask shadeyang/dsh-companion/dsh-companion`。cask 由仓库内的 `scripts/homebrew-cask.mjs` 从已发布附件生成，与 Release 的版本号和 SHA-256 始终一致，tap 每半小时自动同步。
+- **npm**：`npm install -g @shadeyang/dsh-companion`。安装器自身不含应用体积，只在安装时下载并校验安装包。
+
+版本号更新并推送到 `main` 后，GitHub Actions 在发布 GitHub Release 的同时发布 npm 包并通知 tap 同步。详见[在线安装](docs/zh-CN/install.md#在线安装)与[更新记录](CHANGELOG.md)。
 
 ## 3.7.8 新功能
 

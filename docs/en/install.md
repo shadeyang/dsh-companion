@@ -2,13 +2,52 @@
 
 # Install DSH Companion on a Mac
 
-Start with step 1. If the [Releases](https://github.com/shadeyang/dsh-companion/releases) page has a stable version, install it as described in [Download a release](#download-a-release) and skip step 2; otherwise build from source. GitHub's automatically generated source archives do not contain an app.
+Start with step 1. If the [Releases](https://github.com/shadeyang/dsh-companion/releases) page has a stable version, install it online with [Homebrew](#homebrew) or [npm](#npm), or as described in [Download a release](#download-a-release); otherwise build from source. GitHub's automatically generated source archives do not contain an app.
 
 ## 1. Check DeepSeek Harness
 
 - In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
 - Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
-- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.7.8 was tested with DSH 0.3.0-rc.4.
+- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.7.9 was tested with DSH 0.3.0-rc.4.
+
+## Install online
+
+Both paths fetch the same application payload from the same GitHub Release, verify the published SHA-256 and place the app in `/Applications`, or in `~/Applications` when that directory is not writable. **DeepSeek Harness is not included** — complete step 1 first.
+
+### Homebrew
+
+```sh
+brew tap shadeyang/homebrew-dsh-companion
+brew trust shadeyang/dsh-companion
+brew install --cask shadeyang/dsh-companion/dsh-companion
+```
+
+`brew trust` is what Homebrew 7 and newer require for a third-party tap. Earlier versions have no such step and install directly. Trusting covers this tap only and does not open up any other source.
+
+The cask in the tap is generated from the published release assets by `scripts/homebrew-cask.mjs`, so its version and SHA-256 always match the Release. The tap syncs itself within half an hour of a new release.
+
+Update and uninstall:
+
+```sh
+brew update && brew upgrade --cask dsh-companion
+brew uninstall --cask dsh-companion          # keeps characters, memories and conversations
+brew uninstall --cask --zap dsh-companion     # also removes the data in ~/.dsh-companion
+```
+
+### npm
+
+```sh
+npm install -g @shadeyang/dsh-companion
+```
+
+The installer carries no application payload. After the package installs, `postinstall` downloads the latest arm64 archive and installs it. If the network blocks that download, run it later:
+
+```sh
+dsh-companion install
+dsh-companion install --release 3.7.9   # install a specific version
+```
+
+**The signing and notarization status matches a manual download.** Both paths deliver the same ad hoc signed build, without a Developer ID signature and without Apple notarization, so macOS may block the first launch. Confirm that the source is trustworthy and the checksum matches, then open System Settings → Privacy & Security and choose **Open Anyway**. Do not disable Gatekeeper or System Integrity Protection. Homebrew verifies the SHA-256 during installation, and the npm installer verifies the same published value.
 
 ## Download a release
 
@@ -141,6 +180,8 @@ npm run test:desktop
 - Cubism Core is never committed. After accepting the [Live2D SDK terms](https://www.live2d.com/en/sdk/download/web/), create the repository variable `CUBISM_SDK_ACCEPTED` with the value `1` under Settings → Secrets and variables → Actions → Variables. The build downloads the official `CubismSdkForWeb-5-r.1.zip` from `cubism.live2d.com` and verifies the Core checksums; the workflow fails with a clear error when it is missing. Core is not kept in a GitHub secret: secrets are limited to 48 KB each and the compressed Core still exceeds that.
 - Runners have no local signing identity, so `scripts/package-mac` produces an ad hoc signed, non-notarized build, as stated in the release notes and installation guide. To publish a Developer ID signed and notarized build, sign and notarize locally following Apple's process, then replace the Release assets manually and update the notes.
 - To release, update the version in both `package.json` files and in `CHANGELOG.md`, commit and push to `main`, then wait for the Release workflow. Push a `v<version>` tag only to rebuild a version that was already released. `scripts/release-notes.mjs` builds the release body from the matching `CHANGELOG.md` entry and appends download caveats and the SHA-256.
+- After the Release is published, the workflow also publishes the npm package `@shadeyang/dsh-companion` (source in the repository's `npm/` directory). It carries no application payload and downloads the release archive at install time. Create a public `shadeyang` organization on npmjs.com, then create an automation token and store it as the repository secret `NPM_TOKEN`. Without it only the npm publish is skipped; the Release is unaffected. The publish uses `--provenance`, so npm shows the matching build record.
+- The Homebrew cask lives in the separate repository `shadeyang/homebrew-dsh-companion`. Its workflow checks the application repository's latest release every half an hour and regenerates the cask with the repository's `scripts/homebrew-cask.mjs`. When the repository secret `TAP_TOKEN` (a token with `repo` scope) is configured, the Release workflow also triggers an instant sync; the scheduled run keeps the tap current either way.
 
 ## Upgrade, roll back or uninstall
 
