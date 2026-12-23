@@ -315,6 +315,9 @@ jobs:
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The tap syncs on its own schedule, so a missing or mis-scoped token must
+    # never fail the release. The scheduled run still updates the cask.
+    continue-on-error: true
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
@@ -335,9 +338,14 @@ jobs:
       - name: Dispatch the sync
         if: steps.tap.outputs.ready == 'true'
         run: |
-          curl -fsSL -X POST \
+          set -euo pipefail
+          code=$(curl -sSL -o "$RUNNER_TEMP/dispatch.out" -w '%{http_code}' -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $TAP_TOKEN" \
             "https://api.github.com/repos/shadeyang/homebrew-dsh-companion/dispatches" \
-            -d '{"event_type":"dsh-companion-release"}'
+            -d '{"event_type":"dsh-companion-release"}')
+          if [ "$code" != "204" ]; then
+            echo "::warning::TAP_TOKEN could not trigger the tap sync (HTTP $code). The tap updates on its own schedule. $(head -c 300 "$RUNNER_TEMP/dispatch.out")"
+            exit 0
+          fi
           echo "Dispatched the tap sync for $VERSION."
