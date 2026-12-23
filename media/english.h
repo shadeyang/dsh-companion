@@ -16,7 +16,11 @@
 
 namespace companion::english {
 using std::string;
-using File = std::unique_ptr<FILE, decltype(&fclose)>;
+// Keep libc-specific function attributes out of the template argument.
+struct FileCloser {
+  void operator()(std::FILE *file) const noexcept { std::fclose(file); }
+};
+using File = std::unique_ptr<std::FILE, FileCloser>;
 
 inline bool upper(char c) { return c >= 'A' && c <= 'Z'; }
 inline bool lower(char c) { return c >= 'a' && c <= 'z'; }
@@ -213,9 +217,9 @@ public:
   // Build only from the installed vocabulary and a fixed phone inventory.
   // The anonymous file lives until sherpa has synchronously loaded it.
   File prepare(const char *base) {
-    File file(std::tmpfile(), &fclose);
+    File file(std::tmpfile());
     std::ifstream source(base);
-    if (!source || !file) return File(nullptr, &fclose);
+    if (!source || !file) return {};
     words.clear();
     phones.clear();
     terms.clear();
@@ -224,7 +228,7 @@ public:
       if (!word.empty() && std::all_of(word.begin(), word.end(), lower)) words.insert(word);
       std::fprintf(file.get(), "%s\n", line.c_str());
     }
-    if (source.bad() || words.empty()) return File(nullptr, &fclose);
+    if (source.bad() || words.empty()) return {};
     // Encode each phone/stress pair in one private-use Unicode scalar.
     auto add = [&](const string &name, const string &phone, int tone) {
       unsigned id = phones.size();
@@ -241,10 +245,10 @@ public:
         add(p + char('0' + n), p, 8 + n);
     for (const auto &[term, pronunciation] : names()) {
       auto encoded = encode(pronunciation);
-      if (encoded.empty()) return File(nullptr, &fclose);
+      if (encoded.empty()) return {};
       terms.emplace(term, encoded);
     }
-    if (std::ferror(file.get()) || std::fseek(file.get(), 0, SEEK_SET)) return File(nullptr, &fclose);
+    if (std::ferror(file.get()) || std::fseek(file.get(), 0, SEEK_SET)) return {};
     return file;
   }
 
