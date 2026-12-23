@@ -4,7 +4,7 @@
 
 本次发布新增两种在线安装方式，应用本体仍来自同一个 GitHub Release。
 
-- **Homebrew**。新增 `shadeyang/homebrew-dsh-companion` tap，运行 `brew install --cask shadeyang/homebrew-dsh-companion/dsh-companion` 即可安装。cask 由应用仓库的 `scripts/homebrew-cask.mjs` 从已发布附件生成，版本号与 SHA-256 始终与 Release 一致；tap 仓库每半小时自动同步一次。
+- **Homebrew**。新增 `shadeyang/homebrew-dsh-companion` tap，运行 `brew tap shadeyang/homebrew-dsh-companion`、`brew trust shadeyang/dsh-companion`、`brew install --cask shadeyang/dsh-companion/dsh-companion` 即可安装。cask 由应用仓库的 `scripts/homebrew-cask.mjs` 从已发布附件生成，版本号与 SHA-256 始终与 Release 一致；tap 仓库每半小时自动同步一次。
 - **npm**。新增 `@shadeyang/dsh-companion` 安装器。`npm install -g @shadeyang/dsh-companion` 会从 GitHub Release 下载 arm64 安装包、校验发布方的 SHA-256 后放入 `/Applications`。安装器自身不含应用体积。
 - **自动发布**。版本号更新并推送到 `main` 后，GitHub Actions 在发布 GitHub Release 的同时发布 npm 包，并通知 Homebrew tap 同步；npm 缺少令牌时只跳过 npm 发布，不影响 Release。
 - 安装说明的中英文文档补充了这两种在线安装方式与签名状态说明。
@@ -13,7 +13,7 @@
 
 This release adds two online install paths. The application payload still comes from the same GitHub Release.
 
-- **Homebrew.** A new tap, `shadeyang/homebrew-dsh-companion`, installs the app with `brew install --cask shadeyang/homebrew-dsh-companion/dsh-companion`. The cask is generated from the published release assets by `scripts/homebrew-cask.mjs`, so its version and SHA-256 always match the Release. The tap syncs itself every half hour.
+- **Homebrew.** A new tap, `shadeyang/homebrew-dsh-companion`, installs the app with `brew tap shadeyang/homebrew-dsh-companion`, `brew trust shadeyang/dsh-companion` and `brew install --cask shadeyang/dsh-companion/dsh-companion`. The cask is generated from the published release assets by `scripts/homebrew-cask.mjs`, so its version and SHA-256 always match the Release. The tap syncs itself every half hour.
 - **npm.** A new installer, `@shadeyang/dsh-companion`, downloads the arm64 archive from the GitHub Release, verifies the published SHA-256 and places it in `/Applications`. The installer package carries no application payload.
 - **Automated publishing.** After the version is bumped and pushed to `main`, GitHub Actions publishes the npm package alongside the GitHub Release and notifies the Homebrew tap. A missing npm token only skips the npm publish; the Release is unaffected.
 - The Chinese and English installation guides describe both online install paths and their signing status.

@@ -37,29 +37,11 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 
 **Optional local signing.** Builds use an ad hoc signature by default. For repeated builds on one Mac, follow the [installation guide](docs/en/install.md) and run `npm run signing:setup` once to reuse your own code signing certificate. Never import another contributor’s certificate. Development builds are not notarized by Apple.
 
-## New in 3.7.9
-
-Two online install paths are now available. Both fetch the same application payload from the same GitHub Release and verify the published SHA-256 first:
-
-- **Homebrew:** run `brew tap shadeyang/homebrew-dsh-companion`, `brew trust shadeyang/dsh-companion` and then `brew install --cask shadeyang/dsh-companion/dsh-companion`. The cask is generated from the published assets by the repository's `scripts/homebrew-cask.mjs`, so its version and SHA-256 always match the Release, and the tap syncs itself every half hour.
-- **npm:** `npm install -g @shadeyang/dsh-companion`. The installer carries no application payload and only downloads and verifies the archive at install time.
-
-After the version is bumped and pushed to `main`, GitHub Actions publishes the npm package alongside the GitHub Release and notifies the tap. See [Install online](docs/en/install.md#install-online) and the [changelog](CHANGELOG.md).
-
-## New in 3.7.8
-
-Open **查询对话历史…** from the menu bar cat icon while the pet stays on your desktop. Each session appears once on the left. The right pane shows the entire exchange in chronological order. Press ⌘F to search, filter by speaker role, date, input method or model, and use ‹ or › to jump between matching turns without losing the surrounding conversation.
-
-![The session browser shows a manual speaker selection, a voice match and a typed follow-up using the last voice.](docs/images/history-3.7.8.png)
-
-*This preview uses sample dialogue. Drag the slider at the bottom right to change the font size from 10 to 20px. The default is 13px. See the [search example and speaker labels](docs/en/usage.md#menu-bar-and-conversation-history).*
-
-This release also reorganizes the menu bar and places notifications between the pet and the chat panel. Expressions can change as a reply unfolds. When the DSH desktop app closes, standalone mode can still open earlier attachments that remain on disk. See the [changelog](CHANGELOG.md).
-
 ## What you can do
 
 | Goal | How to start |
 | --- | --- |
+| Browse past conversations | Open 查询对话历史… from the menu bar cat icon while the pet stays on your desktop. Sessions are grouped on the left and the exchange is shown in order on the right. Press ⌘F to search, or filter by speaker role, date, input method or model. See [Menu bar and conversation history](docs/en/usage.md#menu-bar-and-conversation-history). |
 | Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
@@ -72,6 +54,10 @@ This release also reorganizes the menu bar and places notifications between the 
 | Start a conversation | Enable greetings under 语音与主动交流. The selected model can draw on recent conversation. Weather is optional and off by default. |
 | Inspect learned habits | Open 分身与记忆 → 查看和管理记忆… to review habits, feelings and learning notes or schedule reviews. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
+
+![The session browser shows a manual speaker selection, a voice match and a typed follow-up using the last voice.](docs/images/history-3.7.8.png)
+
+*This preview uses sample dialogue. Drag the slider at the bottom right to change the font size from 10 to 20px. The default is 13px. See the [search example and speaker labels](docs/en/usage.md#menu-bar-and-conversation-history).*
 
 The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubleshooting and the other character animation. The [architecture guide](docs/en/architecture.md) traces a turn through DSH, explains local caption and pronunciation handling, and describes why the model list can change when DSH desktop quits.
 
