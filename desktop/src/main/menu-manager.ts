@@ -1,17 +1,27 @@
 import { openSpeakers } from './speaker-panel';
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import {
-  app, powerMonitor, Tray, nativeImage, Menu, BrowserWindow, ipcMain, screen, MenuItemConstructorOptions,
+  app,
+  powerMonitor,
+  Tray,
+  nativeImage,
+  Menu,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  MenuItemConstructorOptions,
 } from 'electron';
 import { ChatModels } from './chat-models';
 import { identityMenu, editCity } from './identity';
-import { Management } from './management';
+import { Management, resourceMenu } from './management';
+import { openHistory } from './history';
 import trayIcon from '../../resources/tray-icon.png?asset';
 
 // Resource progress and tool permission windows have their own lifecycle.
-const petWindows = () => BrowserWindow.getAllWindows().filter(
-  win => win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html'),
-);
+const petWindows = () =>
+  BrowserWindow.getAllWindows().filter((win) =>
+    win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html'),
+  );
 
 export interface ConfigFile {
   filename: string;
@@ -31,15 +41,28 @@ export class MenuManager {
   private management = new Management(() => this.updateTrayMenu());
   private duplex = true;
   private proactive = false;
-  private optionsMenu(): MenuItemConstructorOptions {
-    const feature = (key:string,label:string,checked:boolean):MenuItemConstructorOptions => ({
-      label,type:'checkbox',checked,click:item=>petWindows().forEach(win=>win.webContents.send('companion-feature',key,item.checked))
+  private optionsMenu(voices: MenuItemConstructorOptions[]): MenuItemConstructorOptions {
+    const feature = (key: string, label: string, checked: boolean): MenuItemConstructorOptions => ({
+      label,
+      type: 'checkbox',
+      checked,
+      click: (item) =>
+        petWindows().forEach((win) => win.webContents.send('companion-feature', key, item.checked)),
     });
-    return {label:'语音与主动交流',submenu:[feature('duplex','全双工语音打断',this.duplex),
-      feature('proactive','允许主动问候',this.proactive),
-      {label:'设置天气城市…',click:()=>void editCity()},
-      {label:'问候使用所选模型，可能产生费用',enabled:false},
-      {label:'问候时间可在窗口模式的设置中调整',enabled:false}]};
+    return {
+      label: '语音与主动交流',
+      submenu: [
+        ...voices,
+        { label: '声纹与称呼…', click: () => void openSpeakers() },
+        feature('duplex', '全双工语音打断', this.duplex),
+        this.management.microphoneItem(),
+        { type: 'separator' },
+        feature('proactive', '允许主动问候', this.proactive),
+        { label: '设置天气城市…', click: () => void editCity() },
+        { label: '问候使用所选模型，可能产生费用', enabled: false },
+        { label: '问候时间可在窗口模式的设置中调整', enabled: false },
+      ],
+    };
   }
   private tray: Tray | null = null;
 
@@ -60,7 +83,9 @@ export class MenuManager {
     this.models.start();
   }
 
-  getConfigFiles(): ConfigFile[] { return this.configFiles; }
+  getConfigFiles(): ConfigFile[] {
+    return this.configFiles;
+  }
 
   createTray(): void {
     // macOS 使用模板图片，自动适配深色/浅色模式
@@ -85,7 +110,7 @@ export class MenuManager {
     // console.log('Getting mode menu items, current mode:', this.currentMode)
     return [
       {
-        label: '窗口模式 · 查看历史',
+        label: '窗口模式',
         type: 'radio' as const,
         checked: this.currentMode === 'window',
         click: () => {
@@ -120,73 +145,56 @@ export class MenuManager {
   }
 
   buildTrayMenu(): Menu {
+    const [access, approval, shared] = this.management.items();
+    const resources = resourceMenu();
+    const pick = (id: string) => resources.filter((item) => item.id === id);
+    const send = (channel: string) => () =>
+      petWindows().forEach((win) => win.webContents.send(channel));
+    const pet = this.currentMode === 'pet';
+    const view: MenuItemConstructorOptions[] = [
+      ...this.getModeMenuItems(),
+      { type: 'separator' },
+      ...pick('pet-character'),
+      ...(pet
+        ? [
+            { label: '滚轮缩放开关', click: send('toggle-scroll-to-resize') },
+            { label: '鼠标穿透开关', click: send('toggle-force-ignore-mouse') },
+            {
+              label: '重新加载桌宠',
+              click: () =>
+                petWindows().forEach(async (win) => {
+                  await win.webContents.session.clearCache();
+                  if (!win.isDestroyed()) win.webContents.reloadIgnoringCache();
+                }),
+            },
+          ]
+        : []),
+    ];
+    const identity = identityMenu();
+    if (Array.isArray(identity.submenu)) identity.submenu.splice(2, 0, shared);
+    if (Array.isArray(access.submenu)) access.submenu.push({ type: 'separator' }, approval);
     return Menu.buildFromTemplate([
       this.versionItem(),
-      ...this.management.items(),
-      this.models.menu(),
-      {label:'声纹与称呼…',click:()=>void openSpeakers()},
-      identityMenu(),
-      this.optionsMenu(),
+      this.management.statusItem(),
       { type: 'separator' },
-      ...this.getModeMenuItems(),
-      { type: 'separator' as const },
-      // Only show toggle mouse ignore in pet mode
-      ...(this.currentMode === 'pet'
-        ? [
-          {
-            label: '显示或隐藏对话框',
-            click: () => petWindows().forEach(win => win.webContents.send('toggle-input-subtitle')),
-          },
-          {
-            label: '滚轮缩放开关',
-            click: () => petWindows().forEach(win => win.webContents.send('toggle-scroll-to-resize')),
-          },
-          {
-            label: '鼠标穿透开关',
-            click: () => {
-              const windows = petWindows();
-              windows.forEach((window) => {
-                window.webContents.send('toggle-force-ignore-mouse');
-              });
-            },
-          },
-          { type: 'separator' as const },
-          {
-            label: '重新加载桌宠',
-            click: () => {
-              const windows = petWindows();
-              windows.forEach((window) => {
-                // Clear cache and reload
-                window.webContents.session.clearCache().then(() => {
-                  window.webContents.reloadIgnoringCache();
-                });
-              });
-            },
-          },
-          { type: 'separator' as const },
-        ]
-        : []),
-      {
-        label: '显示桌宠',
-        click: () => {
-          const windows = petWindows();
-          windows.forEach((window) => {
-            window.show();
-          });
-        },
-      },
-      {
-        label: '隐藏桌宠',
-        click: () => {
-          const windows = petWindows();
-          windows.forEach((window) => {
-            window.hide();
-          });
-        },
-      },
+      ...(pet ? [{ label: '显示或隐藏对话框', click: send('toggle-input-subtitle') }] : []),
+      { label: '查询对话历史…', click: () => void openHistory() },
+      this.models.menu(),
+      { type: 'separator' },
+      { label: '桌宠与窗口', submenu: view },
+      this.optionsMenu(pick('pet-voice')),
+      identity,
+      { type: 'separator' },
+      access,
+      this.management.resourceItem(
+        resources.filter((item) => !['pet-voice', 'pet-character'].includes(item.id || '')),
+      ),
+      this.management.serviceItem(),
+      { type: 'separator' },
+      { label: '显示桌宠', click: () => petWindows().forEach((win) => win.show()) },
+      { label: '隐藏桌宠', click: () => petWindows().forEach((win) => win.hide()) },
       this.management.exitItem(),
     ]);
-
   }
 
   getContextMenuItems(event: Electron.IpcMainEvent): MenuItemConstructorOptions[] {
@@ -203,7 +211,7 @@ export class MenuManager {
         {
           label: '切换角色',
           enabled: this.configFiles.length > 0,
-          submenu: this.configFiles.map(config => ({
+          submenu: this.configFiles.map((config) => ({
             label: config.name,
             click: () => event.sender.send('switch-character', config.filename),
           })),
@@ -211,35 +219,38 @@ export class MenuManager {
       );
     }
     items.push(
-      { label: this.currentMode === 'pet' ? '窗口模式 · 查看历史' : '桌宠模式',
-        click: () => this.setMode(this.currentMode === 'pet' ? 'window' : 'pet') },
+      {
+        label: this.currentMode === 'pet' ? '窗口模式 · 查看历史' : '桌宠模式',
+        click: () => this.setMode(this.currentMode === 'pet' ? 'window' : 'pet'),
+      },
       { type: 'separator' },
-      { label: '隐藏桌宠', click: () => petWindows().forEach(win => win.hide()) },
+      { label: '隐藏桌宠', click: () => petWindows().forEach((win) => win.hide()) },
     );
     return items;
   }
 
   private setupContextMenu(): void {
-    ipcMain.handle('companion-activity',(event)=>{
-      if(!petWindows().some(w=>w.webContents===event.sender))return 'unknown';
-      if(powerMonitor.getSystemIdleState(1)==='locked')return 'locked';
-      const idle=powerMonitor.getSystemIdleTime();
-      return idle<12?'active':idle>=180?'resting':'unknown';
+    ipcMain.handle('companion-activity', (event) => {
+      if (!petWindows().some((w) => w.webContents === event.sender)) return 'unknown';
+      if (powerMonitor.getSystemIdleState(1) === 'locked') return 'locked';
+      const idle = powerMonitor.getSystemIdleTime();
+      return idle < 12 ? 'active' : idle >= 180 ? 'resting' : 'unknown';
     });
-    ipcMain.on('companion-feature-state', (event,duplex,proactive)=>{
-      if(!petWindows().some(w=>w.webContents===event.sender))return;
-      this.duplex=duplex===true;
-      this.proactive=proactive===true;
+    ipcMain.on('companion-feature-state', (event, duplex, proactive) => {
+      if (!petWindows().some((w) => w.webContents === event.sender)) return;
+      this.duplex = duplex === true;
+      this.proactive = proactive === true;
       this.updateTrayMenu();
     });
-    const lock=(paused:boolean)=>petWindows().forEach(w=>{
-      if(paused)w.webContents.send('end-voice-session');
-      w.webContents.send('companion-locked',paused);
-    });
-    powerMonitor.on('lock-screen',()=>lock(true));
-    powerMonitor.on('unlock-screen',()=>lock(false));
-    powerMonitor.on('suspend',()=>lock(true));
-    powerMonitor.on('resume',()=>lock(powerMonitor.getSystemIdleState(1)==='locked'));
+    const lock = (paused: boolean) =>
+      petWindows().forEach((w) => {
+        if (paused) w.webContents.send('end-voice-session');
+        w.webContents.send('companion-locked', paused);
+      });
+    powerMonitor.on('lock-screen', () => lock(true));
+    powerMonitor.on('unlock-screen', () => lock(false));
+    powerMonitor.on('suspend', () => lock(true));
+    powerMonitor.on('resume', () => lock(powerMonitor.getSystemIdleState(1) === 'locked'));
     ipcMain.on('show-context-menu', (event) => {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win) {
@@ -254,7 +265,10 @@ export class MenuManager {
     });
   }
 
-  restoreMode(mode: 'window' | 'pet'): void { this.currentMode=mode; this.updateTrayMenu(); }
+  restoreMode(mode: 'window' | 'pet'): void {
+    this.currentMode = mode;
+    this.updateTrayMenu();
+  }
 
   setMode(mode: 'window' | 'pet'): void {
     // console.log('Setting mode from', this.currentMode, 'to', mode)

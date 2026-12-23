@@ -93,8 +93,25 @@ export class Dialogue {
   async refresh(record) {
     const result = await desktop(this.run, { op: 'read', id: record.uid })
     if (!result?.messages.length) return
+    // DSH can insert tool steps or desktop messages. Never transfer input
+    // metadata by array index to another speaker's message.
+    const local = record.messages.filter((m) => m.role === 'human' && m.inputKind)
     record.messages = result.messages.map((msg, i) => {
-      if (msg.role === 'human') return msg
+      if (msg.role === 'human') {
+        const exact = local.find((m) => m.id === msg.id)
+        // A still-running older DSH plugin can return an unrelated local id.
+        const candidates = exact
+          ? [exact]
+          : local.filter(
+              (m) =>
+                m.content.trim() === msg.content.trim() &&
+                Math.abs(Date.parse(m.timestamp) - Date.parse(msg.timestamp)) < 3000,
+            )
+        if (candidates.length !== 1) return msg
+        const match = candidates[0]
+        local.splice(local.indexOf(match), 1)
+        return { ...match, ...msg, timestamp: match.timestamp }
+      }
       const original = record.messages[i]
       const content = presentation(msg.content).text
       return { ...(original?.role === 'ai' ? original : {}), ...msg, content }
@@ -102,6 +119,8 @@ export class Dialogue {
   }
   async request(text, signal, onText, selected, character, options = {}) {
     this.lastAccess = null
+    this.lastUsed = null
+    this.inputId = null
     const selection = route(selected)
     const { uid: id } = this.record
     const resume = existsSync(this.path(id))
@@ -124,6 +143,8 @@ export class Dialogue {
     )
     if (result) {
       if (result.approvals) options.onConsent?.(result.approvals)
+      this.lastUsed = result.used?.provider && result.used?.model ? result.used : selection
+      this.inputId = result.inputId
       return result.reply
     }
     // Desktop absent. Use the same DSH storage and release its writer lease after this turn.
@@ -138,17 +159,23 @@ export class Dialogue {
       if (handle.agent.session.header.cwd !== process.cwd()) throw new Error('WRONG_WORKSPACE')
       selectForTurn(handle.agent, agentOptions)
       this.lastAccess = applyAccess(this.ctx, dirname(this.run), handle.agent)
-      return await ask(this.ctx, handle.agent, text, signal, onText, character, {
+      const reply = await ask(this.ctx, handle.agent, text, signal, onText, character, {
+        onInput: (id) => {
+          this.inputId = id
+        },
         onProgress: options.onProgress,
         fromPet: options.fromPet,
         run: this.run,
         onConsent: options.onConsent,
       })
+      const used = handle.agent.session.requestHeader?.()?.config
+      this.lastUsed = used?.provider && used?.model ? used : selection
+      return reply
     } finally {
       await handle.dispose()
     }
   }
-  remember(query, reply, speaker) {
+  remember(query, reply, speaker, turn) {
     const line = (role, content, extra = {}) => ({
       id: randomUUID(),
       role,
@@ -157,7 +184,18 @@ export class Dialogue {
       timestamp: new Date().toISOString(),
       ...extra,
     })
-    this.record.messages.push(line('human', query), line('ai', reply, speaker))
+    const input = line('human', query)
+    if (turn) {
+      input.timestamp = turn.timestamp
+      input.inputKind = turn.kind
+      if (turn.speakerInfo) input.speakerInfo = turn.speakerInfo
+      if (this.inputId) input.id = this.inputId
+      if (this.lastUsed) {
+        input.model = this.lastUsed.model
+        input.provider = this.lastUsed.provider
+      }
+    }
+    this.record.messages.push(input, line('ai', reply, speaker))
     const file = this.path(this.record.uid)
     writeFileSync(file + '.part', JSON.stringify(this.record), { mode: 0o600 })
     renameSync(file + '.part', file)

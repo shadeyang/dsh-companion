@@ -6,6 +6,12 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 当前任务（2026-12-23）
 
+3.7.8 合并 3.7.7 的菜单、历史查询、表情、气泡层级和独立模式附件修复，增加会话归组、说话人身份来源及 10–20px 字号选择。新历史页面随 `scripts/payload` 打包，截图使用 `tests/history-window.cjs` 的演示数据。旧记录不推断身份。
+
+本机已完成 186 项测试、类型检查、签名打包、安装及隔离桌面验证。推送到 main 触发 Release 工作流，核对 v3.7.8 的 arm64 ZIP 和校验文件。发布构建使用临时签名。
+
+## 3.7.6 记录（2026-12-23）
+
 3.7.6 的第一次发布因 GCC 编译警告失败，`4372b86` 修复后测试通过，macOS arm64 任务排队 15 分钟未分配到构建机。发布流程现默认在 Intel Mac 上交叉编译并检查 arm64，自动模式重跑时改用原生 arm64。发布单独在 Ubuntu 执行，故障恢复见中英文安装说明。
 
 3.7.6 在 `media/english.h` 和 `media/voice.mm` 中为轻量音色 MeloTTS 增加英文读音。常见技术词使用补充读音，缩写保留字母名。复合词尝试按大小写和词典拆分，其他新词根据拼写估读，专名仍可能误读。下载词典保持只读，匿名临时文件在初始化后关闭。Serena 和 Vivian 沿用原处理方式。

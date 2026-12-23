@@ -328,75 +328,69 @@ export class Management {
   }
 
   items(): MenuItemConstructorOptions[] {
-    return [
-      { label: this.busy ? '正在管理服务…' : this.status, enabled: false },
-      { label: '工作区 · DSH Companion', enabled: false },
-      this.accessItem(),
-      this.approvalItem(),
-      this.groupItem(),
-      ...(resources
-        ? [
-            ...resourceMenu(),
-            { label: '检查语音资源更新', click: () => resources() },
-            {
-              label: '打开桌宠数据目录',
-              click: () => {
-                void shell.openPath(this.root);
-              },
-            },
-          ]
-        : []),
-      {
-        label: '系统设置 · 麦克风…',
-        click: () => {
-          if (micStatus() === 'not-determined') void requestMic();
-          else
-            void shell
-              .openExternal(
-                'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
-              )
-              .catch(() => shell.openPath('/System/Applications/System Settings.app'));
+    return [this.accessItem(), this.approvalItem(), this.groupItem()];
+  }
+
+  statusItem(): MenuItemConstructorOptions {
+    return { label: this.busy ? '正在管理服务…' : this.status, enabled: false };
+  }
+
+  microphoneItem(): MenuItemConstructorOptions {
+    return {
+      label: '系统设置 · 麦克风…',
+      click: () => {
+        if (micStatus() === 'not-determined') void requestMic();
+        else
+          void shell
+            .openExternal(
+              'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+            )
+            .catch(() => shell.openPath('/System/Applications/System Settings.app'));
+      },
+    };
+  }
+
+  resourceItem(items: MenuItemConstructorOptions[]): MenuItemConstructorOptions {
+    return {
+      label: '资源与更新',
+      submenu: [
+        ...items,
+        { label: '检查语音资源更新', enabled: !!resources, click: () => resources?.() },
+        { type: 'separator' },
+        { label: '打开桌宠数据目录', click: () => void shell.openPath(this.root) },
+      ],
+    };
+  }
+
+  serviceItem(): MenuItemConstructorOptions {
+    return {
+      label: '管理对话服务',
+      submenu: [
+        { label: '工作区 · DSH Companion', enabled: false },
+        { label: '打开 DeepSeek Harness', click: () => void shell.openPath(harness) },
+        { type: 'separator' },
+        {
+          label: '启动服务',
+          enabled: !this.running && !this.busy,
+          click: () => void this.perform('server'),
         },
-      },
-      {
-        label: '打开 DeepSeek Harness',
-        click: () => {
-          void shell.openPath(harness);
+        {
+          label: '重启服务',
+          enabled: this.running && !this.busy,
+          click: () => void this.perform('restart-server'),
         },
-      },
-      {
-        label: '管理对话服务',
-        submenu: [
-          {
-            label: '启动服务',
-            enabled: !this.running && !this.busy,
-            click: () => {
-              void this.perform('server');
-            },
-          },
-          {
-            label: '重启服务',
-            enabled: this.running && !this.busy,
-            click: () => {
-              void this.perform('restart-server');
-            },
-          },
-          {
-            label: '停止服务',
-            enabled: this.running && !this.busy,
-            click: () => {
-              void this.perform('stop-server');
-            },
-          },
-          { type: 'separator' },
-          {
-            label: '查看服务日志',
-            click: () => shell.showItemInFolder(join(this.root, 'run', 'server.log')),
-          },
-        ],
-      },
-      { type: 'separator' },
-    ];
+        {
+          label: '停止服务',
+          enabled: this.running && !this.busy,
+          click: () => void this.perform('stop-server'),
+        },
+        { type: 'separator' },
+        {
+          label: '查看服务日志',
+          click: () => shell.showItemInFolder(join(this.root, 'run', 'server.log')),
+        },
+      ],
+    };
   }
   exitItem(): MenuItemConstructorOptions {
     return {

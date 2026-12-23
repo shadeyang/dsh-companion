@@ -126,6 +126,7 @@ function AppContent(): JSX.Element {
   return (
     <>
       <Box
+        data-pet-layer=""
         ref={live2dContainerRef}
         // Apply styles conditionally based on mode
         // Use the function to get dynamic responsive styles for window mode

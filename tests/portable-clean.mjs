@@ -55,6 +55,13 @@ try {
     mkdirSync(join(root, 'voice'), { recursive: true })
     symlinkSync(dir, naturalPath(root, payload), 'dir')
   }
+  if (process.env.COMPANION_TEST_MELO) {
+    const dir = join(process.env.COMPANION_TEST_MELO, 'voice/tts')
+    assert(existsSync(join(dir, 'model.onnx')))
+    mkdirSync(join(root, 'voice'), { recursive: true })
+    symlinkSync(dir, join(root, 'voice/tts'), 'dir')
+    writeFileSync(join(root, 'voice/output.json'), JSON.stringify({ voice: 'melo' }))
+  }
   const token = await svc.command('server')
   const headers = { authorization: 'Bearer ' + token }
   const health = async () => (await fetch(base + '/health', { headers })).json()

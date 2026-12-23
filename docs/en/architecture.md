@@ -84,6 +84,14 @@ sequenceDiagram
 
 DSH owns the conversation context. `run/history/` provides a local view for the history drawer. Clearing the floating panel leaves saved history intact. Speaker changes can select a different session. Neither voice recognition nor typed speaker selection authenticates a system user.
 
+When the desktop app exits, Companion still uses the installed DSH CLI. The standalone `attachment-local` plugin uses `~/.dsh` to resolve the same durable objects under `attachments/v1` and the associated image cache. The CLI retains its private `DSH_HOME` under `~/.dsh-companion/run/dsh`. Back up both `~/.dsh/sessions` and `~/.dsh/attachments` when migrating sessions with images or files. Restore missing objects or start a new session. Desktop-only tools and providers can still require the desktop app.
+
+## Local conversation history
+
+1. The [conversation plugin](../../plugin/peer.mjs) captures the resolved speaker at input time. The [local history record](../../plugin/agent.mjs) stores only the speaker role, identification method, name and form of address as speaker metadata. The browser does not need voice embeddings.
+2. The [history reader](../../portable/conversations.mjs) selects active or archived records in `run/history/`. For older entries missing model information, it can recover times and model names from matching local events in the same DSH session. Unknown identities stay unknown. Unreadable files are skipped and counted.
+3. The [history window](../../desktop/src/main/history.ts) passes records to the [history page](../../portable/history.html). It groups turns by full session ID, filters them locally and saves the font preference in the Companion browser profile. A search makes no model request and leaves the active DSH session and group memory unchanged.
+
 ## Conversation starters and growth
 
 The [scheduler](../../plugin/schedule.mjs) calls the [topic selector](../../plugin/initiative.mjs) for an idle owner with an active client. It combines time, coarse activity, screened recent excerpts, earlier feelings, stable preferences and optional weather. A day allows up to six attempts and two generations per attempt. The last ten greetings stay local for deduplication. The same session can refer to the latest greeting for ten minutes. Input, speaker, model, memory revision and quiet hours are checked before delivery.

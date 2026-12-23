@@ -197,7 +197,7 @@ function BubbleToast({ item, visible }: { item: Task | Notice; visible: boolean 
       animation={
         !visible ? `${popOut} 0.3s ease-out forwards` : `${bounceIn} 0.5s ease-out forwards`
       }
-      zIndex={9999}
+      zIndex={500}
       pointerEvents={interactive ? 'auto' : 'none'}
       onMouseEnter={
         interactive ? () => window.api?.updateComponentHover?.('model-alert', true) : undefined

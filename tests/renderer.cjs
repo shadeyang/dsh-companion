@@ -113,6 +113,17 @@ app
         !window.sentTypes.includes('text-input')`))
     )
       throw Error('Rejected speech changed the microphone or submitted a message')
+    const layers = await run(`(() => {
+      const z = selector => {
+        let el = document.querySelector(selector)
+        while (el && getComputedStyle(el).zIndex === 'auto') el = el.parentElement
+        return el && Number(getComputedStyle(el).zIndex)
+      }
+      return [z('[data-pet-layer]'), z('[data-bubble-toast]'), z('[data-dialog-layer]')]
+    })()`)
+    if (!(layers.every(Number.isFinite) && layers[0] < layers[1] && layers[1] < layers[2]))
+      throw Error('Incorrect pet, bubble and dialog order: ' + JSON.stringify(layers))
+    console.log('PASS pet, bubble and dialog layers', layers)
     console.log('PASS short input bubble and continued listening')
     if (process.env.COMPANION_TEST_NATURAL) {
       const base = 'http://127.0.0.1:' + port
@@ -169,9 +180,33 @@ app
         'chunks, one actual muted playback and acknowledgement',
       )
     }
+    if (process.env.COMPANION_TEST_MELO) {
+      const base = 'http://127.0.0.1:' + port
+      const headers = { authorization: 'Bearer ' + process.env.COMPANION_KEY }
+      await run(`(() => {
+        window.sentTypes.length=0
+        window.seenExpressions=[]
+        const adapter=window.getLAppAdapter()
+        const set=adapter.setExpression.bind(adapter)
+        adapter.setExpression=name=>{window.seenExpressions.push(name);return set(name)}
+      })()`)
+      const result = await fetch(base + '/say', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          text: '[neutral]我先检查了一下今天的情况。刚开始有点担心会再失败，没想到你一次就过了！现在终于可以放心了。',
+        }),
+      })
+      if (result.status !== 202) throw Error('Melo request failed')
+      await until("window.sentTypes.includes('frontend-playback-complete')", 300)
+      const changes = await run('new Set(window.seenExpressions).size')
+      if (changes < 3) throw Error('Too few live reactions: ' + changes)
+      console.log('PASS multiple Live2D reactions with one initial tag, MeloTTS', changes)
+    }
     await require('./caption-line.cjs')(page, run, until)
     await require('./approval-card.cjs')(win)
     await require('./storage-window.cjs')(home, resources)
+    await require('./history-window.cjs')(resources)
     win.destroy()
     app.exit(0)
   })

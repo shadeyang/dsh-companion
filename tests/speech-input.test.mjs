@@ -201,6 +201,9 @@ test('only a clear local transcription can interrupt and start one new voice tur
   assert.equal(sent.filter((m) => m.type === 'user-input-transcription').length, 1)
   assert.notEqual(peer.turnId, id)
   assert.equal(peer.stats.asr, 1)
+  assert.equal(peer.dialogue.record.messages.at(-2).inputKind, 'voice')
+  const info = peer.dialogue.record.messages.at(-2).speakerInfo
+  assert.deepEqual([info.role, info.method], ['visitor', 'unenrolled'])
   assert.equal(peer.stats.turns, 1)
 })
 
@@ -227,6 +230,9 @@ test('a rejected segment does not abort ongoing DSH work or stop the speech synt
   )
   finish.resolve('已经完成。')
   await pending
+  assert.equal(peer.dialogue.record.messages.at(-2).inputKind, 'text')
+  const info = peer.dialogue.record.messages.at(-2).speakerInfo
+  assert.deepEqual([info.role, info.method], ['owner', 'default'])
   assert.ok(sent.some((m) => m.type === 'audio' && m.stream_id === current))
   assert.equal(peer.stats.turns, 1)
 })

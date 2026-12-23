@@ -369,9 +369,12 @@ export function apply(ctx, { root }) {
       const agent = await getAgent(id, resume, selection)
       signal.throwIfAborted()
       applyAccess(ctx, root, agent)
-      let approvals
+      let approvals, inputId
       const reply = await ctx.agents.withInitiator(agent, () =>
         ask(ctx, agent, text, signal, onText, body.character, {
+          onInput: (id) => {
+            inputId = id
+          },
           run,
           fromPet: body.origin === 'companion-pet' && body.stream === true,
           onProgress,
@@ -381,7 +384,12 @@ export function apply(ctx, { root }) {
         }),
       )
       const used = agent.session.requestHeader()?.config
-      return { reply, approvals, used: used && { provider: used.provider, model: used.model } }
+      return {
+        reply,
+        inputId,
+        approvals,
+        used: used && { provider: used.provider, model: used.model },
+      }
     } finally {
       active.delete(id)
       resolve()

@@ -171,6 +171,7 @@ export function service({ home, root, payload, cli, notify, port = 12493 }) {
           COMPANION_PAYLOAD: payload,
           COMPANION_CREDENTIALS: join(home, '.dsh/.credentials.yaml'),
           COMPANION_SESSIONS: join(home, '.dsh/sessions'),
+          COMPANION_ATTACHMENT_HOME: join(home, '.dsh'),
           COMPANION_PARENT: String(process.pid),
         },
       })

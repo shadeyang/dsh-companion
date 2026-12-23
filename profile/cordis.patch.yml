@@ -3,6 +3,11 @@
 - id: session-persistence-jsonl
   config:
     root: !!js process.env.COMPANION_SESSIONS
+# The desktop and standalone agents replay the same durable attachment IDs.
+# Keep the CLI's own profile, policy and other storage under its private DSH_HOME.
+- id: attachment-local
+  config:
+    dshHome: !!js process.env.COMPANION_ATTACHMENT_HOME
 - id: credentials
   config:
     path: !!js process.env.COMPANION_CREDENTIALS

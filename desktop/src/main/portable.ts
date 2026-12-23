@@ -312,8 +312,8 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
     },
   );
   return [
-    { label: '播报音色', submenu: voices },
-    { label: '角色资源', submenu: roles },
+    { id: 'pet-voice', label: '播报音色', submenu: voices },
+    { id: 'pet-character', label: '角色资源', submenu: roles },
     {
       label: '存储管理…',
       click: () =>

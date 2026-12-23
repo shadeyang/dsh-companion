@@ -18,7 +18,7 @@ test('every advertised tag comes from the current Live2D character and reaches i
     const text = guide(session)
     assert.equal(text, expressionGuide(model))
     const list = [...text.matchAll(/\[([a-zA-Z0-9_-]+)\]/g)].map((m) => m[1])
-    assert.deepEqual(list.sort(), Object.keys(model.emotionMap).sort())
+    assert.deepEqual([...new Set(list)].sort(), Object.keys(model.emotionMap).sort())
     const references = JSON.parse(readFileSync(join(fixture, model.url))).FileReferences.Expressions
     const found = []
     const pieces = new Segments(model, (p) => found.push(...p.expressions))
@@ -126,4 +126,26 @@ test('one spoken clause group can move from concern to surprise to relief withou
     assert.equal(spoken.length, 1)
     assert(!spoken[0].includes('sadness'))
   }
+})
+
+test('one opening tag supports multiple changes, including after inline code and at the end', async () => {
+  const { replyActions } = await import('../plugin/voice.mjs')
+  const model = assets(fixture).characters.find((c) => c.name === 'Mao').model
+  const m = model.emotionMap
+  const actions = replyActions(
+    '[neutral]我先检查了一下 `config`。有点担心会再失败，没想到一次就过了！终于放心了。',
+    model,
+    {},
+  )
+  assert.deepEqual(actions.expressions, [m.neutral])
+  assert.deepEqual(
+    actions.expression_cues.map((c) => c.expression),
+    [m.fear, m.surprise, m.love],
+  )
+  const explicit = replyActions('[sadness]有点遗憾，[surprise]咦？[joy]真的通过了！', model, {})
+  assert.deepEqual(
+    explicit.expression_cues.map((c) => c.expression),
+    [m.surprise, m.joy],
+  )
+  assert.equal(replyActions('[neutral]正在处理，请稍候。', model, {}).expression_cues, undefined)
 })

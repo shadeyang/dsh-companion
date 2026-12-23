@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+  />
+  <title>对话历史</title>
+  <style>
+    :root {
+      --reading: 13px;
+      --small: max(10px, calc(var(--reading) - 2px));
+      --medium: max(10px, calc(var(--reading) - 1px));
+      color-scheme: light dark;
+      --bg: #fff;
+      --bar: #f6f7f9;
+      --box: #fff;
+      --fg: #21242e;
+      --sub: #656d7d;
+      --line: #e2e5ec;
+      --blue: #305fb9;
+      --sel: #e2edff;
+      --hot: #fff0ab;
+      --hover: #eef0f5;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #222329;
+        --bar: #1b1c21;
+        --box: #2c2d35;
+        --fg: #f0f1f5;
+        --sub: #adb2bf;
+        --line: #383a43;
+        --blue: #9bbfff;
+        --sel: #283c60;
+        --hot: #745716;
+        --hover: #34363e;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font:
+        12px -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header,
+    footer,
+    .line,
+    .meta,
+    .field,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    header {
+      padding: 15px 17px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    input,
+    select,
+    button {
+      color: inherit;
+      font: inherit;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--box);
+      height: 31px;
+      padding: 0 9px;
+      min-width: 0;
+    }
+    input:focus,
+    select:focus,
+    button:focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 1px;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:hover {
+      background: var(--hover);
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    #search {
+      flex: 1;
+      padding-left: 31px;
+      background: var(--bar);
+      width: 100%;
+    }
+    select {
+      max-width: 155px;
+    }
+    .field {
+      position: relative;
+      min-width: 130px;
+      flex: 1;
+    }
+    .field svg {
+      position: absolute;
+      left: 10px;
+      pointer-events: none;
+      color: var(--sub);
+    }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: clamp(236px, 32%, 360px) minmax(0, 1fr);
+      min-height: 0;
+    }
+    aside {
+      background: var(--bar);
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    #count {
+      white-space: nowrap;
+      color: var(--sub);
+      font-size: 11px;
+    }
+    #list {
+      overflow: auto;
+      padding: 0 7px 10px;
+      flex: 1;
+    }
+    .item {
+      border: 0;
+      background: transparent;
+      width: 100%;
+      height: auto;
+      padding: 9px 10px;
+      display: block;
+      text-align: left;
+      margin: 2px 0;
+      border-radius: 9px;
+    }
+    .item.active {
+      background: var(--sel);
+    }
+    .item strong,
+    .preview {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .item strong {
+      font-size: var(--reading);
+      margin: 7px 0 4px;
+      font-weight: 550;
+    }
+    .preview,
+    .meta,
+    footer,
+    .empty {
+      color: var(--sub);
+    }
+    .meta {
+      font-size: var(--small);
+      font-variant-numeric: tabular-nums;
+    }
+    .preview {
+      font-size: var(--medium);
+    }
+    footer {
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .meta span:last-child {
+      margin-left: auto;
+    }
+    .active .meta {
+      color: var(--blue);
+    }
+    article {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .line {
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    h2 {
+      font-size: min(20px, calc(var(--reading) + 1px));
+      margin: 0;
+      font-weight: 620;
+    }
+    .info {
+      margin: 0 0 12px;
+      align-items: center;
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .tag {
+      color: var(--blue);
+      background: var(--sel);
+      font-size: var(--small);
+      border-radius: 6px;
+      padding: 4px 8px;
+      overflow-wrap: anywhere;
+    }
+    .tag.model {
+      background: var(--bar);
+      color: var(--sub);
+    }
+    .row {
+      margin: 0 0 5px;
+      font-size: var(--medium);
+      font-weight: 600;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #628fe6;
+    }
+    .out {
+      background: #27ae92;
+    }
+    time {
+      font-size: var(--small);
+      font-weight: 400;
+      color: var(--sub);
+      font-variant-numeric: tabular-nums;
+    }
+    .content {
+      line-height: 1.7;
+      font-size: var(--reading);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin-bottom: 12px;
+      user-select: text;
+    }
+    footer {
+      justify-content: space-between;
+      border-top: 1px solid var(--line);
+      padding: 8px 16px;
+      background: var(--bar);
+    }
+    .empty {
+      height: 100%;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      line-height: 2;
+    }
+    mark {
+      background: var(--hot);
+      color: inherit;
+      border-radius: 2px;
+    }
+    .copy {
+      height: 27px;
+      font-size: 11px;
+    }
+    #model {
+      max-width: 140px;
+    }
+    #day {
+      width: 127px;
+    }
+    .side-head,
+    .tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .side-head {
+      padding: 10px 13px 6px;
+    }
+    #role {
+      font-size: 11px;
+      height: 25px;
+      padding: 0 4px;
+      max-width: 95px;
+    }
+    .thread-head {
+      padding: 14px 20px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .thread-head .line {
+      flex-wrap: nowrap;
+    }
+    .thread-head .meta {
+      margin-top: 6px;
+      min-width: 0;
+    }
+    .thread-head .meta span:first-child,
+    h2 {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+    }
+    .thread-head .meta span:last-child,
+    .tools,
+    .turn-date {
+      flex-shrink: 0;
+    }
+    .thread-body {
+      min-height: 0;
+      overflow: auto;
+      flex: 1;
+    }
+    .turn {
+      padding: 15px 20px 3px;
+      border-bottom: 1px solid var(--line);
+    }
+    .turn.found {
+      box-shadow: inset 3px 0 var(--blue);
+    }
+    .turn-date,
+    .match-count {
+      font-size: var(--small);
+      color: var(--sub);
+      font-variant-numeric: tabular-nums;
+    }
+    .step {
+      font-size: 17px;
+      height: 25px;
+      line-height: 1;
+      padding: 0 7px;
+    }
+    .info .copy {
+      margin-left: auto;
+      height: 24px;
+      border: none;
+      color: var(--sub);
+    }
+    .tag.model {
+      max-width: 54%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .row span {
+      overflow-wrap: anywhere;
+    }
+    .empty {
+      width: 100%;
+    }
+    @media (max-width: 800px) {
+      header {
+        gap: 5px;
+        padding: 10px;
+      }
+      .field {
+        min-width: 96px;
+      }
+      #model {
+        max-width: 105px;
+      }
+      .side-head {
+        padding: 8px;
+      }
+    }
+    #font-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      color: var(--fg);
+      font-size: 12px;
+    }
+    #font-size {
+      width: 118px;
+      height: 20px;
+      margin: 0;
+      padding: 0;
+      accent-color: var(--blue);
+      cursor: pointer;
+    }
+    #font-value {
+      font-variant-numeric: tabular-nums;
+      min-width: 33px;
+      text-align: right;
+    }
+    #font-default {
+      font-size: 11px;
+      height: 23px;
+      padding: 0 7px;
+    }
+    .meta span:first-child {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .meta span:last-child {
+      flex-shrink: 0;
+    }
+    .row {
+      flex-wrap: wrap;
+      row-gap: 3px;
+    }
+    #note {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .tools {
+      font-size: 12px;
+    }
+    .item .meta {
+      font-size: min(14px, var(--small));
+    }
+    @media (max-width: 800px) {
+      #keys {
+        display: none;
+      }
+    }
+  </style>
+  <header>
+    <div class="field">
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 18 18"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+      >
+        <circle cx="7" cy="7" r="5.3" />
+        <path d="M11 11L17 17" /></svg
+      ><input
+        type="search"
+        id="search"
+        aria-label="搜索对话、姓名或称呼"
+        placeholder="搜索对话、姓名或称呼  ⌘F"
+        autofocus
+      />
+    </div>
+    <input type="date" id="day" aria-label="日期" title="按本地日期筛选" />
+    <select id="kind" aria-label="输入方式">
+      <option value="all">全部方式</option>
+      <option value="voice">语音</option>
+      <option value="text">文字</option>
+      <option value="proactive">主动问候</option>
+      <option value="">未记录</option>
+    </select>
+    <select id="model" aria-label="模型"></select>
+    <select id="scope" aria-label="归档状态">
+      <option value="active">未归档</option>
+      <option value="archived">已归档</option>
+    </select>
+    <button id="reset">重置</button><button id="refresh">刷新</button>
+  </header>
+  <main>
+    <aside>
+      <div class="side-head">
+        <div id="count" aria-live="polite">正在读取…</div>
+        <select id="role" aria-label="说话人角色">
+          <option value="">全部角色</option>
+          <option value="owner">本人</option>
+          <option value="member">已登记成员</option>
+          <option value="visitor">访客</option>
+          <option value="missing">未记录</option>
+        </select>
+      </div>
+      <div id="list"></div>
+    </aside>
+    <article id="detail"><div class="empty">正在读取本机记录…</div></article>
+  </main>
+  <footer>
+    <span id="note">仅查询本机桌宠记录</span><span id="keys">↑ ↓ 切换会话　⌘F 搜索</span>
+    <div id="font-label">
+      <label for="font-size">字号</label>
+      <input
+        type="range"
+        id="font-size"
+        min="10"
+        max="20"
+        value="13"
+        step="1"
+        aria-label="历史文字大小"
+      />
+      <output id="font-value" for="font-size">13px</output>
+      <button id="font-default" title="恢复为 13px">默认</button>
+    </div>
+  </footer>
+  <script>
+    const $ = (id) => document.getElementById(id)
+    const sizeKey = 'companion.history.fontSize'
+    function fontSize(value, persist = true) {
+      const n = Number(value)
+      const size = Number.isInteger(n) && n >= 10 && n <= 20 ? n : 13
+      document.documentElement.style.setProperty('--reading', size + 'px')
+      $('font-size').value = String(size)
+      $('font-size').setAttribute('aria-valuetext', size + ' 像素')
+      $('font-value').value = size + 'px'
+      if (persist)
+        try {
+          localStorage.setItem(sizeKey, String(size))
+        } catch {}
+    }
+    try {
+      fontSize(localStorage.getItem(sizeKey), false)
+    } catch {
+      fontSize(13, false)
+    }
+    $('font-size').oninput = (e) => fontSize(e.target.value)
+    $('font-default').onclick = () => fontSize(13)
+    const kind = { voice: '语音', text: '文字', proactive: '主动问候', '': '未记录' }
+    const pad = (v) => String(v).padStart(2, '0')
+    function date(ms) {
+      if (!ms) return ''
+      const d = new Date(ms)
+      return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
+    }
+    function clock(ms) {
+      return ms ? new Date(ms).toTimeString().slice(0, 8) : '未记录'
+    }
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag)
+      n.className = cls
+      if (text) n.textContent = text
+      return n
+    }
+    const label = (r) =>
+      r.model ? [r.provider, r.model].filter(Boolean).join(' / ') : '模型未记录'
+    let rows = [],
+      hits = [],
+      idx = -1,
+      query = '',
+      limit = 0
+    const detail = $('detail'),
+      list = $('list')
+    function text(node, value) {
+      if (!query) {
+        node.textContent = value
+        return node
+      }
+      const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+      let pos = 0
+      for (const m of value.matchAll(pattern)) {
+        node.append(value.slice(pos, m.index), el('mark', '', m[0]))
+        pos = m.index + m[0].length
+      }
+      node.append(value.slice(pos))
+      return node
+    }
+    const roles = { owner: '本人', member: '已登记成员', visitor: '访客' }
+    const methods = {
+      voiceprint: '声纹识别',
+      unmatched: '声纹未匹配',
+      unenrolled: '未登记声纹',
+      unavailable: '声纹服务不可用',
+      auto: '自动跟随最近语音',
+      'auto-empty': '自动 · 暂无语音',
+      'auto-guest': '自动 · 最近语音未识别',
+      default: '默认本人',
+      fixed: '指定身份',
+      expired: '指定身份已失效',
+    }
+    const timestamp = (r) => r.start || r.end
+    const role = (r) => roles[r.speaker?.role] || (r.kind === 'proactive' ? '桌宠' : '身份未记录')
+    function who(r) {
+      const s = r.speaker
+      if (!s) return role(r)
+      const name = [...new Set([s.name, s.alias].filter(Boolean))].join(' / ')
+      return [role(r), name].filter(Boolean).join(' · ')
+    }
+    function how(r) {
+      const method = methods[r.speaker?.method]
+      if (!r.kind && !method) return '输入方式未记录'
+      return [kind[r.kind], method].filter(Boolean).join(' · ')
+    }
+    const summary = (thread) => [...new Set(thread.turns.map(who))].join('、')
+    const titleOf = (thread) => thread.turns.find((r) => r.input)?.input || '未记录输入'
+    const compact = (value) => value.replace(/\s+/g, ' ').trim().slice(0, 110)
+    function group(rows) {
+      const map = new Map()
+      for (const row of rows) {
+        let thread = map.get(row.session)
+        if (!thread) {
+          thread = { id: row.session, turns: [], latest: 0 }
+          map.set(row.session, thread)
+        }
+        thread.turns.push(row)
+        thread.latest = Math.max(thread.latest, row.end, row.start)
+      }
+      for (const thread of map.values()) thread.turns.sort((a, b) => timestamp(a) - timestamp(b))
+      return [...map.values()].sort((a, b) => b.latest - a.latest)
+    }
+    let threads = [],
+      matching = false
+    function copyButton(label, values) {
+      const button = el('button', 'copy', label)
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(
+            values.map((r) => '输入\n' + r.input + '\n\n回复\n' + r.output).join('\n\n'),
+          )
+          button.textContent = '已复制'
+        } catch {
+          button.textContent = '请手动复制'
+        }
+        setTimeout(() => (button.textContent = label), 1500)
+      }
+      return button
+    }
+    function select(i, scroll = false) {
+      if (i < 0 || i >= hits.length) return
+      while (i >= limit) more()
+      list.children[idx]?.classList.remove('active')
+      idx = i
+      const button = list.children[i]
+      button.classList.add('active')
+      if (scroll) button.scrollIntoView({ block: 'nearest' })
+      const thread = hits[i]
+      const firstDay = date(timestamp(thread.turns[0])),
+        lastDay = date(thread.latest)
+      const header = el('div', 'thread-head'),
+        head = el('div', 'line'),
+        tools = el('div', 'tools')
+      const h = el('h2', '', compact(titleOf(thread)))
+      h.title = compact(titleOf(thread))
+      head.append(h, tools)
+      const meta = el('div', 'meta')
+      const dates =
+        firstDay === lastDay ? firstDay : [firstDay, lastDay].filter(Boolean).join(' 至 ')
+      const shortId = el('span', '', '会话 ' + thread.id.slice(-8))
+      shortId.title = thread.id
+      meta.append(
+        el(
+          'span',
+          '',
+          [dates, thread.turns.length + ' 轮', summary(thread)].filter(Boolean).join(' · '),
+        ),
+        shortId,
+      )
+      header.append(head, meta)
+      const body = el('div', 'thread-body')
+      detail.replaceChildren(header, body)
+      const anchors = []
+      let current = 0
+      for (const r of thread.turns) {
+        const section = el('section', 'turn')
+        const matched = matching && thread.matches.has(r)
+        if (matched) anchors.push(section)
+        const info = el('div', 'info')
+        const start = date(timestamp(r))
+        info.append(
+          el('span', 'turn-date', start || '日期未记录'),
+          el('span', 'tag', how(r)),
+          el('span', 'tag model', label(r)),
+          copyButton('复制本轮', [r]),
+        )
+        section.append(info)
+        for (const [name, at, value, style] of [
+          [who(r), r.start, r.input, ''],
+          ['回复', r.end, r.output, 'out'],
+        ]) {
+          const line = el('div', 'row')
+          line.append(
+            el('i', 'dot ' + style),
+            text(el('span', ''), name),
+            el('time', '', (at && date(at) !== start ? date(at) + ' ' : '') + clock(at)),
+          )
+          section.append(line, text(el('div', 'content'), value || '未记录'))
+        }
+        body.append(section)
+      }
+      tools.append(copyButton('复制会话', thread.turns))
+      body.scrollTop = 0
+      if (anchors.length) {
+        const prev = el('button', 'step', '‹'),
+          next = el('button', 'step', '›'),
+          status = el('span', 'match-count')
+        prev.title = '上一处匹配'
+        next.title = '下一处匹配'
+        prev.setAttribute('aria-label', prev.title)
+        next.setAttribute('aria-label', next.title)
+        function jump(delta) {
+          anchors[current].classList.remove('found')
+          current = (current + delta + anchors.length) % anchors.length
+          const section = anchors[current]
+          section.classList.add('found')
+          status.textContent = current + 1 + ' / ' + anchors.length
+          const target = section.querySelector('mark') || section
+          const offset = target.getBoundingClientRect().top - body.getBoundingClientRect().top
+          body.scrollTop += offset - (target === section ? 0 : 80)
+        }
+        prev.onclick = () => jump(-1)
+        next.onclick = () => jump(1)
+        tools.prepend(prev, status, next)
+        prev.disabled = next.disabled = anchors.length === 1
+        jump(0)
+      }
+    }
+    function more() {
+      const end = Math.min(hits.length, limit + 60)
+      for (; limit < end; limit++) {
+        const i = limit,
+          thread = hits[i],
+          b = el('button', 'item'),
+          t = thread.latest
+        const stamp = el('div', 'meta')
+        stamp.append(
+          el('span', '', t ? date(t) + '  ' + clock(t).slice(0, 5) : '时间未记录'),
+          el(
+            'span',
+            '',
+            (matching ? thread.matches.size + ' / ' : '') + thread.turns.length + ' 轮',
+          ),
+        )
+        const names = el('span', 'preview', summary(thread))
+        names.title = names.textContent
+        b.append(stamp, text(el('strong', ''), compact(titleOf(thread))), names)
+        b.onclick = () => select(i)
+        list.append(b)
+      }
+    }
+    function filter() {
+      const active = hits[idx]?.id
+      query = $('search').value.trim()
+      const k = $('kind').value,
+        d = $('day').value,
+        m = $('model').value,
+        roleFilter = $('role').value
+      matching = !!(query || k !== 'all' || d || m || roleFilter)
+      const needle = query.toLowerCase()
+      const accepts = (r) =>
+        (k === 'all' || r.kind === k) &&
+        (!roleFilter || (r.speaker?.role || 'missing') === roleFilter) &&
+        (!d || date(timestamp(r)) === d) &&
+        (!m || label(r) === m) &&
+        (!query ||
+          [r.input, r.output, who(r), how(r)].some((x) => x.toLowerCase().includes(needle)))
+      hits = []
+      let count = 0
+      for (const thread of threads) {
+        const matches = new Set(thread.turns.filter(accepts))
+        if (!matches.size) continue
+        count += matches.size
+        hits.push({ ...thread, matches })
+      }
+      $('count').textContent = hits.length + ' 个会话 · ' + count + (matching ? ' 轮匹配' : ' 轮')
+      idx = -1
+      limit = 0
+      list.replaceChildren()
+      list.scrollTop = 0
+      more()
+      const preferred = hits.findIndex((t) => t.id === active)
+      if (hits.length) select(Math.max(0, preferred), preferred > 0)
+      else
+        detail.replaceChildren(
+          el('div', 'empty', rows.length ? '没有匹配的会话，试试重置筛选条件。' : '暂无对话记录'),
+        )
+    }
+    function busy(v) {
+      for (const id of ['scope', 'refresh', 'reset']) $(id).disabled = v
+    }
+    function reload() {
+      busy(true)
+      $('count').textContent = '正在读取…'
+      location.href = 'companion://history/' + $('scope').value
+    }
+    window.receive = ({ rows: data, skipped }) => {
+      rows = data
+      threads = group(rows)
+      const m = $('model'),
+        prev = m.value
+      m.replaceChildren(new Option('全部模型', ''))
+      for (const key of [...new Set(rows.map(label))].sort()) m.add(new Option(key, key))
+      m.value = prev
+      m.selectedIndex = Math.max(m.selectedIndex, 0)
+      $('note').textContent =
+        skipped < 0
+          ? '无法读取本机记录，请稍后刷新'
+          : skipped
+            ? '已跳过 ' + skipped + ' 个不可读文件'
+            : '仅查询本机桌宠记录 · 未记录的历史身份不作推测'
+      busy(false)
+      filter()
+    }
+    busy(true)
+    for (const id of ['search', 'kind', 'day', 'model', 'role']) $(id).oninput = filter
+    $('reset').onclick = () => {
+      $('search').value = $('day').value = $('model').value = ''
+      $('kind').value = 'all'
+      $('role').value = ''
+      filter()
+    }
+    $('scope').onchange = $('refresh').onclick = reload
+    list.onscroll = () => {
+      if (list.scrollTop + list.clientHeight > list.scrollHeight - 180) more()
+    }
+    document.onkeydown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+        e.preventDefault()
+        $('search').select()
+        $('search').focus()
+      }
+      if (
+        !e.isComposing &&
+        ['ArrowDown', 'ArrowUp'].includes(e.key) &&
+        !e.target.matches('select,input[type=date],input[type=range]')
+      ) {
+        e.preventDefault()
+        select(idx + (e.key === 'ArrowDown' ? 1 : -1), true)
+      }
+    }
+  </script>
+</html>

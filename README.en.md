@@ -14,7 +14,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.6 was tested with DSH 0.3.0-rc.4. The Releases page provides arm64 packages built and published automatically by GitHub Actions (ad hoc signed, not notarized by Apple); pushing a new version to `main` builds and releases it. **Code → Download ZIP** gives you source files only and is not runnable.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.8 was tested with DSH 0.3.0-rc.4. The Releases page provides arm64 packages built and published automatically by GitHub Actions (ad hoc signed, not notarized by Apple); pushing a new version to `main` builds and releases it. **Code → Download ZIP** gives you source files only and is not runnable.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. If a release is available, read [Download a release](docs/en/install.md#download-a-release) for its signing status, checksum verification and replacement steps; otherwise follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app.
@@ -25,6 +25,16 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 
 **Optional local signing.** Builds use an ad hoc signature by default. For repeated builds on one Mac, follow the [installation guide](docs/en/install.md) and run `npm run signing:setup` once to reuse your own code signing certificate. Never import another contributor’s certificate. Development builds are not notarized by Apple.
 
+## New in 3.7.8
+
+Open **查询对话历史…** from the menu bar cat icon while the pet stays on your desktop. Each session appears once on the left. The right pane shows the entire exchange in chronological order. Press ⌘F to search, filter by speaker role, date, input method or model, and use ‹ or › to jump between matching turns without losing the surrounding conversation.
+
+![The session browser shows a manual speaker selection, a voice match and a typed follow-up using the last voice.](docs/images/history-3.7.8.png)
+
+*This preview uses sample dialogue. Drag the slider at the bottom right to change the font size from 10 to 20px. The default is 13px. See the [search example and speaker labels](docs/en/usage.md#menu-bar-and-conversation-history).*
+
+This release also reorganizes the menu bar and places notifications between the pet and the chat panel. Expressions can change as a reply unfolds. When the DSH desktop app closes, standalone mode can still open earlier attachments that remain on disk. See the [changelog](CHANGELOG.md).
+
 ## What you can do
 
 | Goal | How to start |
@@ -33,8 +43,8 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
-| Manage storage | Open 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
-| Switch characters | Download Haru from 角色资源. Drag and resize the character independently of the chat panel. |
+| Manage storage | Open 资源与更新 → 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
+| Switch characters | Download Haru from 桌宠与窗口 → 角色资源. Drag and resize the character independently of the chat panel. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
 | Identify speakers | Enroll a speaker in 声纹与称呼. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |

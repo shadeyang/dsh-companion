@@ -1,6 +1,5 @@
 import { clearApprovals } from './approval-bridge.mjs'
 import { checkClip, transcription, uncertainVoice, unclearHint } from './speech-input.mjs'
-import { director } from './reactions.mjs'
 import {
   OWNER,
   UNKNOWN,
@@ -34,7 +33,8 @@ const labels = {
   MODEL_IDLE: '模型连续 3 分钟没有返回进展，本次请求已停止。请查看会话记录后再决定是否重试。',
   TOOL_IDLE: '工具或授权连续 6 分钟没有进展，已停止等待。请先核对操作结果，避免重复执行。',
   TURN_LIMIT: '任务已达到 30 分钟上限。请先查看完成情况，再继续剩余步骤。',
-  TRANSPORT: '网络连接失败',
+  ATTACHMENT_NOT_FOUND: '这段会话的历史附件缺失。请恢复 DSH 附件，或新建会话继续。',
+  TRANSPORT: '模型连接失败，请检查网络或切换可用模型。',
   RATE_LIMIT: '请求过于频繁，请稍后再试',
   BAD_INPUT: '内容为空或超出限制',
   ARCHIVED: '该会话在 DSH 已归档，请先取消归档',
@@ -44,8 +44,25 @@ const labels = {
   WRONG_WORKSPACE: '工作区不匹配，已停止发送',
   SESSION_BUSY: '该会话正在使用中',
 }
-import { speech, VoiceStream, PlaybackWindow } from './voice.mjs'
+import { replyActions, speech, VoiceStream, PlaybackWindow } from './voice.mjs'
 export { speech }
+// This is a display snapshot only. Live identity and access still come from
+// the registered participant and the DSH session, never from history.
+export function speakerSnapshot(person, { match, person: choice }, lastVoice, enrolled) {
+  const visitor = person.id === UNKNOWN
+  const role = visitor ? 'visitor' : person.id === OWNER ? 'owner' : 'member'
+  let method
+  if (match) {
+    if (!visitor) method = 'voiceprint'
+    else if (!enrolled) method = 'unenrolled'
+    else method = match.reason === 'service' ? 'unavailable' : 'unmatched'
+  } else if (choice === 'auto') {
+    method = !lastVoice ? 'auto-empty' : visitor ? 'auto-guest' : 'auto'
+  } else if (!choice) method = 'default'
+  else method = choice !== person.id ? 'expired' : 'fixed'
+  return { role, method, name: person.name || '', alias: person.alias || '' }
+}
+
 export class Peer {
   id = randomUUID()
   queue = Promise.resolve()
@@ -299,6 +316,7 @@ export class Peer {
     }
   }
   turn(input) {
+    const submitted = new Date().toISOString()
     this.cancelVoice()
     if (!input.proactive && !input.push) this.schedule?.touch(this)
     if (this.busy || this.ackTimer) this.stop(true)
@@ -319,7 +337,8 @@ export class Peer {
       let awaiting = false
       try {
         const { text, match } = input
-        let target = OWNER
+        let target = OWNER,
+          speakerInfo
         if (match) {
           target = match.id
           if (target === UNKNOWN || target !== this.lastVoice) this.recentVoice.clear()
@@ -327,15 +346,19 @@ export class Peer {
             this.recentVoice.remember(target, match.vector, match.version)
           this.lastVoice = target
           this.notifyPeople()
-          if (registered(this.root)) {
-            const p = participant(this.root, target)
+          const enrolled = registered(this.root)
+          const p = participant(this.root, target)
+          speakerInfo = speakerSnapshot(p, input, this.lastVoice, enrolled)
+          if (enrolled) {
             this.send('speaker-heard', {
               text: p.alias ? '当前说话人 · ' + p.alias : '声纹匹配偏低 · 本轮为访客',
             })
           }
         } else if (!input.push && !input.proactive) {
           const chosen = input.person === 'auto' ? this.lastVoice || UNKNOWN : input.person || OWNER
-          target = participant(this.root, chosen).id
+          const person = participant(this.root, chosen)
+          target = person.id
+          speakerInfo = speakerSnapshot(person, input, this.lastVoice)
         }
         if (typeof text !== 'string' || !text.trim() || text.length > 4096) throw Error('BAD_INPUT')
         if (!input.push && !input.proactive) {
@@ -418,7 +441,11 @@ export class Peer {
         if (!reply.text) throw new Error('EMPTY_ANSWER')
         if (!input.push) {
           this.stats.turns++
-          this.dialogue.remember(text, reply.text, speaker)
+          this.dialogue.remember(text, reply.text, speaker, {
+            timestamp: submitted,
+            speakerInfo,
+            kind: input.proactive ? 'proactive' : match ? 'voice' : 'text',
+          })
           this.send('history-saved', { history_uid: this.dialogue.record.uid })
         } else this.stats.pushes++
         let duration
@@ -443,7 +470,7 @@ export class Peer {
           this.send('audio', {
             ...payload,
             display_text: { ...speaker, text: reply.text },
-            actions: { expressions: director(model, context)(reply) },
+            actions: replyActions(answer, model, context),
           })
           duration = payload.volumes.length * payload.slice_length
         }

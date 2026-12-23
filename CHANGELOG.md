@@ -1,5 +1,23 @@
 # 更新记录
 
+## 3.7.8 · 2026-12-23
+
+本次发布包含 3.7.7 的改动。从 3.7.6 可以直接升级。
+
+- **查询对话历史**。在菜单栏打开「查询对话历史…」。按会话查看完整对话，按日期、输入方式、角色、模型和归档状态筛选。用 ⌘F 搜索，再用 ‹ › 定位匹配轮次。支持复制单轮或整个会话。
+- **说话人和字号**。新记录保留当时的角色、名字、称呼和识别方式，包括声纹匹配、指定身份、自动跟随及访客回退。旧记录不推测身份。拖动右下角滑块调整字号，默认 13px，可选 10–20px，重启后保留。
+- **桌宠交互**。状态栏菜单按用途分组。表情可以随同一轮回复中的语气转折而变化。提示气泡位于桌宠上方、对话框下方。
+- **独立模式**。修复退出 DSH 桌面端后，继续含图片或文件的会话时找不到已有附件的问题。独立服务仍保留自己的工作目录和权限策略。
+
+### English
+
+This release includes the 3.7.7 changes. You can upgrade directly from 3.7.6.
+
+- **Conversation history.** Open 查询对话历史… from the menu bar. Browse complete sessions, filter by date, input method, speaker role, model and archive status, then use ⌘F and ‹ › to find matching turns. Copy one exchange or the entire session.
+- **Speakers and text size.** New turns preserve the speaker’s role, name, form of address and selection method. Older identities remain unknown. Drag the slider from 10 to 20px. The default is 13px and your choice persists across restarts.
+- **Desktop interaction.** Menu items are grouped by task. Expressions can change within a single reply. Notifications appear above the pet and below the chat panel.
+- **Standalone mode.** Conversations can resolve existing image and file references after the DSH desktop app quits. Companion retains its own working directory and permission settings.
+
 ## 3.7.6 · 2026-12-23
 
 - 轻量音色 MeloTTS 增加 GitHub、workspace、WebSocket、README 等英文词的整词读音。遇到词典外的复合词，会尝试按大小写和已知词拆分，再根据拼写估读。API、CPU 等缩写保留逐字母读法。

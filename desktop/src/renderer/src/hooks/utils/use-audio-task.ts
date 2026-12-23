@@ -110,9 +110,9 @@ export const useAudioTask = () => {
 
       const model = (window as any).getLive2DManager?.()?.getModel(0);
       const adapter = (window as any).getLAppAdapter?.();
-      const advance = (candidate?: number | string) => {
+      const advance = (candidate?: number | string, timed = false) => {
         if (!adapter) return;
-        const expression = pacing.current.update(options.streamId, performance.now(), candidate);
+        const expression = pacing.current.update(options.streamId, performance.now(), candidate, timed);
         if (expression !== undefined)
           setExpression(expression, adapter, 'Speech expression: ' + expression);
       };
@@ -122,10 +122,10 @@ export const useAudioTask = () => {
       const progress = (ratio: number, preview = ratio, silent = false) => {
         // Follow audible speech, independent of the subtitle preview. The audio
         // manager stops these callbacks on interruption or stream replacement.
-        if (!silent && ratio < 0.94) {
+        if (!silent) {
           let current;
           while (cue < cues.length && ratio >= cues[cue].at) current = cues[cue++].expression;
-          advance(current);
+          advance(current, cue > 0);
         }
         const visible = options.progress?.(ratio, silent, preview);
         if (visible) updateSubtitle(visible);

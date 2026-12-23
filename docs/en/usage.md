@@ -2,11 +2,31 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.6.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.8.
 
 ![Mao beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](../images/mao-chat.gif)
 
 *Animated capture recorded frame by frame from the real Live2D renderer in an isolated profile, with sample dialogue. Mao © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
+
+## Menu bar and conversation history
+
+Choose **查询对话历史…** in the menu bar. Sessions appear in order of latest activity. Select one to read its turns in chronological order. Each new turn records the speaker’s role, name or preferred address and how the speaker was selected, such as a voice match, a manual selection or following the last voice. Older entries with no identity data show 身份未记录. Companion never infers past identities from current profiles.
+
+Use ⌘F to search messages, names or aliases. Filter by local date, input method, role, provider and model, or archive status. Use ↑ and ↓ to switch sessions and ‹ and › to move between matching turns while keeping the surrounding conversation visible. Choose 复制本轮 to copy a turn, 复制会话 to copy the whole session, or 刷新 to load new conversations.
+
+Drag **字号** in the lower right to resize the list and conversation as you read. Body text defaults to **13px** and ranges from **10 to 20px** in 1px steps. Your choice persists locally across restarts. Choose 默认 to restore 13px. The toolbar’s 重置 button only resets the filters.
+
+![Searching for 湖边 matches two of three turns. The second match is selected at 16px.](../images/history-search-3.7.8.png)
+
+In this example, searching for 湖边 (“lakeside”) returns two matches in a three-turn session. The sidebar shows **2 / 3** and the upper right shows **2 / 2** for the second match. A voice match identified 小林 in the second turn. The typed follow-up used that last voice selection.
+
+**Check what you copy before sharing.** 复制会话 copies the entire session, including turns outside the filter. Use 复制本轮 to copy just one question and reply.
+
+Input time is when the pet received the text or accepted a transcript. Reply time is when the answer was complete. For older entries, Companion checks matching local DSH events for timing and model information. Missing information appears as 未记录. Search stays on the device. Anyone using the same macOS account can view different speakers’ local conversations. Group sharing controls what the model may recall.
+
+桌宠与窗口 groups character, window, mouse and zoom controls. 语音与主动交流 includes voices, speakers, microphone and greetings. Find group sharing under 分身与记忆 and tool approvals under DSH 权限. 资源与更新 manages downloads and storage. 管理对话服务 includes service controls and logs.
+
+Expressions can change several times within a reply as the tone changes, using the active character’s supported reactions. Tags stay out of speech and captions. Notifications appear above the character and below the chat panel.
 
 ## Send your first message
 
@@ -41,7 +61,7 @@ Hints affect speech only. Captions, history and model input retain the original 
 
 ### English speech
 
-Choose 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
+Choose 语音与主动交流 → 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
 
 | Example | Reading |
 | --- | --- |
@@ -66,7 +86,7 @@ Both rows hide automatically five minutes after the question appears or the capt
 
 ## Manage storage
 
-Open 存储管理… in the menu bar. Select resources and click 检查选择 to review the list. 移入废纸篓 moves the selected items to the macOS Trash. Space becomes available after emptying the Trash. Check its other contents first.
+Open 资源与更新 → 存储管理… in the menu bar. Select resources and click 检查选择 to review the list. 移入废纸篓 moves the selected items to the macOS Trash. Space becomes available after emptying the Trash. Check its other contents first.
 
 ![Storage management lists removable public resources, then reviews selected items before moving them to Trash.](../images/storage-3.7.5.gif)
 
@@ -91,9 +111,9 @@ Enable 允许主动问候 under 语音与主动交流. When the owner is idle, t
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.7.6 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.7.8 remain in Chinese. The speech model is independent of the interface language.
 - Open 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
-- **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
+- **Voice enrollment.** Open 语音与主动交流 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
 
@@ -101,7 +121,7 @@ Serena keeps short clauses together even when the expression changes. Tags no lo
 
 ## Continue a group conversation
 
-In the menu bar, enable 群聊记忆 · 包括访客 (group memory including visitors). It is off by default and works without a persona. Ask participants first. Reopen DSH after enabling sharing to start the initial backfill. Upgrading from 3.6.1 or earlier with sharing enabled also triggers a fresh scan of unarchived Companion sessions. Everyone, including unidentified visitors, may hear other speakers’ remarks and names.
+In the menu bar, enable 分身与记忆 → 群聊记忆 · 包括访客 (group memory including visitors). It is off by default and works without a persona. Ask participants first. Reopen DSH after enabling sharing to start the initial backfill. Upgrading from 3.6.1 or earlier with sharing enabled also triggers a fresh scan of unarchived Companion sessions. Everyone, including unidentified visitors, may hear other speakers’ remarks and names.
 
 As the owner, say “Picnic tomorrow! I’ll bring cake.” Wait for the reply, switch to another enrolled speaker and say “Picnic drinks? I’ll bring juice.” A third speaker can now ask “What are we bringing?” Companion uses recent remarks and relevant older topics to keep track of who said what.
 
@@ -153,7 +173,7 @@ With **Workspace Write**, 工具授权 controls the owner's command, file and Co
 
 1. Check the speaker, access level, working directory and 请求说明 (request reason). The model’s description is only a summary. Select 查看授权详情 to inspect the full command, code, arguments and handling notes. Expanding or collapsing this section does not approve anything.
 2. 仅允许这一次 approves one request. 当前会话允许 covers later uses of the same tool by this speaker in this session at the same permission level. **Approving shell commands for the session includes different commands.** Computer Use scripts, reads, writes and edits each have separate grants. The original DSH app and input permission prompts retain their session options.
-3. Use 工具授权 → 撤销当前会话授权 in the menu bar to clear temporary Companion approvals. Switching conversations or speakers, changing approval preferences or quitting Companion also clears them. Revocation leaves running actions, Full Access, persistent automatic approvals, DSH grants and OS permissions unchanged.
+3. Use DSH 权限 → 工具授权 → 撤销当前会话授权 in the menu bar to clear temporary Companion approvals. Switching conversations or speakers, changing approval preferences or quitting Companion also clears them. Revocation leaves running actions, Full Access, persistent automatic approvals, DSH grants and OS permissions unchanged.
 
 **Why does the same prompt keep appearing?** One task can run many scripts. Approving each one only once prompts for the next. The 自动 option for typed messages follows the last voice match. An unidentified speaker uses visitor permissions. Select 本人 when typing as the owner. Each new unidentified voice turn starts a separate visitor session.
 
@@ -174,6 +194,7 @@ Approval preferences survive restarts. Your chosen provider may receive permitte
 | Symptom | Check |
 | --- | --- |
 | Missing character or panel | Try 显示桌宠 (show pet), 显示或隐藏对话框 (toggle panel) and 鼠标穿透开关 (mouse pass-through). |
+| Missing image in an earlier conversation after DSH quits | Check that the attachment still exists in `~/.dsh/attachments`. When moving to another Mac, transfer DSH sessions and attachments together. Restore deleted files from backup or start a new session. |
 | Fewer models when DSH quits | Standalone mode can load fewer providers. Reopen DSH, then select 刷新模型列表 (refresh) or pick another available model. |
 | Conversation seems missing | Check the workspace, active speaker and session. After first installation, restart DSH and reopen the session from history. |
 | Text without sound | Check 检查语音资源更新 (speech downloads), the audio output device and the progress indicator. Microphone access affects input only. |

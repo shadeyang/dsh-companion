@@ -48,6 +48,7 @@ export async function ask(ctx, agent, text, signal, onText, character, options =
     reason,
     failure
   const messageId = randomUUID()
+  options.onInput?.(messageId)
   const pet = options.fromPet === true ? trackPetTurn(agent, messageId, signal, options.run) : null
   const start = agent.session.seq
   let lastChunk = 0

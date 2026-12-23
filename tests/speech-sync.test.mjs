@@ -775,3 +775,13 @@ test('fractional progress drives the current glyph without publishing extra turn
   say(0.28)
   assert.equal(frames.length, 3)
 })
+
+test('a cue within one clip gets time to show while rapid superseded cues stay suppressed', () => {
+  const { ExpressionPacer } = load('renderer/src/utils/expression-pacer.ts')
+  const actor = new ExpressionPacer()
+  assert.equal(actor.update('turn', 0, 0), 0)
+  assert.equal(actor.update('turn', 300, 1, true), undefined)
+  assert.equal(actor.update('turn', 800, 2, true), undefined)
+  assert.equal(actor.update('turn', 1100, undefined, true), 2)
+  assert.equal(actor.update('turn', 2200, 3, true), 3)
+})

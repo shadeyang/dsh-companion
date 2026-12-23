@@ -122,6 +122,34 @@ function boundary(s, first, final) {
   }
   return 0
 }
+function speechTrack(react, clauses, text) {
+  const cues = []
+  let offset = 0,
+    start = []
+  const add = (at, expression) => {
+    cues.push({ at: spokenText(text.slice(0, at)).length, expression })
+  }
+  for (const clause of clauses) {
+    const reaction = reactionsForSpeech(react, clause)
+    if (!offset) start = reaction.start
+    else for (const expression of reaction.start) add(offset, expression)
+    for (const cue of reaction.changes) add(offset + cue.offset, cue.expression)
+    offset += clause.text.length
+  }
+  return { start, cues }
+}
+
+// The single-packet client also needs a timeline, not just the final tag.
+export function replyActions(answer, model, context) {
+  const parts = []
+  new Segments(model, (part) => parts.push(part)).push(answer, true)
+  const text = parts.map((p) => p.text).join('')
+  const { start, cues } = speechTrack(director(model, context), parts, text)
+  const length = spokenText(text).length || 1
+  const timeline = cues.filter((c) => c.at < length).map((c) => ({ ...c, at: c.at / length }))
+  return { expressions: start, ...(timeline.length ? { expression_cues: timeline } : {}) }
+}
+
 export class Segments {
   constructor(model, emit) {
     this.map = model.emotionMap || {}
@@ -287,21 +315,11 @@ export class VoiceStream {
   queue({ text, expressions, clauses }) {
     // Publish the text once, before entering the synthesis or playback queues.
     // Very long protected tokens may require multiple audio packets.
-    const changes = []
-    let offset = 0
-    for (const clause of clauses || [{ text, expressions }]) {
-      const react = reactionsForSpeech(this.react, clause)
-      if (!offset) expressions = react.start
-      else for (const expression of react.start) changes.push({ offset, expression })
-      for (const cue of react.changes) changes.push({ ...cue, offset: cue.offset + offset })
-      offset += clause.text.length
-    }
+    const track = speechTrack(this.react, clauses || [{ text, expressions }], text)
+    expressions = track.start
+    const { cues } = track
     let rest = spokenText(text)
     const size = rest.length || 1
-    const cues = changes.map(({ offset, expression }) => ({
-      at: spokenText(text.slice(0, offset)).length,
-      expression,
-    }))
     const caption_part = this.index
     do {
       const end = safeEnd(rest)
