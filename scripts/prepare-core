@@ -25,7 +25,7 @@ if [ -n "${CUBISM_CORE_DIR:-}" ];then
 else
   if [ ! -f "$archive" ] && [ "${CUBISM_SDK_ACCEPTED:-}" = 1 ]; then
     archive="$stage/sdk.zip"
-    curl -q -fL --retry 2 --retry-delay 3 --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 600 --max-filesize 180000000 -o "$archive" https://cubism.live2d.com/sdk-web/bin/CubismSdkForWeb-5-r.1.zip
+    curl -q -fL --retry 5 --retry-delay 5 --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 600 --max-filesize 180000000 -o "$archive" https://cubism.live2d.com/sdk-web/bin/CubismSdkForWeb-5-r.1.zip
   fi
   if [ ! -f "$archive" ]; then
     echo '请先查看 https://www.live2d.com/en/sdk/download/web/ 的条款并取得 Cubism SDK for Web 5 R1。设置 CUBISM_CORE_DIR 指向 Core 文件夹，或设置 CUBISM_SDK_ZIP 指向下载的 SDK。' >&2

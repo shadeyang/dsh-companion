@@ -276,6 +276,8 @@ jobs:
       # archive at install time, so a missing token must not fail the release.
       - name: Decide whether to publish
         id: decide
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           if [ -z "${NPM_TOKEN:-}" ]; then
