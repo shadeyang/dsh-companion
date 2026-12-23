@@ -8,13 +8,13 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 3.7.9 新增两种在线安装方式，应用本体仍来自同一个 GitHub Release，都会先校验发布方给出的 SHA-256。
 
-- **Homebrew**。tap 仓 `shadeyang/homebrew-dsh-companion`（公开）。cask 由主仓的 `scripts/homebrew-cask.mjs` 从已发布附件生成，tap 仓的工作流每半小时同步一次；配置仓库 Secret `TAP_TOKEN` 后，Release 工作流会额外即时触发一次。安装前需要 `brew trust shadeyang/dsh-companion`（Homebrew 7+ 对第三方 tap 的要求）。
-- **npm**。包 `@shadeyang/dsh-companion`，源码在主仓的 `npm/` 目录。安装器不含应用体积，安装时从 Release 下载并校验。发布需要先在 npmjs.com 建公开组织 `shadeyang`，再把 automation token 存为仓库 Secret `NPM_TOKEN`；未配置时只跳过 npm 发布，不影响 Release。
+- **Homebrew**。tap 仓 `shadeyang/homebrew-dsh-companion`（公开）。cask 由主仓的 `scripts/homebrew-cask.mjs` 从已发布附件生成，tap 仓的工作流每半小时同步一次；配置仓库 Secret `TAP_TOKEN` 后，Release 工作流会额外即时触发一次。安装前需要 `brew trust shadeyang/dsh-companion`（Homebrew 7+ 对第三方 tap 的要求）。tap 名会被 Homebrew 规范化，`homebrew-dsh-companion` → `shadeyang/dsh-companion`。
+- **npm**。包 `@shadeyang/dsh-companion`，源码在主仓的 `npm/` 目录。安装器不含应用体积，安装时从 Release 下载、校验 sha256、`ditto` 解压后放入 `/Applications`。发布需要先在 npmjs.com 建公开组织 `shadeyang`，再把 automation token 存为仓库 Secret `NPM_TOKEN`；未配置时只跳过 npm 发布，不影响 Release。
 - **自动发布**。`release.yml` 新增 `publish-npm` 与 `notify-homebrew` 两个作业。
 
-本机已完成 194 项测试、类型检查、`check:source`（381 个文件）与 `brew audit --cask`。已推送 main 触发 Release 工作流。
+本机已完成 194 项测试、类型检查、`check:source`（381 个文件）、`brew audit --cask`（无输出即为通过），并对 npm 安装器做了真实端到端验证：下载 v3.7.8 真包、SHA-256 校验一致、解压后 `codesign --verify --deep --strict` 通过、版本回读 3.7.8、无残留临时目录。README 不再记录版本变更，改由 CHANGELOG.md 承担。
 
-需要注意：本机没有 Developer ID 证书，产物仍是 ad-hoc 临时签名、未公证。进官方 `homebrew/cask` 需要先申请 Developer ID 并接上 `notarytool`。
+需要注意：本机没有 Developer ID 证书，产物仍是 ad-hoc 临时签名、未公证，首次打开仍会被 Gatekeeper 拦。进官方 `homebrew/cask` 需要先申请 Developer ID 并接上 `notarytool`。
 
 ## 3.7.6 记录（2026-12-23）
 
