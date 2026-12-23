@@ -19,6 +19,10 @@ on:
         description: Create or update the GitHub Release for the current version
         type: boolean
         default: false
+      npm_only:
+        description: Publish only the npm installer and refresh the tap, reusing the existing release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +40,7 @@ jobs:
       tag: ${{ steps.decide.outputs.tag }}
       build: ${{ steps.decide.outputs.build }}
       publish: ${{ steps.decide.outputs.publish }}
+      npm_only: ${{ steps.decide.outputs.npm_only }}
     steps:
       - uses: actions/checkout@v7
 
@@ -45,6 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISPATCH_PUBLISH: ${{ inputs.publish }}
+          DISPATCH_NPM_ONLY: ${{ inputs.npm_only }}
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
@@ -57,6 +63,7 @@ jobs:
           tag="v$version"
           build=true
           publish=false
+          npm_only=false
           case "$GITHUB_EVENT_NAME" in
             push)
               if [ "$GITHUB_REF_TYPE" = "tag" ]; then
@@ -77,6 +84,19 @@ jobs:
               ;;
             workflow_dispatch)
               publish="$DISPATCH_PUBLISH"
+              npm_only="$DISPATCH_NPM_ONLY"
+              if [ "$npm_only" = "true" ]; then
+                # The npm installer downloads the release archive, so the
+                # release has to exist. The npm package carries no application
+                # payload, which is why it needs no macOS build.
+                build=false
+                publish=false
+                state=$(scripts/release-state "$tag")
+                if [ "$state" != present ]; then
+                  echo "::error::Release $tag does not exist yet. Publish the release before the npm package."
+                  exit 1
+                fi
+              fi
               ;;
             *)
               echo "::error::Unsupported event $GITHUB_EVENT_NAME."
@@ -88,13 +108,14 @@ jobs:
             echo "tag=$tag"
             echo "build=$build"
             echo "publish=$publish"
+            echo "npm_only=$npm_only"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Release plan"
             echo ""
-            echo "| Version | Build | Publish release |"
-            echo "| --- | --- | --- |"
-            echo "| \`$version\` | \`$build\` | \`$publish\` |"
+            echo "| Version | Build | Publish release | npm only |"
+            echo "| --- | --- | --- | --- |"
+            echo "| \`$version\` | \`$build\` | \`$publish\` | \`$npm_only\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
@@ -254,7 +275,12 @@ jobs:
   publish-npm:
     name: Publish npm installer
     needs: [plan, publish]
-    if: needs.plan.outputs.publish == 'true'
+    # The npm package holds no application payload, so it can also publish on
+    # its own against an existing release, without the macOS build.
+    if: >-
+      always() && !cancelled() &&
+      (needs.plan.outputs.publish == 'true' || needs.plan.outputs.npm_only == 'true') &&
+      (needs.publish.result == 'success' || needs.plan.outputs.npm_only == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -314,7 +340,10 @@ jobs:
   notify-homebrew:
     name: Trigger the Homebrew tap sync
     needs: [plan, publish]
-    if: needs.plan.outputs.publish == 'true'
+    if: >-
+      always() && !cancelled() &&
+      (needs.plan.outputs.publish == 'true' || needs.plan.outputs.npm_only == 'true') &&
+      (needs.publish.result == 'success' || needs.plan.outputs.npm_only == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The tap syncs on its own schedule, so a missing or mis-scoped token must
