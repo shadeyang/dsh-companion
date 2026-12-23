@@ -6,9 +6,15 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 当前任务（2026-12-23）
 
-3.7.8 合并 3.7.7 的菜单、历史查询、表情、气泡层级和独立模式附件修复，增加会话归组、说话人身份来源及 10–20px 字号选择。新历史页面随 `scripts/payload` 打包，截图使用 `tests/history-window.cjs` 的演示数据。旧记录不推断身份。
+3.7.9 新增两种在线安装方式，应用本体仍来自同一个 GitHub Release，都会先校验发布方给出的 SHA-256。
 
-本机已完成 186 项测试、类型检查、签名打包、安装及隔离桌面验证。推送到 main 触发 Release 工作流，核对 v3.7.8 的 arm64 ZIP 和校验文件。发布构建使用临时签名。
+- **Homebrew**。tap 仓 `shadeyang/homebrew-dsh-companion`（公开）。cask 由主仓的 `scripts/homebrew-cask.mjs` 从已发布附件生成，tap 仓的工作流每半小时同步一次；配置仓库 Secret `TAP_TOKEN` 后，Release 工作流会额外即时触发一次。安装前需要 `brew trust shadeyang/dsh-companion`（Homebrew 7+ 对第三方 tap 的要求）。
+- **npm**。包 `@shadeyang/dsh-companion`，源码在主仓的 `npm/` 目录。安装器不含应用体积，安装时从 Release 下载并校验。发布需要先在 npmjs.com 建公开组织 `shadeyang`，再把 automation token 存为仓库 Secret `NPM_TOKEN`；未配置时只跳过 npm 发布，不影响 Release。
+- **自动发布**。`release.yml` 新增 `publish-npm` 与 `notify-homebrew` 两个作业。
+
+本机已完成 194 项测试、类型检查、`check:source`（381 个文件）与 `brew audit --cask`。已推送 main 触发 Release 工作流。
+
+需要注意：本机没有 Developer ID 证书，产物仍是 ad-hoc 临时签名、未公证。进官方 `homebrew/cask` 需要先申请 Developer ID 并接上 `notarytool`。
 
 ## 3.7.6 记录（2026-12-23）
 
@@ -51,6 +57,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
+0. **让 npm 发布真正生效**：到 npmjs.com 建公开组织 `shadeyang`，创建 automation token，作为仓库 Secret `NPM_TOKEN` 保存；然后手动重跑 Release 工作流（勾选 publish）或重跑失败作业，`publish-npm` 作业会补发 `@shadeyang/dsh-companion@3.7.9`。可选：把带 `repo` 权限的令牌存为 Secret `TAP_TOKEN`，让 Release 立即触发 tap 同步（不配也能靠 tap 的定时任务更新）。
 1. 3.7.5 已发布：源码、文档与交互动图在 `4fdf60a`、`0820c71`、`497a608`、`bb4cb0d`；自动发布工作流与官方 Core 兼容在 `4d78de5`。Release `v3.7.5` 资产与校验和已验证。`node scripts/check-source.mjs` 与 174 项测试均通过。
 2. 后续发版：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main` 即自动构建并发布；只有需要重建已发布版本时才推送 `v<版本>` 标签。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换 Release 资产并更新说明。
 3. 首次自动发布时，`.github/workflows/ci.yml` 在 4d78de5 上的 `test` 作业因 GitHub macOS arm64 运行器容量不足排队 15 分钟后被取消（同提交在 Release 工作流的测试已通过）；已把 CI 与 Release 的测试作业改到 `ubuntu-latest`（提交 `71634d0`，CI 通过；Release `plan` 检测到 v3.7.5 已发布并跳过构建）。若后续 CI 失败，先看是否是依赖或脚本问题，macOS 排队只影响 `build` 作业。

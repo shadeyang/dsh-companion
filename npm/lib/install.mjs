@@ -95,6 +95,11 @@ export function applicationsDir(preferred) {
 export function installedVersion(target) {
   const plist = join(target, app, 'Contents', 'Info.plist')
   if (!existsSync(plist)) return ''
+  // Electron writes an XML property list, so read it without shelling out.
+  const match = readFileSync(plist, 'utf8').match(
+    /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/,
+  )
+  if (match) return match[1].trim()
   try {
     return execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleShortVersionString', plist], {
       encoding: 'utf8',
