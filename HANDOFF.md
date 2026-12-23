@@ -6,6 +6,8 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 当前任务（2026-12-23）
 
+3.7.6 的第一次发布因 GCC 编译警告失败，`4372b86` 修复后测试通过，macOS arm64 任务排队 15 分钟未分配到构建机。发布流程现默认在 Intel Mac 上交叉编译并检查 arm64，自动模式重跑时改用原生 arm64。发布单独在 Ubuntu 执行，故障恢复见中英文安装说明。
+
 3.7.6 在 `media/english.h` 和 `media/voice.mm` 中为轻量音色 MeloTTS 增加英文读音。常见技术词使用补充读音，缩写保留字母名。复合词尝试按大小写和词典拆分，其他新词根据拼写估读，专名仍可能误读。下载词典保持只读，匿名临时文件在初始化后关闭。Serena 和 Vivian 沿用原处理方式。
 
 - 已备份 3.7.5，完成本机签名、安装及重启，已连接 DSH。3.7.6 的源码、测试与中英文文档随版本号一并提交，推送到 `main` 后由 GitHub Actions 自动构建并发布。

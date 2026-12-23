@@ -10,13 +10,18 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      runner:
+        description: macOS build host (the app always targets arm64)
+        type: choice
+        options: [auto, macos-15-intel, macos-26]
+        default: auto
       publish:
         description: Create or update the GitHub Release for the current version
         type: boolean
         default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -31,9 +36,8 @@ jobs:
       tag: ${{ steps.decide.outputs.tag }}
       build: ${{ steps.decide.outputs.build }}
       publish: ${{ steps.decide.outputs.publish }}
-      tag_exists: ${{ steps.decide.outputs.tag_exists }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Decide whether to build and publish
         id: decide
@@ -49,6 +53,7 @@ jobs:
             echo "::error::package.json version $version does not match desktop/package.json version $desktop."
             exit 1
           fi
+          node scripts/release-notes.mjs "$version" > /dev/null
           tag="v$version"
           build=true
           publish=false
@@ -60,13 +65,14 @@ jobs:
                   exit 1
                 fi
                 publish=true
-              elif gh release view "$tag" >/dev/null 2>&1; then
-                # This version is already released. Ordinary pushes still run
-                # ci.yml; they skip the release build until the version changes.
-                build=false
-                echo "Release $tag already exists; skipping the release build."
               else
-                publish=true
+                state=$(scripts/release-state "$tag")
+                if [ "$state" = present ]; then
+                  build=false
+                  echo "Release $tag already exists. Skipping the release build."
+                else
+                  publish=true
+                fi
               fi
               ;;
             workflow_dispatch)
@@ -77,35 +83,28 @@ jobs:
               exit 1
               ;;
           esac
-          tag_exists=false
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-            tag_exists=true
-          fi
           {
             echo "version=$version"
             echo "tag=$tag"
             echo "build=$build"
             echo "publish=$publish"
-            echo "tag_exists=$tag_exists"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Release plan"
             echo ""
-            echo "| Version | Build | Publish release | Tag already exists |"
-            echo "| --- | --- | --- | --- |"
-            echo "| \`$version\` | \`$build\` | \`$publish\` | \`$tag_exists\` |"
+            echo "| Version | Build | Publish release |"
+            echo "| --- | --- | --- |"
+            echo "| \`$version\` | \`$build\` | \`$publish\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   test:
     needs: plan
     if: needs.plan.outputs.build == 'true'
-    # Tests only need Node. Keeping them off the arm64 macOS runner avoids
-    # queueing behind the packaging job and GitHub's macOS capacity limits.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -113,18 +112,27 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - run: npm run setup
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       - run: npm run check:source
       - run: npm test
 
   build:
     needs: [plan, test]
     if: needs.plan.outputs.build == 'true'
-    runs-on: macos-15
+    # Cross-compile on Intel first. Re-running a failed build in auto mode
+    # uses a native Apple Silicon runner without changing the target.
+    runs-on: >-
+      ${{ inputs.runner == 'macos-26' && 'macos-26' ||
+          inputs.runner == 'macos-15-intel' && 'macos-15-intel' ||
+          github.run_attempt == '1' && 'macos-15-intel' || 'macos-26' }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -132,13 +140,10 @@ jobs:
             package-lock.json
             desktop/package-lock.json
 
-      # macos-15 is the standard arm64 (M1) GitHub-hosted runner for public
-      # repositories. scripts/package-mac only produces arm64 builds.
-      - name: Check runner
+      - name: Check build host and target
         run: |
           uname -sm
-          test "$(uname -sm)" = "Darwin arm64"
-          echo "VERSION=${{ needs.plan.outputs.version }}" >> "$GITHUB_ENV"
+          echo "Building Apple Silicon (arm64) on $(uname -sm)" >> "$GITHUB_STEP_SUMMARY"
 
       # Cubism Core is licensed by Live2D and never committed. After accepting
       # the terms for Cubism SDK for Web 5 R1, set the repository variable
@@ -156,28 +161,59 @@ jobs:
           echo "CUBISM_SDK_ACCEPTED=1" >> "$GITHUB_ENV"
 
       - run: npm run setup
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       - run: npm run typecheck
       - run: npm run build
+        env:
+          ELECTRON_INSTALL_ARCH: arm64
 
       - name: Inspect packaged app
         run: |
           zip="release/DSH-Companion-$VERSION-arm64.zip"
           test -f "$zip"
           test -f "$zip.sha256"
-          cat "$zip.sha256"
+          (cd release && shasum -a 256 -c "${zip##*/}.sha256")
           # The runner has no local signing identity, so package-mac uses the
           # ad hoc signature. Log it so the release records its real status.
           /usr/bin/codesign -dv --verbose=2 "run/build.noindex/mac-arm64/DSH Companion.app" 2>&1 \
             | grep -E 'Identifier|Signature|TeamIdentifier|Authority|flags' || true
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DSH-Companion-${{ env.VERSION }}-arm64
+          compression-level: 0
+          overwrite: true
           path: |
             release/DSH-Companion-${{ env.VERSION }}-arm64.zip
             release/DSH-Companion-${{ env.VERSION }}-arm64.zip.sha256
           if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: DSH-Companion-${{ env.VERSION }}-arm64
+          path: release
+      - name: Verify transferred package
+        working-directory: release
+        run: |
+          zip="DSH-Companion-$VERSION-arm64.zip"
+          test -s "$zip"
+          sha256sum "$zip" | cmp - "$zip.sha256"
 
       - name: Write release notes
         run: |
@@ -190,21 +226,20 @@ jobs:
           } >> "$notes"
 
       - name: Publish GitHub Release
-        if: needs.plan.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.plan.outputs.tag }}
-          TAG_EXISTS: ${{ needs.plan.outputs.tag_exists }}
         run: |
-          assets="release/DSH-Companion-$VERSION-arm64.zip release/DSH-Companion-$VERSION-arm64.zip.sha256"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" $assets --clobber
-          elif [ "$TAG_EXISTS" = "true" ]; then
-            gh release create "$TAG" $assets \
-              --title "DSH Companion $VERSION" \
-              --notes-file "$RUNNER_TEMP/release-notes.md"
+          set -euo pipefail
+          zip="release/DSH-Companion-$VERSION-arm64.zip"
+          state=$(scripts/release-state "$TAG")
+          if [ "$state" = present ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+              echo "Release $TAG already exists. Keeping its assets."
+              exit 0
+            fi
+            gh release upload "$TAG" "$zip" "$zip.sha256" --clobber
           else
-            gh release create "$TAG" $assets \
+            gh release create "$TAG" "$zip" "$zip.sha256" \
               --target "$GITHUB_SHA" \
               --title "DSH Companion $VERSION" \
               --notes-file "$RUNNER_TEMP/release-notes.md"

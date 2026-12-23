@@ -2,7 +2,11 @@
 # Only the installed copy is indexed by Finder.
 set -eu
 cd "$(dirname "$0")/.."
-test "$(uname -sm)" = "Darwin arm64" || { echo "Apple Silicon macOS required";exit 1; }
+case "$(uname -sm)" in
+  "Darwin arm64") ;;
+  "Darwin x86_64") echo "Cross-compiling for Apple Silicon" ;;
+  *) echo "macOS build host required"; exit 1 ;;
+esac
 identity="$(node scripts/local-signing.mjs resolve)"
 if [[ "$identity" == "-" ]];then
   echo "Local ad hoc build (not notarized)"
@@ -38,6 +42,12 @@ sign_component() {
 frameworks="$app/Contents/Frameworks"
 electron="$frameworks/Electron Framework.framework/Versions/A"
 voice="$app/Contents/Resources/companion/voice"
+# A host-native Electron or helper can sign successfully but fail on the target.
+for binary in "$app/Contents/MacOS/DSH Companion" "$electron/Electron Framework" \
+  "$frameworks"/*.app/Contents/MacOS/* "$electron"/Libraries/*.dylib \
+  "$electron/Helpers/chrome_crashpad_handler" "$voice"/*.dylib "$voice"/{semantic,voice}; do
+  /usr/bin/lipo -verify_arch arm64 "$binary" || { echo "Missing arm64 in $binary"; exit 1; }
+done
 for part in "$voice"/*.dylib "$voice"/{semantic,voice} \
   "$electron"/Libraries/*.dylib "$electron/Helpers/chrome_crashpad_handler" \
   "$frameworks/Squirrel.framework/Versions/A/Resources/ShipIt" \

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Only a confirmed 404 means a version is missing. Transient errors must
+# never authorize replacement of an existing release on an ordinary push.
+set -euo pipefail
+code=$(curl -sS --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 30 \
+  -H "Authorization: Bearer ${GH_TOKEN:?}" -o /dev/null -w '%{http_code}' \
+  "${GITHUB_API_URL:?}/repos/${GITHUB_REPOSITORY:?}/releases/tags/${1:?}")
+case "$code" in
+  200) echo present ;;
+  404) echo absent ;;
+  *) echo "Release lookup failed (HTTP $code)" >&2; exit 1 ;;
+esac

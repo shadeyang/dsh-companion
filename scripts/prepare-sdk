@@ -10,7 +10,7 @@ verified() {
 }
 if ! verified; then
   for host in "${SHERPA_PYPI_MIRROR:-https://files.pythonhosted.org}" https://pypi.tuna.tsinghua.edu.cn; do
-    if /usr/bin/curl -q -fL --connect-timeout 10 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 17025371 "${host%/}/$path" -o sherpa.whl.part &&
+    if /usr/bin/curl -q -fL --retry 2 --retry-delay 3 --connect-timeout 10 --max-time 300 --proto '=https' --proto-redir '=https' --max-filesize 17025371 "${host%/}/$path" -o sherpa.whl.part &&
        echo "$sha  sherpa.whl.part" | shasum -a 256 -c -; then
       mv sherpa.whl.part sherpa.whl
       break

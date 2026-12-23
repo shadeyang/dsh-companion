@@ -5,7 +5,12 @@ version=$(node -p "require('./node_modules/electron/package.json').version")
 zip="electron-v$version-darwin-arm64.zip"
 sha=$(node -p "require('./node_modules/electron/checksums.json')['$zip']")
 dir=node_modules/electron
-if [ -x "$dir/dist/Electron.app/Contents/MacOS/Electron" ] && [ "$(cat "$dir/dist/version")" = "$version" ];then exit 0;fi
+binary="$dir/dist/Electron.app/Contents/MacOS/Electron"
+if [ -x "$binary" ] && [ "$(cat "$dir/dist/version")" = "$version" ]; then
+  if /usr/bin/lipo -verify_arch arm64 "$binary"; then exit 0; fi
+  echo "Wrong Electron architecture. Run ELECTRON_INSTALL_ARCH=arm64 npm ci --prefix desktop" >&2
+  exit 1
+fi
 for file in "$HOME"/Library/Caches/electron/*/"$zip"; do
   if [ -f "$file" ] && echo "$sha  $file" | shasum -a 256 -c - >/dev/null; then
     ditto -x -k "$file" "$dir/dist"
@@ -13,4 +18,4 @@ for file in "$HOME"/Library/Caches/electron/*/"$zip"; do
     exit 0
   fi
 done
-node "$dir/install.js"
+ELECTRON_INSTALL_ARCH=arm64 node "$dir/install.js"

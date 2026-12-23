@@ -135,7 +135,9 @@ npm run test:desktop
 ## 自动构建与发布（维护者）
 
 - 推送到 `main` 或创建 Pull Request 时，`.github/workflows/ci.yml` 在 `ubuntu-latest` 运行器安装依赖、执行 `npm run check:source` 与 `npm test`。
-- `.github/workflows/release.yml` 在推送到 `main` 时检查根目录与 `desktop/package.json` 的版本号：若 `v<版本>` 尚无 Release，就运行同一组测试，在 `macos-15`（`Darwin arm64`）运行器执行 `npm run typecheck` 与 `npm run build`，然后在本次提交上创建标签并发布 Release（ZIP 与 `.sha256`）；该版本已发布时只跳过构建，普通提交不会重复发布。推送 `v*` 标签会完整重建并覆盖同名 Release 的资产；手动运行默认只构建并上传 workflow artifact，勾选 `publish` 才会发布。两处版本号不一致、标签与版本不匹配时会直接失败。测试不依赖 macOS 工具，放在 `ubuntu-latest` 可避免受 GitHub 的 macOS arm64 运行器容量排队影响。
+- 推送到 `main` 时，`.github/workflows/release.yml` 检查根目录和 `desktop/package.json` 的版本及更新记录。只有 GitHub 明确返回该版本不存在，才会自动构建和发布。已有版本会跳过，查询失败会停止。推送与版本匹配的 `v*` 标签可以重建并替换附件。手动运行默认只保存构建产物，勾选 `publish` 才会发布。
+- 测试在 Ubuntu 运行。自动打包首先用 `macos-15-intel` 交叉编译，检查 Electron、辅助进程和语音组件的 arm64 架构及应用签名。**成品仍仅支持 Apple Silicon**。打包完成后由单独的 Ubuntu 任务校验 SHA-256 并发布。
+- 如果构建机排队超时，在 Actions 的 Release 运行页选择 **Re-run failed jobs**。自动模式在重跑时改用 `macos-26` 原生 arm64。手动运行可用 `runner` 固定构建机。若只有 `publish` 失败，在构建产物仍可下载时仅重跑失败任务即可，无需重新打包。
 - Cubism Core 不进入仓库。接受 [Live2D SDK 条款](https://www.live2d.com/en/sdk/download/web/)后，在仓库 Settings → Secrets and variables → Actions → Variables 新建 `CUBISM_SDK_ACCEPTED`，值设为 `1`。构建会从 `cubism.live2d.com` 下载官方 `CubismSdkForWeb-5-r.1.zip` 并校验 Core 文件哈希；未配置时流程会明确报错。Core 不放进 GitHub Secret：Secret 单个上限 48 KB，压缩后的 Core 仍超出这一限制。
 - 运行器没有本机签名身份，`scripts/package-mac` 使用 ad-hoc 临时签名，产物未公证，Release 说明与安装指南均按此说明。需要发布 Developer ID 签名并公证的构建时，请在本机按 Apple 流程签名、公证后手动上传替换 Release 资产，并更新说明。
 - 发版步骤：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main`，等待 Release 工作流完成即可；需要重建已发布版本时再推送 `v<版本>` 标签。Release 说明由 `scripts/release-notes.mjs` 从 `CHANGELOG.md` 对应版本条目生成，并附下载注意事项与 SHA-256。
