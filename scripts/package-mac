@@ -46,7 +46,7 @@ voice="$app/Contents/Resources/companion/voice"
 for binary in "$app/Contents/MacOS/DSH Companion" "$electron/Electron Framework" \
   "$frameworks"/*.app/Contents/MacOS/* "$electron"/Libraries/*.dylib \
   "$electron/Helpers/chrome_crashpad_handler" "$voice"/*.dylib "$voice"/{semantic,voice}; do
-  /usr/bin/lipo -verify_arch arm64 "$binary" || { echo "Missing arm64 in $binary"; exit 1; }
+  /usr/bin/lipo "$binary" -verify_arch arm64 || { echo "Missing arm64 in $binary"; exit 1; }
 done
 for part in "$voice"/*.dylib "$voice"/{semantic,voice} \
   "$electron"/Libraries/*.dylib "$electron/Helpers/chrome_crashpad_handler" \

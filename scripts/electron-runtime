@@ -7,7 +7,7 @@ sha=$(node -p "require('./node_modules/electron/checksums.json')['$zip']")
 dir=node_modules/electron
 binary="$dir/dist/Electron.app/Contents/MacOS/Electron"
 if [ -x "$binary" ] && [ "$(cat "$dir/dist/version")" = "$version" ]; then
-  if /usr/bin/lipo -verify_arch arm64 "$binary"; then exit 0; fi
+  if /usr/bin/lipo "$binary" -verify_arch arm64; then exit 0; fi
   echo "Wrong Electron architecture. Run ELECTRON_INSTALL_ARCH=arm64 npm ci --prefix desktop" >&2
   exit 1
 fi
