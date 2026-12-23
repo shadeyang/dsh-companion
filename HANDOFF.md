@@ -8,7 +8,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 3.7.9 新增两种在线安装方式，应用本体仍来自同一个 GitHub Release，都会先校验发布方给出的 SHA-256。
 
-- **Homebrew**。tap 仓 `shadeyang/homebrew-dsh-companion`（公开）。cask 由主仓的 `scripts/homebrew-cask.mjs` 从已发布附件生成，tap 仓的工作流每半小时同步一次；配置仓库 Secret `TAP_TOKEN` 后，Release 工作流会额外即时触发一次。安装前需要 `brew trust shadeyang/dsh-companion`（Homebrew 7+ 对第三方 tap 的要求）。tap 名会被 Homebrew 规范化，`homebrew-dsh-companion` → `shadeyang/dsh-companion`。
+- **Homebrew**。tap 仓 `shadeyang/homebrew-dsh-companion`（公开）。cask 由主仓的 `scripts/homebrew-cask.mjs` 从已发布附件生成，tap 仓的工作流据此重新生成 cask。发版后由主仓用仓库 Secret `TAP_TOKEN`（对 tap 仓有写权限的令牌）立即触发一次同步。tap 工作流另带每半小时的 cron 作为兜底，但 **2026-12-23 实测该 cron 一次都没触发过**（工作流 active、文件在默认分支、仓库非 fork，9 个时点 0 次 schedule），GitHub 在新仓库上激活 cron 可能要数小时 —— 必须配 `TAP_TOKEN` 才算确定性。安装前需要 `brew trust shadeyang/dsh-companion`（Homebrew 7+ 对第三方 tap 的要求）。tap 名会被 Homebrew 规范化，`homebrew-dsh-companion` → `shadeyang/dsh-companion`。
 - **npm**。包 `@shadeyang/dsh-companion`，源码在主仓的 `npm/` 目录。安装器不含应用体积，安装时从 Release 下载、校验 sha256、`ditto` 解压后放入 `/Applications`。npm 的 scope 随账号自动获得，**不需要建组织**。发布要用可发布的令牌：npmjs.com → Access Tokens 生成 Automation 令牌，或带 bypass 2FA 的粒度令牌，权限只给 `@shadeyang/dsh-companion` 读写，存为仓库 Secret `NPM_TOKEN`。普通登录令牌没有发布权限，npm 返回 E403。未配置时只跳过 npm 发布，不影响 Release。
 - **自动发布**。`release.yml` 新增 `publish-npm` 与 `notify-homebrew` 两个作业。手动运行另有 `npm_only` 开关：npm 包不含应用产物，可在没有 macOS 构建机时复用已存在的 Release 单独发布。
 
@@ -57,7 +57,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-0. **让 npm 发布真正生效**：在 npmjs.com 的 Access Tokens 生成 Automation 令牌（或带 bypass 2FA、只给 `@shadeyang/dsh-companion` 读写的粒度令牌），作为仓库 Secret `NPM_TOKEN` 保存；然后在 Actions 的 Release 页手动运行并勾选 `npm_only`，`publish-npm` 作业会补发 `@shadeyang/dsh-companion@3.7.9`。该模式不需要 macOS 构建机。可选：把带 `repo` 权限的令牌存为 Secret `TAP_TOKEN`，让 Release 立即触发 tap 同步（不配也能靠 tap 的定时任务更新）。
+0. **让 npm 发布真正生效**：在 npmjs.com 的 Access Tokens 生成 Automation 令牌（或带 bypass 2FA、只给 `@shadeyang/dsh-companion` 读写的粒度令牌），作为仓库 Secret `NPM_TOKEN` 保存；然后在 Actions 的 Release 页手动运行并勾选 `npm_only`，`publish-npm` 作业会补发 `@shadeyang/dsh-companion@3.7.9`。该模式不需要 macOS 构建机。同时把对 tap 仓 `shadeyang/homebrew-dsh-companion` 有写权限的细粒度令牌存为 Secret `TAP_TOKEN`，让 Release 立即触发 tap 同步 —— tap 的 cron 兜底实测未生效。
 1. 3.7.5 已发布：源码、文档与交互动图在 `4fdf60a`、`0820c71`、`497a608`、`bb4cb0d`；自动发布工作流与官方 Core 兼容在 `4d78de5`。Release `v3.7.5` 资产与校验和已验证。`node scripts/check-source.mjs` 与 174 项测试均通过。
 2. 后续发版：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main` 即自动构建并发布；只有需要重建已发布版本时才推送 `v<版本>` 标签。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换 Release 资产并更新说明。
 3. 首次自动发布时，`.github/workflows/ci.yml` 在 4d78de5 上的 `test` 作业因 GitHub macOS arm64 运行器容量不足排队 15 分钟后被取消（同提交在 Release 工作流的测试已通过）；已把 CI 与 Release 的测试作业改到 `ubuntu-latest`（提交 `71634d0`，CI 通过；Release `plan` 检测到 v3.7.5 已发布并跳过构建）。若后续 CI 失败，先看是否是依赖或脚本问题，macOS 排队只影响 `build` 作业。
