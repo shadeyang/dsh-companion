@@ -338,7 +338,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   notify-homebrew:
-    name: Trigger the Homebrew tap sync
+    name: Update the Homebrew tap
     needs: [plan, publish]
     if: >-
       always() && !cancelled() &&
@@ -346,37 +346,55 @@ jobs:
       (needs.publish.result == 'success' || needs.plan.outputs.npm_only == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The tap syncs on its own schedule, so a missing or mis-scoped token must
-    # never fail the release. The scheduled run still updates the cask.
+    # The tap update must never fail the release. Without the deploy key the
+    # tap keeps the previous cask until the next release.
     continue-on-error: true
     env:
       VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      TAP_REPOSITORY: shadeyang/homebrew-dsh-companion
     steps:
-      # The tap also syncs on its own schedule, so a missing token only costs
-      # the instant update, never the update itself.
-      - name: Check the tap token
-        id: tap
-        run: |
-          if [ -z "${TAP_TOKEN:-}" ]; then
-            echo "::notice::TAP_TOKEN is not configured. The tap picks the release up on its next scheduled run."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-        env:
-          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+      - uses: actions/checkout@v7
 
-      - name: Dispatch the sync
-        if: steps.tap.outputs.ready == 'true'
+      # The deploy key is scoped to the tap repository only, so it can write
+      # the cask and nothing else.
+      - name: Check out the tap
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.TAP_REPOSITORY }}
+          path: tap
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          persist-credentials: true
+
+      - name: Read the published checksum
+        id: sums
         run: |
           set -euo pipefail
-          code=$(curl -sSL -o "$RUNNER_TEMP/dispatch.out" -w '%{http_code}' -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer $TAP_TOKEN" \
-            "https://api.github.com/repos/shadeyang/homebrew-dsh-companion/dispatches" \
-            -d '{"event_type":"dsh-companion-release"}')
-          if [ "$code" != "204" ]; then
-            echo "::warning::TAP_TOKEN could not trigger the tap sync (HTTP $code). The tap updates on its own schedule. $(head -c 300 "$RUNNER_TEMP/dispatch.out")"
+          file="DSH-Companion-$VERSION-arm64.zip.sha256"
+          curl -fsSL -o "$RUNNER_TEMP/$file" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$file"
+          sha=$(cut -d' ' -f1 "$RUNNER_TEMP/$file" | tr -d '[:space:]')
+          case "$sha" in
+            [a-f0-9][a-f0-9]*) ;;
+            *) echo "::error::Unexpected checksum $sha"; exit 1 ;;
+          esac
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+      # The generator lives in this repository, so the tap never keeps a
+      # second copy of the cask template.
+      - name: Update the cask
+        env:
+          SHA256: ${{ steps.sums.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/homebrew-cask.mjs "$VERSION" "$SHA256" > tap/Casks/dsh-companion.rb
+          cd tap
+          if git diff --quiet -- Casks/dsh-companion.rb; then
+            echo "The cask already matches release $VERSION."
             exit 0
           fi
-          echo "Dispatched the tap sync for $VERSION."
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/dsh-companion.rb
+          git commit -m "Update dsh-companion to $VERSION"
+          git push
