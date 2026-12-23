@@ -14,7 +14,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.5 已在 DSH 0.3.0-rc.4 上验证。Releases 页面提供由 GitHub Actions 自动构建并发布的 arm64 安装包（ad-hoc 临时签名，未经 Apple 公证）；推送新版本号到 `main` 会自动构建并发布。GitHub 的 **Code → Download ZIP** 只包含源码，不能直接运行。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.6 已在 DSH 0.3.0-rc.4 上验证。Releases 页面提供由 GitHub Actions 自动构建并发布的 arm64 安装包（ad-hoc 临时签名，未经 Apple 公证）；推送新版本号到 `main` 会自动构建并发布。GitHub 的 **Code → Download ZIP** 只包含源码，不能直接运行。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
 2. 如果 Releases 已有正式版本，先阅读[直接下载 Release 版本](docs/zh-CN/install.md#直接下载-release-版本)中的签名状态、校验和替换说明；否则按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。
@@ -32,7 +32,7 @@ macOS 15 及以上默认在后台下载约 1.83 GB 的 Qwen3-TTS 资源。状态
 | 换模型、查看长任务 | 在对话框选模型，下一条消息生效。工具进度和待审批操作会在桌宠侧提示。 |
 | 边听边说 | 点击麦克风。语音识别与合成都在本机进行，字幕略早于声音，口型跟随播放。 |
 | 单行字幕 | 点击关闭按钮旁的字幕图标，逐句显示。只有当前句放不下时才随播报左移。提问和回复可一起收起，字幕五分钟无变化后自动隐藏。 |
-| 多音字播报 | 播报前在本机结合上下文判断常见多音字，例如「重新调」与「重新调用」。字幕、历史和模型输入保留原文；无需开关或联网。 |
+| 中英文播报 | 按上下文区分「重新调」和「重新调用」。轻量音色可按词读 GitHub、workspace 等英文，API 等缩写仍逐字母读。见[英文播报](docs/zh-CN/usage.md#英文播报)。 |
 | 管理空间 | 菜单栏「存储管理…」查看可清理资源、复核所选项目或恢复语音输入。 |
 | 切换角色 | 在「角色资源」中下载 Haru。可单独调整角色大小、位置和对话框位置。 |
 | 区分说话人 | 在「声纹与称呼」登记，文字输入可选本人、指定对象或自动跟随语音。 |

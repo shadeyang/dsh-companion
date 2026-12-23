@@ -1,5 +1,15 @@
 # 更新记录
 
+## 3.7.6 · 2026-12-23
+
+- 轻量音色 MeloTTS 增加 GitHub、workspace、WebSocket、README 等英文词的整词读音。遇到词典外的复合词，会尝试按大小写和已知词拆分，再根据拼写估读。API、CPU 等缩写保留逐字母读法。
+- 发音处理只在本机的轻量语音引擎中生效。原有词典、字幕、聊天记录和自然音色的输入保持不变。
+
+### English
+
+- MeloTTS reads terms such as GitHub, workspace, WebSocket and README as words. For unknown compounds, it tries case boundaries and dictionary words before estimating the pronunciation from spelling. Initialisms such as API and CPU keep their letter names.
+- The change runs locally inside the lightweight speech worker. It leaves the downloaded vocabulary, captions, conversation history and natural voice input unchanged.
+
 ## 3.7.5 · 2026-12-22
 
 - 播报前在本机根据上下文区分「重新调」与「重新调用」。轻量音色还会结合分词和离线词典处理常见多音字。字幕和历史保留原文。

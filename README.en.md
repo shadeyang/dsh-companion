@@ -14,7 +14,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.5 was tested with DSH 0.3.0-rc.4. The Releases page provides arm64 packages built and published automatically by GitHub Actions (ad hoc signed, not notarized by Apple); pushing a new version to `main` builds and releases it. **Code → Download ZIP** gives you source files only and is not runnable.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.6 was tested with DSH 0.3.0-rc.4. The Releases page provides arm64 packages built and published automatically by GitHub Actions (ad hoc signed, not notarized by Apple); pushing a new version to `main` builds and releases it. **Code → Download ZIP** gives you source files only and is not runnable.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
 2. If a release is available, read [Download a release](docs/en/install.md#download-a-release) for its signing status, checksum verification and replacement steps; otherwise follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app.
@@ -32,7 +32,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
-| Pronunciation | Common polyphonic characters get local context hints before speech, such as 重新调 and 重新调用. Captions, history and model input keep the original text; no setting or network is needed. |
+| Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
 | Manage storage | Open 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
 | Switch characters | Download Haru from 角色资源. Drag and resize the character independently of the chat panel. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |

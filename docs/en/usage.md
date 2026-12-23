@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.5.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.6.
 
 ![Mao beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](../images/mao-chat.gif)
 
@@ -38,6 +38,19 @@ In full duplex mode the previous reply may continue briefly while you speak. Int
 Companion checks ambiguous readings locally before synthesis. For example, 调 is read as tiáo in 重新调 (adjust again) and diào in 重新调用 (invoke again). MeloTTS uses word boundaries, an offline dictionary and context to handle common phrases such as 第一行代码 and 行走. Serena and Vivian rely on their own context with targeted hints for adjustment verbs.
 
 Hints affect speech only. Captions, history and model input retain the original wording. No setting or network request is needed. Names, place names and ambiguous phrases can still be misread. When reporting a mistake, include the sentence, voice and intended pronunciation.
+
+### English speech
+
+Choose 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
+
+| Example | Reading |
+| --- | --- |
+| Computer, Python | Existing local dictionary entry |
+| GitHub, WebSocket, README, JSON | Added whole-word pronunciation |
+| VoiceAssistant | Voice followed by Assistant |
+| API, CPU, DSH | Letter by letter |
+
+Unfamiliar words may get a pronunciation estimated from spelling. Brands, names and unusual abbreviations can still sound wrong. Serena and Vivian use their own English pronunciations. To report a mistake, include the original sentence, the voice and the intended reading.
 
 ## Single-line captions
 
@@ -78,7 +91,7 @@ Enable 允许主动问候 under 语音与主动交流. When the owner is idle, t
 ## Characters, language and speakers
 
 - **Character.** Pick Mao or Haru under 角色资源. The app downloads and verifies missing assets. Use 切换角色 for installed characters. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.7.5 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.7.6 remain in Chinese. The speech model is independent of the interface language.
 - Open 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
 - **Voice enrollment.** Open 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.

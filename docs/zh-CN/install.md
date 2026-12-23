@@ -8,7 +8,7 @@
 
 - 在「关于本机」确认使用 Apple 芯片，系统为 macOS 13 或更高版本。当前构建脚本只支持 `arm64`。
 - 从 [DeepSeek 官方下载页](https://deepseek.com/download/)获取 **DeepSeek Harness** 桌面端。将 `DeepSeek Harness.app` 放在 `/Applications` 或 `~/Applications`，保留原文件名。
-- 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.7.5，已测试 DSH 0.3.0-rc.4。
+- 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.7.6，已测试 DSH 0.3.0-rc.4。
 
 ## 直接下载 Release 版本
 
@@ -85,7 +85,7 @@ codesign -d -r- "run/build.noindex/mac-arm64/DSH Companion.app"
 在 **ZIP 所在目录**运行以下命令。若收到的是他人提供的构建，请先核实来源，校验文件也应来自可信渠道。
 
 ```sh
-shasum -a 256 -c DSH-Companion-3.7.5-arm64.zip.sha256
+shasum -a 256 -c DSH-Companion-3.7.6-arm64.zip.sha256
 ```
 
 确认显示 `OK`。用访达解压，把 `DSH Companion.app` 拖到系统或个人「应用程序」目录，再双击启动。开发构建可能使用临时签名或本机自签名，未经 Apple 公证。遇到系统拦截时，请核实来源或自行构建，保留系统安全设置。从 Release 下载的构建另见[直接下载 Release 版本](#直接下载-release-版本)。运行 App 无需单独安装 Node.js、编译器或 SDK。

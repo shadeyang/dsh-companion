@@ -1,4 +1,5 @@
 #include "denoise.h"
+#include "english.h"
 // Local, line-delimited worker. No interpreter, model download or audio files.
 #import <Foundation/Foundation.h>
 #include "sherpa-onnx/c-api/c-api.h"
@@ -10,6 +11,7 @@
 
 static const SherpaOnnxOfflineRecognizer *asr;
 static const SherpaOnnxOfflineTts *tts;
+static std::unique_ptr<companion::english::Lexicon> english;
 static NSDictionary *fail(NSString *reason) { return @{@"error":reason}; }
 
 static NSDictionary *recognize(NSArray *samples) {
@@ -154,13 +156,28 @@ static NSDictionary *process(NSDictionary *job) {
     c.model.num_threads=3; c.model.provider="cpu";
     c.rule_fsts="tts/number.fst,tts/phone.fst,tts/date.fst,tts/new_heteronym.fst";
     c.max_num_sentences=2; c.silence_scale=1;
-    tts=SherpaOnnxCreateOfflineTts(&c);
+    // Keep the downloaded lexicon read-only. Failure to create the temporary
+    // vocabulary must not disable the stock voice.
+    auto lookup=std::make_unique<companion::english::Lexicon>();
+    auto file=lookup->prepare(v.lexicon);
+    if (file) {
+      const auto path="/dev/fd/"+std::to_string(fileno(file.get()));
+      v.lexicon=path.c_str();
+      tts=SherpaOnnxCreateOfflineTts(&c);
+      if (tts) english=std::move(lookup);
+    }
+    if (!tts) {
+      v.lexicon="tts/lexicon.txt";
+      tts=SherpaOnnxCreateOfflineTts(&c);
+    }
     if (!tts) return fail(@"TTS_MODEL");
   }
   if ([@"warm" isEqual:op]) return @{@"ready":@YES};
   NSString *text=job[@"text"];
   if (![text isKindOfClass:NSString.class] || !text.length || text.length>300) return fail(@"INVALID_TEXT");
-  auto a=SherpaOnnxOfflineTtsGenerate(tts,text.UTF8String,0,1.f);
+  const std::string input=text.UTF8String;
+  const auto phrase=english ? english->render(input) : input;
+  auto a=SherpaOnnxOfflineTtsGenerate(tts,phrase.c_str(),0,1.f);
   NSDictionary *response=encodeWave(a);
   if (a) SherpaOnnxDestroyOfflineTtsGeneratedAudio(a);
   return response;

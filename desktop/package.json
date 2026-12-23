@@ -1,7 +1,7 @@
 {
   "name": "dsh-companion-desktop",
   "productName": "DSH Companion",
-  "version": "3.7.5",
+  "version": "3.7.6",
   "description": "DSH Companion for macOS",
   "main": "./out/main/index.js",
   "scripts": {

@@ -8,7 +8,7 @@ Start with step 1. If the [Releases](https://github.com/shadeyang/dsh-companion/
 
 - In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
 - Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
-- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.7.5 was tested with DSH 0.3.0-rc.4.
+- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.7.6 was tested with DSH 0.3.0-rc.4.
 
 ## Download a release
 
@@ -85,7 +85,7 @@ codesign -d -r- "run/build.noindex/mac-arm64/DSH Companion.app"
 Run this **in the directory containing the ZIP**. For builds supplied by others, verify the source of both the archive and its checksum.
 
 ```sh
-shasum -a 256 -c DSH-Companion-3.7.5-arm64.zip.sha256
+shasum -a 256 -c DSH-Companion-3.7.6-arm64.zip.sha256
 ```
 
 Look for `OK`. Unzip in Finder, drag `DSH Companion.app` into Applications or your personal Applications folder, then open it. Development builds use an ad hoc or local self-signed identity and have not been notarized by Apple. If macOS blocks a download, check its origin or build locally. Keep system protection enabled. For builds downloaded from Releases, see [Download a release](#download-a-release). The packaged app runs without a separate Node.js installation, compiler or SDK.
