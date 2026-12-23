@@ -55,6 +55,28 @@ test('release plan skips existing versions and keeps manual builds private by de
   assert.equal(plan(t, { GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v0.0.0' }).status, 1)
 })
 
+test('the npm-only run reuses an existing release and needs no build', (t) => {
+  const result = plan(t, {
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    DISPATCH_PUBLISH: 'false',
+    DISPATCH_NPM_ONLY: 'true',
+    HTTP_STATUS: '200',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.output, /build=false\npublish=false\nnpm_only=true/)
+})
+
+test('the npm-only run refuses to publish when the release is missing', (t) => {
+  const result = plan(t, {
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    DISPATCH_PUBLISH: 'false',
+    DISPATCH_NPM_ONLY: 'true',
+    HTTP_STATUS: '404',
+  })
+  assert.equal(result.status, 1)
+  assert.equal(result.output, '')
+})
+
 test('release API failures cannot trigger publication or replacement', (t) => {
   for (const HTTP_STATUS of ['403', '429', '503']) {
     for (const fn of [plan, publish]) {

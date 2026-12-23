@@ -84,7 +84,7 @@ jobs:
               ;;
             workflow_dispatch)
               publish="$DISPATCH_PUBLISH"
-              npm_only="$DISPATCH_NPM_ONLY"
+              npm_only="${DISPATCH_NPM_ONLY:-false}"
               if [ "$npm_only" = "true" ]; then
                 # The npm installer downloads the release archive, so the
                 # release has to exist. The npm package carries no application

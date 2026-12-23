@@ -180,7 +180,8 @@ npm run test:desktop
 - Cubism Core 不进入仓库。接受 [Live2D SDK 条款](https://www.live2d.com/en/sdk/download/web/)后，在仓库 Settings → Secrets and variables → Actions → Variables 新建 `CUBISM_SDK_ACCEPTED`，值设为 `1`。构建会从 `cubism.live2d.com` 下载官方 `CubismSdkForWeb-5-r.1.zip` 并校验 Core 文件哈希；未配置时流程会明确报错。Core 不放进 GitHub Secret：Secret 单个上限 48 KB，压缩后的 Core 仍超出这一限制。
 - 运行器没有本机签名身份，`scripts/package-mac` 使用 ad-hoc 临时签名，产物未公证，Release 说明与安装指南均按此说明。需要发布 Developer ID 签名并公证的构建时，请在本机按 Apple 流程签名、公证后手动上传替换 Release 资产，并更新说明。
 - 发版步骤：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main`，等待 Release 工作流完成即可；需要重建已发布版本时再推送 `v<版本>` 标签。Release 说明由 `scripts/release-notes.mjs` 从 `CHANGELOG.md` 对应版本条目生成，并附下载注意事项与 SHA-256。
-- Release 发布后，工作流同时发布 npm 包 `@shadeyang/dsh-companion`（源码在仓库的 `npm/` 目录）。它不含应用体积，只在安装时从 Release 下载并校验 SHA-256。先在 npmjs.com 建立公开组织 `shadeyang`，再创建 automation token 并作为仓库 Secret `NPM_TOKEN` 保存；未配置时只跳过 npm 发布，不影响 Release。发布带 `--provenance`，npm 页面会显示对应的构建记录。
+- Release 发布后，工作流同时发布 npm 包 `@shadeyang/dsh-companion`（源码在仓库的 `npm/` 目录）。它不含应用体积，只在安装时从 Release 下载并校验 SHA-256。npm 的 scope 随账号自动获得，**不需要另建组织**。发布必须使用可发布的令牌：在 npmjs.com → Access Tokens 生成 **Automation 令牌**，或带 *bypass 2FA* 的粒度令牌，权限只给 `@shadeyang/dsh-companion` 读写，再作为仓库 Secret `NPM_TOKEN` 保存。普通登录令牌没有发布权限，npm 会返回 E403。未配置时只跳过 npm 发布，不影响 Release。发布带 `--provenance`，npm 页面会显示对应的构建记录。
+- npm 包不含应用产物，因此可以在**没有 macOS 构建机**时单独发布：在 Actions 的 Release 页手动运行，勾选 `npm_only`。该模式复用已存在的 Release，跳过打包与 Release 资产覆盖，只发布 npm 包并触发 tap 同步；Release 不存在时会直接报错。
 - Homebrew cask 放在独立仓库 `shadeyang/homebrew-dsh-companion`，其工作流每半小时检查一次应用仓库的最新 Release，用仓库内的 `scripts/homebrew-cask.mjs` 重新生成 cask 并提交。若仓库 Secret `TAP_TOKEN`（具备 `repo` 权限的令牌）已配置，Release 工作流会额外触发一次即时同步；未配置时依靠定时任务，同样会更新。
 
 ## 升级、回退和卸载
