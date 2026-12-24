@@ -331,6 +331,17 @@ jobs:
             console.log('response:', JSON.stringify(safe))
           "
 
+      # Temporary probe: 3.7.9 already exists, so the registry cannot create a
+      # new version either way. Which error comes back tells whether the
+      # trusted publisher may publish directly instead of only staging.
+      - name: Probe the direct publish permission
+        working-directory: npm
+        run: |
+          set -uo pipefail
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm publish --access public --provenance 2>&1 | grep -E "npm error code|npm error [0-9]|EPUBLISH|403|stage" | head -10
+          exit 0
+
       # The npm package holds no application payload. It downloads the release
       # archive at install time, so a missing token must not fail the release.
       - name: Decide whether to publish
