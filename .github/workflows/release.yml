@@ -332,10 +332,12 @@ jobs:
           "
 
       # Temporary probe: 3.7.9 already exists, so the registry cannot create a
-      # new version either way. Which error comes back tells whether the
-      # trusted publisher may publish directly instead of only staging.
+      # new version either way. With no token in the environment the publish
+      # can only use the OIDC identity.
       - name: Probe the direct publish permission
         working-directory: npm
+        env:
+          NODE_AUTH_TOKEN: ''
         run: |
           set -uo pipefail
           npm version "$VERSION" --no-git-tag-version --allow-same-version
