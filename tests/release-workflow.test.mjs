@@ -87,6 +87,31 @@ test('release API failures cannot trigger publication or replacement', (t) => {
   }
 })
 
+test('the npm publish keeps the prerequisites for trusted publishing', (t) => {
+  const job = workflow.jobs['publish-npm']
+  assert.equal(job.permissions['id-token'], 'write')
+  const setup = job.steps.find((s) => s.uses?.startsWith('actions/setup-node'))
+  assert.ok(Number(setup.with['node-version']) >= 24, 'Node 24 ships npm 11.5.1 or later')
+  assert.ok(job.steps.some((s) => s.name === 'Check the npm client'))
+})
+
+test('the npm client check rejects versions without trusted publishing support', (t) => {
+  const step = workflow.jobs['publish-npm'].steps.find((s) => s.name === 'Check the npm client')
+  const check = (reported) => {
+    const dir = mkdtempSync(join(tmpdir(), 'companion-npm-client-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    writeFileSync(join(dir, 'npm'), `#!/bin/sh\necho ${reported}\n`, { mode: 0o700 })
+    return spawnSync('bash', ['-e', '-c', step.run], {
+      encoding: 'utf8',
+      env: { PATH: dir + ':' + process.env.PATH, HOME: dir },
+    })
+  }
+  assert.equal(check('11.5.1').status, 0)
+  assert.equal(check('12.0.0').status, 0)
+  assert.equal(check('11.5.0').status, 1)
+  assert.equal(check('10.9.9').status, 1)
+})
+
 test('a release appearing during packaging is preserved on main', (t) => {
   const existing = publish(t, { HTTP_STATUS: '200' })
   assert.equal(existing.status, 0, existing.stderr)

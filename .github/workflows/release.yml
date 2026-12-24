@@ -295,29 +295,41 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          # Trusted publishing needs npm 11.5.1 or later. Node 24 ships it.
+          node-version: 24
           registry-url: 'https://registry.npmjs.org'
+
+      - name: Check the npm client
+        run: |
+          set -euo pipefail
+          npm --version
+          npm_major=$(npm --version | cut -d. -f1)
+          npm_minor=$(npm --version | cut -d. -f2)
+          npm_patch=$(npm --version | cut -d. -f3)
+          if [ "$npm_major" -lt 11 ] || { [ "$npm_major" -eq 11 ] && [ "$npm_minor" -lt 5 ]; } || { [ "$npm_major" -eq 11 ] && [ "$npm_minor" -eq 5 ] && [ "$npm_patch" -lt 1 ]; }; then
+            echo "::error::Trusted publishing needs npm 11.5.1 or later, found $(npm --version)."
+            exit 1
+          fi
 
       # The npm package holds no application payload. It downloads the release
       # archive at install time, so a missing token must not fail the release.
       - name: Decide whether to publish
         id: decide
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          if [ -z "${NPM_TOKEN:-}" ]; then
-            echo "::warning::NPM_TOKEN is not configured. Skipping the npm publish. Add an npm automation token at Settings → Secrets and variables → Actions → Secrets."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if npm view "$PACKAGE@$VERSION" version >/dev/null 2>&1; then
+          # Ask the registry directly: npm's own client would send whatever
+          # credentials it has, and the package may be published without any.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            "https://registry.npmjs.org/@shadeyang%2fdsh-companion/$VERSION")
+          if [ "$code" = "200" ]; then
             echo "::notice::$PACKAGE@$VERSION is already published. Keeping it."
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "publish=true" >> "$GITHUB_OUTPUT"
 
+      # The registry accepts either the trusted publisher (OIDC) or the stored
+      # token. npm prefers OIDC when the exchange succeeds.
       - name: Publish
         if: steps.decide.outputs.publish == 'true'
         working-directory: npm

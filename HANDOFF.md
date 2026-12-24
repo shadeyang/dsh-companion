@@ -57,7 +57,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-0. **后续发版时同步 npm 与 tap**：版本号与 `CHANGELOG.md` 更新后推送到 `main` 即自动构建并发布；`publish-npm` 会在 Release 之后自动发 npm 包，`Update the Homebrew tap` 会用部署密钥直接推 cask，两者都无需人工操作。若只想补发 npm（例如改了 `npm/` 目录），在 Actions 的 Release 页手动运行并勾选 `npm_only`，不需要 macOS 构建机。npm 令牌已具备 bypass 2FA 的写权限；到期前需要在 npm 后台续期或换新令牌并覆盖仓库 Secret `NPM_TOKEN`。
+0. **后续发版时同步 npm 与 tap**：版本号与 `CHANGELOG.md` 更新后推送到 `main` 即自动构建并发布；`publish-npm` 会在 Release 之后自动发 npm 包，`Update the Homebrew tap` 会用部署密钥直接推 cask，两者都无需人工操作。若只想补发 npm（例如改了 `npm/` 目录），在 Actions 的 Release 页手动运行并勾选 `npm_only`，不需要 macOS 构建机。npm 认证目前有两条路：仓库 Secret `NPM_TOKEN`（粒度令牌，bypass 2FA，限 `@shadeyang` 读写，2027-03-24 到期）与 npm 网页上的 trusted publisher（OIDC，仓库不存凭据）。**2026-12-24 实测 npm 拒绝用 bypass 2FA 令牌添加 trusted publisher**（`Granular access tokens that bypass two-factor authentication may not perform this action`），所以 trusted publisher 只能在网页上添加；一旦配好，删掉 `NPM_TOKEN` 即彻底免长期凭据。
 1. 3.7.5 已发布：源码、文档与交互动图在 `4fdf60a`、`0820c71`、`497a608`、`bb4cb0d`；自动发布工作流与官方 Core 兼容在 `4d78de5`。Release `v3.7.5` 资产与校验和已验证。`node scripts/check-source.mjs` 与 174 项测试均通过。
 2. 后续发版：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main` 即自动构建并发布；只有需要重建已发布版本时才推送 `v<版本>` 标签。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换 Release 资产并更新说明。
 3. 首次自动发布时，`.github/workflows/ci.yml` 在 4d78de5 上的 `test` 作业因 GitHub macOS arm64 运行器容量不足排队 15 分钟后被取消（同提交在 Release 工作流的测试已通过）；已把 CI 与 Release 的测试作业改到 `ubuntu-latest`（提交 `71634d0`，CI 通过；Release `plan` 检测到 v3.7.5 已发布并跳过构建）。若后续 CI 失败，先看是否是依赖或脚本问题，macOS 排队只影响 `build` 作业。
