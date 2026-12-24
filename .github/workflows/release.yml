@@ -325,8 +325,10 @@ jobs:
           echo "OIDC exchange -> HTTP $code"
           node -e "
             const d = JSON.parse(require('fs').readFileSync('$RUNNER_TEMP/exchange.json', 'utf8'))
-            console.log('publish token received:', Boolean(d.token))
-            console.log('message:', d.message ?? d.error ?? '(none)')
+            const safe = { ...d }
+            for (const key of ['token', 'key']) delete safe[key]
+            console.log('token received:', Boolean(d.token))
+            console.log('response:', JSON.stringify(safe))
           "
 
       # The npm package holds no application payload. It downloads the release
