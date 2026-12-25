@@ -1,5 +1,35 @@
 # 更新记录
 
+## 3.8.1 · 2026-12-25
+
+本次发布补齐角色管理的交互与校验，并把删除的资源做成可恢复。
+
+- **导入校验与模型配置修正**。角色包导入前会核对目录结构、模型文件与纹理尺寸：缺失或不合规的结构、非 Cubism 3 模型、纹理超过 8192×8192 时直接拒绝；越界的表情权重、动作速度、淡入淡出与动作目标会先修正到可用范围并写回。导出同样先修正，不会产出坏包。
+- **角色包兼容性**。导入时支持中文等非 ASCII 的角色目录名，也支持模型文件名与目录名不同的包（例如目录「糖忧·小fa朵」里的「甜兔.model3.json」）；文件名被按 CP437 错解的 ZIP 会自动还原，压缩包里的说明文本、网址快捷方式等无关文件会被忽略，没有写进 model3.json 的 `.exp3.json` 会自动登记为角色表情。
+- **窗口内实时预览**。角色窗口右侧是 Live2D 预览区：选中已安装的角色就会在窗口里直接演出它本人的动作，点击模型还会触发动作，缩略图不再出现。预览区占满右侧整栏，预览按每个模型自己的比例缩放填满画面，不会切掉身体；没装到本机的角色显示空舞台而不是上一个模型。预览只读取本机模型文件，不接入桌宠会话，不会顶掉正在进行的对话。
+- **角色窗口**。列表按来源分组（公共角色、本机角色，私人角色与本地导入归为一类），可按名称搜索，按名称、体积、文件数或来源排序；勾选多个角色后可批量删除，或批量导出到指定目录。正在使用的角色会标出「使用中」，切换后标记跟着切换后的角色走。
+- **对话表情标签跟着角色走**。聊天提示与桌宠动作直接使用当前角色自己的表情名（例如「黑白猫咪」的 love、shy、cry、stars，或「mianyin」的「帽子」「星星眼」），不再是固定的八种情绪；表情名是 exp_01 这类占位名的模型沿用角色自带的情绪别名。
+- **导出时修正模型配置**。真实模型的表情权重、动作速度与目标常常超出规范，之前导出会直接失败。现在导出与导入都会把这些值修正到可用范围，并把修正后的模型配置写进角色包；本来没问题的模型保持原样。
+- **私人角色也能删除**。私人角色与公共角色一样提供删除入口，删除前会再次确认；删除后进入系统废纸篓，仍可在回收站恢复。
+- **回收站**。删除的角色与资源仍在系统废纸篓里，同时在窗口底部记一笔，可以直接恢复。清空废纸篓后条目会留在列表里，但恢复会提示找不到。
+- **导入后窗口不再失去响应**。在导入对话框里取消、或者在同名确认里选择「取消」，窗口之前会一直停在「正在处理…」，任何按钮都点不动，必须重开角色管理才能继续。现在每个动作都会得到回应：取消只是回到列表，进行中的操作也会接着排队，不会被丢掉。
+- **预览区可点选表情**。预览区下方列出当前角色支持的表情，点一下就在预览里演出该表情；预览画布按剩余空间缩放并保持在表情列表上方，不会遮住按钮。预览支持滚轮以指针为中心缩放、拖动平移，标题栏的「−」「＋」「复位」按钮或双击模型可复位到完整画面，方便放大查看具体表情与动作。聊天提示里的标签与预览列表来自同一份角色表情清单。
+
+### English
+
+This release completes the character window and tightens package validation, and makes removed items recoverable.
+
+- **Import checks and model correction.** A character package is checked for layout, model files and texture sizes before it is installed: missing or invalid structure, a non-Cubism 3 model, or a texture larger than 8192×8192 is rejected; an expression weight, motion speed or fade, or motion target outside its range is brought into a usable range first and written back. Export does the same, so a broken package cannot be produced.
+- **Package compatibility.** Imports accept non-ASCII character folder names and packages whose model file is not named after its folder, such as 甜兔.model3.json inside 糖忧·小fa朵; ZIP names that were decoded as CP437 are repaired, unrelated files such as readme text or website shortcuts are left out, and `.exp3.json` files that model3.json does not list are registered as expressions of the character.
+- **Live preview in the window.** The character window now carries a Live2D stage on the right: picking an installed character performs it in the window, and clicking the model triggers a motion. The still thumbnails are gone. The stage fills the whole right column and each model is scaled to fill it by its own proportions, so nothing is cut off, and a character that is not installed shows an empty stage instead of the previous model. The preview only reads the model files on this device and never joins the pet session, so it cannot take over a running conversation.
+- **Character window.** The list is grouped by source — public characters and local characters, with private and imported characters under one heading — and can be searched by name or sorted by name, size, file count or source; tick several characters to delete or export them in one go, with the export going to a folder you pick. The character in use is marked as such, and the mark follows the character that was switched to.
+- **Chat tags follow the character.** The chat prompt and the pet use the current character's own expression names (for example love, shy, cry or stars for 黑白猫咪, or 帽子 and 星星眼 for mianyin) instead of a fixed set of eight emotions; models whose expression names are placeholders such as exp_01 keep the emotion aliases they ship with.
+- **Exports carry a corrected model configuration.** Real models often carry expression weights, motion speeds or targets outside the accepted range, and exporting them used to fail outright. Export and import now bring those values into a usable range and write the corrected configuration into the package; a model that was already fine keeps its own file.
+- **Private characters can be removed.** A private character offers the same removal entry as a public one, asks for confirmation first, and ends up in the system trash where it can still be restored.
+- **Recycle bin.** A removed character or resource stays in the system Trash and is recorded at the bottom of the window, where it can be restored. After the Trash is emptied the entry remains in the list, but restoring reports that the item is gone.
+- **The window stays usable after an import.** Cancelling the file dialog, or choosing 取消 in the name-conflict prompt, used to leave the window stuck on 正在处理… with every button dead until the character manager was reopened. Every action is now answered: cancelling simply returns to the list, and an action that arrives while another one runs waits its turn instead of being dropped.
+- **Expressions in the preview.** The stage lists the expressions the selected character supports; clicking one performs it in the preview. The preview canvas scales to the remaining space and stays above the expression list, so the model never covers the buttons. The preview zooms around the pointer with the wheel and pans when dragged; the −, + and 复位 buttons beside the title or a double-click on the model return to the fitted view, so a specific expression or motion can be inspected up close. The tags in the chat prompt and the list under the preview come from the same expression set of the character.
+
 ## 3.8.0 · 2026-12-24
 
 本次发布把角色相关操作合并为一个「角色管理」窗口，并支持本机角色的导入与导出。

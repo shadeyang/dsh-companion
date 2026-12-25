@@ -1318,6 +1318,10 @@ export class LAppModel extends CubismUserModel {
     this._consistency = false;
   }
 
+  public isComplete(): boolean {
+    return this._state === LoadStep.CompleteSetup;
+  }
+
   _modelSetting: ICubismModelSetting; // モデルセッティング情報
   _modelHomeDir: string; // モデルセッティングが置かれたディレクトリ
   _userTimeSeconds: number; // デルタ時間の積算値[秒]

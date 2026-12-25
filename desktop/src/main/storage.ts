@@ -2,6 +2,7 @@ import { BrowserWindow, shell } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { inventory, moveResources, setOmitted } from '../../../portable/storage.mjs';
+import { list, restore as restoreTrashed } from '../../../portable/trash.mjs';
 import { setCompanionLayer } from './window-layer';
 
 let panel: BrowserWindow | undefined;
@@ -34,17 +35,27 @@ export async function openStorage(
   const file = join(payload, 'storage.html');
   const page = window.webContents;
   let rows: Awaited<ReturnType<typeof inventory>> = [];
+  let trashed: { id: string; label: string; stamp: number }[] = [];
   let pending = false;
   const refresh = async (message = '') => {
     try {
       rows = await inventory(root, payload);
+      trashed = list(root)
+        .filter((entry) => entry.kind === 'resource')
+        .map((entry) => ({ id: entry.id, label: entry.label, stamp: entry.stamp }));
     } catch {
       rows = [];
       message = '无法确认资源目录或占用情况，请稍后重试。';
     }
     if (!window.isDestroyed())
       await page.executeJavaScript(
-        'window.showResources(' + JSON.stringify(rows) + ',' + JSON.stringify(message) + ')',
+        'window.showResources(' +
+          JSON.stringify(rows) +
+          ',' +
+          JSON.stringify(message) +
+          ',' +
+          JSON.stringify(trashed) +
+          ')',
       );
   };
   const act = async (url: URL) => {
@@ -54,7 +65,13 @@ export async function openStorage(
       restore = false;
     try {
       const ids = JSON.parse(url.searchParams.get('ids') || '[]');
-      if (url.hostname === 'restore') {
+      if (url.hostname === 'recover') {
+        if (!Array.isArray(ids) || ids.length !== 1) throw Error();
+        const entry = await restoreTrashed(root, ids[0]);
+        const tracked = entry.meta?.id;
+        if (tracked && ['asr', 'tts'].includes(tracked)) setOmitted(root, tracked, false);
+        notice = '已从废纸篓恢复 ' + entry.label + '。';
+      } else if (url.hostname === 'restore') {
         if (
           !Array.isArray(ids) ||
           ids.length !== 1 ||
@@ -81,7 +98,7 @@ export async function openStorage(
           const moved = await moveResources(root, payload, ids, rows, (path: string) =>
             shell.trashItem(path),
           );
-          notice = '已将 ' + moved.length + ' 项移入废纸篓。清倒废纸篓后会释放空间。';
+          notice = '已将 ' + moved.length + ' 项移入废纸篓，可在回收站恢复。清倒废纸篓后会释放空间。';
         }
       }
     } catch (error) {
@@ -104,7 +121,7 @@ export async function openStorage(
     if (
       !pending &&
       page.getURL() === pathToFileURL(file).href &&
-      /^companion:\/\/(remove|restore)\?/.test(url)
+      /^companion:\/\/(remove|restore|recover)\?/.test(url)
     ) {
       pending = true;
       setImmediate(

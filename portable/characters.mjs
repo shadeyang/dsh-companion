@@ -2,10 +2,10 @@ import { join, dirname } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs'
 import { mkdir, copyFile, writeFile, readFile, rename, rm, lstat } from 'node:fs/promises'
 import { endpoints } from './channel.mjs'
-import { listImported, writeImported } from './character-package.mjs'
+import { expressionsOf, listImported, writeImported } from './character-package.mjs'
 
 const exec = promisify(execFile)
 export const catalog = (payload) =>
@@ -195,17 +195,53 @@ function localCustom(root) {
     (m) => ['mianyin', 'mao_pro', 'heibaiMaoMao'].includes(m.name) && existsSync(join(dir, m.url)),
   )
 }
+const tagPattern = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,62}$/u
+// Chat tags follow the expressions the selected character actually has. The
+// character's shipped mapping stays in the dictionary as aliases for the
+// reactions that still look up classic names such as joy or sad.
+export function emotionMapFor(model, expressions) {
+  const map = {}
+  for (const [key, value] of Object.entries(model?.emotionMap || {})) {
+    const tag = key.toLowerCase()
+    if (tagPattern.test(tag) && Number.isInteger(value) && value >= 0) map[tag] = value
+  }
+  if (Array.isArray(expressions)) {
+    expressions.forEach((expression, index) => {
+      const name = typeof expression === 'string' ? expression : expression?.name
+      const tag = String(name || '').trim().toLowerCase()
+      if (tagPattern.test(tag)) map[tag] = index
+    })
+  }
+  return map
+}
+function modelExpressions(root, model) {
+  try {
+    const spec = JSON.parse(readFileSync(join(root, 'assets', model.url), 'utf8'))
+    const list = expressionsOf(spec)
+    return list.length ? list : null
+  } catch {
+    return null
+  }
+}
+function describeModel(root, model) {
+  const expressions = modelExpressions(root, model)
+  return {
+    ...model,
+    ...(expressions ? { expressions: expressions.map((item) => item.name) } : {}),
+    emotionMap: emotionMapFor(model, expressions),
+  }
+}
 export async function writeModelDict(root, payload) {
   const dir = join(root, 'assets')
   await mkdir(dir, { recursive: true })
   const custom = localCustom(root)
-  const imported = listImported(root).filter((m) =>
-    existsSync(join(dir, 'live2d-models', m.name, m.name + '.model3.json')),
-  )
+  const imported = listImported(root).filter((m) => existsSync(join(dir, m.url)))
   const manifest = join(dir, 'model_dict.json'),
     tmp = manifest + '.' + randomUUID()
   const merged = [...custom, ...catalog(payload).models.map((x) => x.model), ...imported]
-  const unique = [...new Map(merged.map((m) => [m.name, m])).values()]
+  const unique = [...new Map(merged.map((m) => [m.name, m])).values()].map((model) =>
+    describeModel(root, model),
+  )
   await writeFile(tmp, JSON.stringify(unique), { mode: 0o600 })
   await rename(tmp, manifest)
   return manifest
@@ -292,6 +328,11 @@ export function activeCharacter(root) {
     return ''
   }
 }
+export function rememberActive(root, name) {
+  const file = join(root, 'run/active-pet.json')
+  writeFileSync(file + '.tmp', JSON.stringify({ name }), { mode: 0o600 })
+  renameSync(file + '.tmp', file)
+}
 function countFiles(dir) {
   let total = 0
   const visit = (path) => {
@@ -326,12 +367,14 @@ export function listCharacters(root, payload) {
   }
   return rows.map((row) => {
     const installed = existsSync(join(root, 'assets', row.model.url))
+    const model = describeModel(root, row.model)
     return {
       ...row,
+      model,
       installed,
       active: active === row.name,
-      count: installed ? countFiles(characterRoot(root, row.model)) : 0,
-      previous: existsSync(characterInstallDir(root, row.model) + '.previous'),
+      count: installed ? countFiles(characterRoot(root, model)) : 0,
+      previous: existsSync(characterInstallDir(root, model) + '.previous'),
     }
   })
 }

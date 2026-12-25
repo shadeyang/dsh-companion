@@ -4,20 +4,19 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
-## 当前任务（2026-12-24）
+## 当前任务（2026-12-25）
+**状态：3.8.0 已发布（`b8492f8`）；3.8.1 改动已于 2026-12-25 提交并推送到 `main`，推送会自动构建并发布 v3.8.1（Release、npm 与 Homebrew tap）。**
 
-**状态：功能已完成、已在本机安装并验证；改动全部留在工作区未提交。** 后续由 Codex 继续完善。
+3.8.0 把角色相关操作合并为一个「角色管理」窗口，并新增本机角色的导入导出。3.8.1 补上遗留的五项缺口：导入语义校验、角色窗口交互、删除恢复入口，以及 `release/` 历史 zip 清理；随后按用户要求把角色窗口的静态缩略图换成窗口内嵌的 Live2D 实时预览，并给私人角色补上删除入口。2026-12-25 又补了三项：对话表情标签改为动态使用当前角色自己支持的表情名、预览区下方列出角色表情并可点选预览、导入兼容中文目录名/与目录名不同的模型文件名/被按 CP437 错解的 ZIP 并忽略无关文件。原先的「固定情绪 → 选一个表情」映射面板已按用户要求移除（`assets/emotion-maps.json` 不再被读取）。版本号已升到 3.8.1（根 `package.json`、`desktop/package.json`、`npm/package.json` 及两个 lock 同步）。
 
-3.8.0 把角色相关操作合并为一个「角色管理」窗口，并新增本机角色的导入导出。版本号已升到 3.8.0（根 `package.json`、`desktop/package.json`、`npm/package.json` 及两个 lock 同步）。
+### 3.8.1 改动范围（已提交并推送）
 
-### 工作区现状（未提交，不要替用户决定是否提交）
+3.8.0 已于 2026-12-25 提交为 `b8492f8` 并推送，Release `v3.8.0`、npm `@shadeyang/dsh-companion@3.8.0` 与 Homebrew tap 均已发布。3.8.1 的改动已提交并推送（提交见 `git log`，版本号 3.8.1）：
 
-`git status` 有 22 个已改文件 + 4 个新增文件，全部属于本次功能：
+- 新增：`portable/trash.mjs`（删除账本、目录指纹、从系统废纸篓找回）、`tests/trash.test.mjs`、`desktop/src/renderer/src/preview/index.ts`（角色窗口的 Live2D 预览入口）、`desktop/src/renderer/src/utils/model-url.ts`（模型 URL 解析，桌宠与预览共用）、`desktop/vite.preview.config.ts`（预览单独打包）
+- 改动：`portable/character-package.mjs`（`validateModelSpec` / `imageSize` / `inferEmotionMap` / `validEmotionMap` / `expressionsOf` / `expressionNameOf`，导入与导出都做语义校验；中文目录名、模型文件名与目录名不同、CP437 文件名还原、跳过不支持文件、自动登记未列出的 `.exp3.json`）、`portable/characters.html`（实时预览区、预览下的表情列表、搜索、排序、批量、回收站；表情映射面板已移除）、`portable/characters.mjs`（`emotionMapFor` 由角色 `model3.json` 的表情名动态生成并保留自带情绪别名，`writeModelDict` / `listCharacters` 共用）、`plugin/expressions.mjs`（聊天提示按当前角色的表情名生成，占位名回落到自带别名）、`plugin/voice.mjs`（标签解析支持任意文字表情名、语速按表情名调整）、`plugin/initiative.mjs`（主动消息的表情标签取同一份）、`desktop/src/main/characters.ts`（去掉缩略图、表情映射保存；批量操作、删除记账、回收站操作、把预览包路径交给页面）、`desktop/src/main/portable.ts`（算出预览包与 Cubism Core 路径）、`desktop/src/renderer/src/preview/index.ts`（新增 `expression(index)` 预览表情、`status().expression` 与缩放/平移 API）、`desktop/src/renderer/WebSDK/src/lappmodel.ts`（新增 `isComplete()`）、`desktop/src/renderer/src/hooks/canvas/use-live2d-model.ts`（改用共用的 URL 解析）、`desktop/package.json`（build 多跑一次预览打包）、`portable/storage.mjs` 与 `desktop/src/main/storage.ts`（清理记账与恢复）、`tests/character-package.test.mjs`（校验/导入兼容/动态表情用例）、`tests/expressions.test.mjs`（动态表情标签用例）、`tests/characters-window.cjs`（预览、画布几何、表情预览与缩放/平移断言）、`plugin/group-memory.mjs`（群聊记忆剥离表情标签的正则同步放宽）、`tests/renderer.cjs`（把端口传给角色窗口用例）、版本号与两份 lock、`CHANGELOG.md`、`HANDOFF.md`、`docs/{zh-CN,en}/{usage,architecture}.md`
 
-- 新增：`desktop/src/main/characters.ts`、`portable/character-package.mjs`、`portable/characters.html`、`tests/character-package.test.mjs`
-- 改动：`portable/characters.mjs`（角色列表与 model_dict 写入）、`plugin/assets.mjs`（按需重读 model_dict + 头像回落）、`plugin/expressions.mjs`（表情引导按需重读）、`desktop/src/main/portable.ts`（菜单入口与下载结果回传）、`desktop/src/renderer/src/services/websocket-handler.tsx`（切换后刷新角色列表）、`scripts/payload`（带上 `characters.html`）、版本号与两份 lock、`CHANGELOG.md`、`HANDOFF.md`、`README.md`/`README.en.md`、`docs/{zh-CN,en}/{usage,architecture,install}.md`、`npm/{package.json,README.md}`
-
-用户明确说了**这一轮不提交**；后续提交时按仓库惯例同步中文与英文文档与 CHANGELOG。
+`release/` 已清掉 3.7.5 / 3.7.6 / 3.7.8 / 3.8.0 四个 zip（GitHub 上可重新下载，释放 545 MB），保留仅存本地的 12 个版本（3.6.1–3.6.6、3.7.0–3.7.4、3.7.7）。
 
 ### 已实现的行为
 
@@ -26,25 +25,41 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 - **导入校验**。拒绝：`..` 等越界路径、绝对路径、符号链接、加密条目、非 0/8 压缩方式、ZIP64、扩展名不在 `.json/.moc3/.png/.jpg/.jpeg/.webp/.wav` 白名单内、缺少 `<角色名>.model3.json`、缺少被 model3.json 引用的纹理/动作/表情文件、清单哈希不符、数量超过 2000 或解压后超过 256 MB。校验全部通过才写盘，先解到 `assets/.import-<uuid>` 再原子改名。
 - **与现有链路的衔接**。导入的角色登记在 `assets/imported-models.json`，`writeModelDict` 在写 `assets/model_dict.json` 时并入并按名去重，`plugin/assets.mjs` 改为每次读取 model_dict 且未知名字回落到 `companion.png` 头像，`plugin/expressions.mjs` 的表情引导改为按需重读 `run/model_dict.json`。导入后主进程同步 `run/model_dict.json`，无需重启服务。
 - **名称冲突**。公共角色名被保留：包内目录名与公共角色相同时**自动作为副本导入**（`Mao` → `Mao-2`，同时把 `model3.json` 改名并改写 model_dict 的 url），公共角色本身不受影响；与本机已有的私有或已导入角色同名时先弹确认，旧版本移入废纸篓后再安装。私有名（mianyin/mao_pro/heibaiMaoMao）不再硬性拒绝。
-- **删除**。走系统废纸篓（`shell.trashItem`），正在使用的角色与留有 `.previous` 的角色受保护；公共角色删除后可再下载；**私人角色不提供删除入口**，仍由角色目录自行管理。
+- **删除**。走系统废纸篓（`shell.trashItem`），正在使用的角色与留有 `.previous` 的角色受保护；公共角色删除后可再下载；**私人角色现在也有删除入口**，删除前弹确认框，删除后同样进回收站可恢复。
 - **角色根目录**。不能假设模型文件在角色目录根部：公共角色在 `<角色>/`，私人角色在 `<角色>/runtime/`（纹理再嵌一层 `<角色>/runtime/<角色>.<分辨率>/`）。角色根目录由 `model_dict` 的 `url` 推导（`characterRoot`），安装目录取 `live2d-models/` 下的第一层（`characterInstallDir`）。私人角色的导出按 `runtime/` 打包，导出后另一台机器能直接导入。
 - **界面**。`portable/characters.html` 的行布局靠 `.row{display:flex}`，**建行元素时必须给 `item.className='row'`**，漏掉会让所有内容竖着堆叠（第一版就是这样被判"太丑"）。窗口截图可用 Electron 的 `capturePage()`（进程内抓取，不需要录屏权限），比 `screencapture` 可靠。
 
+- **导入语义校验（3.8.1）**。除结构与引用完整性外，还核对 `model3.json`：表情与动作数量有上限、`Version` 必须是 3、动作 `Target` 只能是 `Any`/`Part`（导入与导出先由 `normalizeModelSpec` 修正越界值）、纹理从文件头解析宽高（PNG/JPEG/WebP），单边不超过 8192、总像素不超过 8192×8192。导出走同一套校验与修正，坏包导不出去。
+- **对话表情标签跟着角色走（2026-12-25 改）**。聊天提示、`presentation` / `Segments` 与桌宠动作直接使用当前角色 `model3.json` 里的表情名：`writeModelDict` 与 `listCharacters` 读取每个已安装角色的 `FileReferences.Expressions`，写进 `model_dict.json` 的 `expressions`，并把这些名字（连同角色自带的 `emotionMap` 别名）并入 `emotionMap`。`plugin/expressions.mjs` 的 `expressionGuide` 为每个表情输出 `[表情名]`；`exp_01`、`F01` 这类占位名回落到角色自带的情绪别名（Mao/Haru/mao_pro 的行为不变）。`plugin/voice.mjs` 的标签正则放宽到 Unicode 表情名（1–64 字），`initiative.mjs` 的「表情标签」取同一份。用户已存的旧 `assets/emotion-maps.json`（固定情绪 → 表情）不再被读取，角色窗口里的「表情映射」面板与 `companion://emotions` 动作一并删除。保存后的角色切换/刷新沿用 `Peer.refreshCharacter()`，模型字典每轮重读。
+- **预览区表情列表（2026-12-25 加）**。角色窗口预览区下方列出当前角色支持的表情（来自 `characters.ts` 的 `details()` → `expressionsOf`）；点一下调用 `window.CompanionPreview.expression(index)`（`desktop/src/renderer/src/preview/index.ts`）在该模型上调用 `setExpression` 演出，`status()` 多了 `expression` 字段供测试断言。模型表情还没加载完时页面保留 `pendingExpression`，每 200ms 重试直到生效。
+- **预览缩放与平移（2026-12-25 加）**。`preview/index.ts` 导出 `zoomBy` / `zoomAt(factor, clientX, clientY)` / `panBy` / `resetView` / `view()`：滚轮以指针为中心缩放（1×–6×）、拖动平移（超过 4px 阈值后拦截 SDK 的拖拽/点击并在结束时清 `_captured`）、双击复位；标题栏的「−」「＋」「复位」按钮调用同一组接口。缩放直接写模型矩阵，SDK 按缩放后的矩阵渲染，画面保持清晰。
+- **角色包导入兼容（2026-12-25 加）**。`characterName` 改为 `validCharacterName`：允许中文等任意文字目录名（长度 ≤ 50，禁 `/ \ : * ? " < > | # %` 与控制字符、不能以 `.` 开头或结尾）。`validatePackage` 不再因无关扩展名拒绝整包，而是跳过不支持的文件；模型定义改为在包内找 `<目录名>.model3.json` 或唯一的 `*.model3.json`，因此目录名与模型文件名可以不同（例：`糖忧·小fa朵/甜兔.model3.json`）；`model.url` 记录实际模型文件名，`exportCharacter` 与 `writeModelDict` / `listCharacters` 都按 `model.url` 找模型文件。ZIP 条目名若所有字符都能映射回 CP437 字节且解码后是合法 UTF-8，就还原成正确的文字（修复中文 Windows 打包工具产生的乱码名）；`__MACOSX/`、`._*`、`.DS_Store` 与目录条目仍被跳过。模型定义里没有列出的 `.exp3.json` 会自动追加到 `FileReferences.Expressions`（Name 取文件主名），`normalizeModelSpec` 会为没有 `Name` 的表情补名。导入时这些修正随 `correctedModelSpec` 一并写回安装副本，导出也会跳过不支持的文件并写回修正后的模型定义。
+- **角色窗口动作不再把页面卡住（3.8.1 末）**。页面用 `busy` 标志挡住重复点击，只有主进程的一次列表刷新能把它清掉；以前主进程在若干分支里 `return` 掉了（取消导入对话框、同名确认点「取消」、取消导出/批量导出、点「在访达中显示」），**没有刷新**，页面就一直停在「正在处理…」，任何按钮都点不动，必须重开角色管理。现在：(1) 每个动作都以一次 `refresh()` 收尾，取消也刷新；(2) `install`/`switch` 挪进 try，抛错也会带提示刷新；(3) 下载过程中的提示改走新的 `window.showNotice()`，它只更新提示文字、不清 `busy`，页面在动作真正结束前保持锁定；(4) 原来的 `pending` 标志改成 promise 链，**动作排队而不是被丢弃**；(5) 页面另加 120 秒看门狗，主进程没回应时解锁并提示。
+- **角色窗口交互（3.8.1）**。列表按来源分组（**公共角色** / **本机角色**，私人角色与本地导入合为一类），支持按名称搜索、按名称/体积/文件数/来源排序，勾选后可批量删除或批量导出到指定目录。状态行显示「N 个表情」。原先的「表情映射」段落已删除：预览区下方的表情列表承担了它（所有角色都能看/点表情），聊天标签自动来自角色表情。
+- **窗口内 Live2D 预览（3.8.1）**。缩略图已去掉，角色窗口右侧改成预览区：选中已安装的角色就在窗口里直接演出它本人的动作，点击模型还会触发动作；没装到本机的角色显示空舞台（画布隐藏 + 提示文字），不是上一个模型。实现要点：(1) `desktop/src/renderer/src/preview/index.ts` 是独立入口，**不引用 `WebSDK/src/main.ts`**（那里有 `require('./lappadapter')`，ESM 下会抛错），改为直接用 `LAppGlManager` / `LAppDelegate` / `LAppLive2DManager`；首次 `show()` 才 `initialize()+run()`，之后换角色**新建模型管理器**（`releaseInstance()` 后 `getInstance()`）而不要用 `changeScene(0)`——切场景会释放仍在加载的模型，SDK 释放不了，`deleteModel(null)` 会抛错且切不过去。同一个 URL 重复 `show()` 直接返回，否则列表每次刷新都会重载模型。(2) 打包用 `desktop/vite.preview.config.ts` 单独跑一次 vite（IIFE，`out/preview/preview.js`），`desktop/package.json` 的 build 变成 `electron-vite build && vite build --config vite.preview.config.ts`；产物进 `app.asar/out/preview/preview.js`，页面用 `file:` URL 加载可行（asar 里的脚本能被 asar 外的 `file://` 页面加载）。(3) Cubism Core 从 `app.asar.unpacked/out/renderer/libs/` 读（已解包），**必须先加载 Core 再加载预览包**，页面按 `location.search` 里的 `core` / `bundle` 参数顺序注入两个 `<script>`。(4) 页面 CSP 放开 `script-src 'unsafe-inline' file:`、`connect-src http://127.0.0.1:*`、`img-src data: http://127.0.0.1:*` —— 端口必须写通配：测试用的服务是随机端口，而 Chromium 会拿**重定向后的** URL 再过一遍 CSP，只写 12493 会让模型取不到。(5) **预览不接桌宠 WebSocket**：模型文件走本机 12493 端口的资源服务（该接口免令牌且返回 `Access-Control-Allow-Origin: null`），因此预览不会占用连接数、不会顶掉正在进行的对话；`tests/characters-window.cjs` 用 `/health` 的 `clients` 断言这一点。(6) SDK 的 canvas id 固定是 `canvas`，页面里那个 `<canvas id="canvas">` 不能改名。**预览每帧按模型自己的画布比例缩放矩阵**（`getCanvasWidth/Height` + `getScaleY()` 反推缩放系数），模型加载完成（`isComplete()`）后记录布局基准，再叠加缩放与平移，所以不同比例的模型都能完整装进画面。(7) 角色窗口宽度从 620 改成 1020、预览栏从 320 改成 420：舞台占 320 时列表只剩 300，状态文字会竖着换行、标签会叠字（`.status` 与 `.tag` 都要 `white-space:nowrap`）。**注意 SDK 在竖版画布下会强制 `setWidth(2.0)`**（模型永远撑满宽度、无法按比例适配），所以预览画布要保持非竖直（正方形或横向），否则自适应缩放会失效。画布用 `fitStage()` 按 `.stage-canvas` 可用空间的 `min(宽, 高)` 设为正方形像素尺寸并派发 `resize`，`ResizeObserver` 监听容器变化，`.stage-canvas` 加 `overflow:hidden`——否则它是 `position:relative` 的定位元素，会盖住后面的表情按钮。
+- **角色包模型配置修正（3.8.1）**。之前导出**每个**角色都失败，根因是校验规则本身写错了：**(a) Cubism 3 的 model3.json 表情条目里没有 `Value` 字段**（SDK 只读 `Name` 与 `File`，权重在 `.exp3.json` 里），3.8.1 却要求 `Value` 必须是 0–1 的数字，于是所有真实模型都被判「表情权重越界」。(b) 表情名可以是非 ASCII（mianyin 用的是「帽子」「星星眼」），名字正则只放 ASCII 会误杀。(c) **动作组名为空是合法的**——本机角色的 tapMotions 就是引用空组名（`HitAreaHead → {"": 1}`），不能按非法组名拒掉。(d) 纹理上限从 4096 提到 8192：mianyin 的纹理就是 8192×8192。现在导出与导入都先用 `normalizeModelSpec` 把越界的表情权重、动作速度、淡入淡出钳回区间、未知动作目标归为 `Any`，再把**修正后的**配置写进角色包；本来没问题的模型保持原文件字节不变（`correctedModelSpec` 比较 JSON 后决定是否重写）。
+- **回收站（3.8.1）**。新增 `portable/trash.mjs`：删除前记录原路径与目录内容指纹到 `run/trash.json`；窗口底部列出回收站，恢复时在 `~/.Trash` 里按「基名相同或基名 + 时间戳后缀」且指纹一致定位后移回原位。角色与资源共用一套账。指纹不一致（同名不同物）或废纸篓已清空时拒绝恢复并保留记录。
+
 ### 本机验收状态
 
-213 项测试、类型检查、`check:source`（385 个文件）、`npm run build`、`npm run test:app`、`npm run test:desktop`（含真实渲染）全部通过。角色窗口另用 Electron 直接加载 `portable/characters.html` 校验：列表、状态标签与动作按钮渲染正确，动作 URL（`companion://switch|export|import|remove|install|reveal`）与主进程的正则完全匹配。
+3.8.1 这一轮（2026-12-25 17:11 复验）：238 项测试、类型检查、`check:source`（393 个文件）、`npm run build`（产出 `release/DSH-Companion-3.8.1-arm64.zip`，SHA-256 `28f9b634…`）、`npm run test:app`（离线资源包）、`npm run test:desktop`（真实 Electron 窗口 + 真实渲染）全部通过。新增用例覆盖越界表情权重/动作速度/动作目标、超大纹理、非 Cubism 3 模型、坏包导出、中文目录名/模型文件名与目录名不同/CP437 乱码名/跳过无关文件/自动登记未列出 `.exp3.json`、动态表情标签（角色自己的表情名 + 占位名回落自带别名）、回收站记账与找回、保存映射后运行中会话即时生效（`a saved emotion map reaches the running peer without a reconnect`），以及**角色窗口**：真实导入完成后窗口仍可操作、取消导入后仍可操作、**Live2D 预览**（模型加载完成 `state=CompleteSetup`、URL 指向在用的角色，`/health` 的 `clients` 仍为 1，预览不占桌宠连接）、聊天标签与角色 `model3.json` 表情名一致、**点选表情在预览里演出**（`status().expression` 变化）、预览画布在 1020×700 与 860×520 两种窗口下都保持正方形且底边不越过表情按钮（`fitStage()` + ResizeObserver）、预览滚轮缩放/拖动平移/复位与「−」「＋」「复位」按钮（`window.CompanionPreview.view()` 断言 zoom 与 pan 变化后复位为 `{zoom:1, panX:0, panY:0}`）。另外用用户提供的真实包 `~/Downloads/ND22/小fa量贩·糖忧/【糖忧·小fa朵】动态皮套/糖忧·小fa朵.zip` 验证：导入后目录为 `糖忧·小fa朵`、模型 `甜兔.model3.json`、7 个表情（头饰/无脖/水印/猫耳/玩具/飞头/马尾），聊天提示列出这 7 个标签。**角色窗口的其余交互（搜索、排序、批量、表情列表预览、回收站恢复）仍待用户实机点一遍**。
 
-**已部署**：`~/Applications/DSH Companion.app` = 3.8.0（本机自签证书，未公证），替换掉了原来的 3.7.8；`/health` 返回 `clients:1, errors:0, desktop:connected`。替换流程见「3.7.9 记录」后的升级说明：按 bundle id 优雅退出 → `rm -rf` + `ditto` 原位替换 → `codesign --verify --strict --deep` → `open`。
+写这类窗口用例时注意：**不要每 50ms 就 `executeJavaScript` 轮询页面**，那会把渲染进程压得加载不出模型（表现为模型永远 `ready=false`）；隔 250ms 一次即可。页面脚本改完先用 `node --check` 过一遍语法——`portable/characters.html` 没有构建步骤，语法错会让整个列表空掉。
+3.8.0 那轮：213 项测试、类型检查、`check:source`、`npm run build`、`npm run test:app`、`npm run test:desktop`（含真实渲染）全部通过。角色窗口另用 Electron 直接加载 `portable/characters.html` 校验：列表、状态标签与动作按钮渲染正确，动作 URL（`companion://switch|export|import|remove|install|reveal`，3.8.1 起另有 `recover|forget|batch-remove|batch-export`）与主进程的正则完全匹配。
+
+**已部署**：`~/Applications/DSH Companion.app` = 3.8.1（含 Live2D 预览、动态表情标签与预览表情，本机自签证书，未公证），2026-12-25 17:11 已用本轮构建原位替换；`/health` 返回 `clients:1, errors:0, desktop:connected`，启动后 `run/model_dict.json` 已重写为带 `expressions` 的新格式（mianyin 为「帽子/星星眼/爱心/生气/眼泪/舌头」，heibaiMaoMao 为 15 个表情名）。替换流程见「3.7.9 记录」后的升级说明：按 bundle id 优雅退出 → `rm -rf` + `ditto` 原位替换 → `codesign --verify --strict --deep` → `open` → 查 `/health`。
 
 **本机网络限制**：`raw.githubusercontent.com` 与 `cdn.jsdelivr.net` 在本机不可达，公共角色资源在线下载必然失败。`api.github.com` 可达，可用 Git blobs API 取回同一 commit 的文件并按 `scripts/prepare-assets.mjs` 的目录约定（`<DSH-Assets>/<角色名>/<文件>` + 背景文件放根目录）拼出离线包。**离线包已装在 `~/Applications/DSH-Assets`**（应用会在 app 同级目录找它），所以「下载并安装」走本地、35ms 完成，不再依赖网络；`COMPANION_TEST_ASSETS=~/Applications/DSH-Assets npm run test:app` 也用它跑通。这不是代码回归，是环境限制。
 
 ### 留给 Codex 的可完善项
 
-1. **导入包的语义校验偏薄**：目前只校验结构与被引用文件是否齐全，没有校验 `model3.json` 里的动作/表情参数是否越界，也没有对纹理分辨率做限制。第三方来源的包可以在这一层再收紧。
-2. **导入的第三方角色没有表情映射**：导出的包带 `emotionMap`，但外部第三方包没有清单时回落成空 `emotionMap`，该角色不会有语义表情。可以考虑按表情文件名做保守推断，或在导入向导里让用户补一次映射。
-3. **窗口只做了增删查改的最小交互**：没有做角色预览图、排序、搜索、批量操作；删除也只有单角色。
-4. **删除走废纸篓但没有恢复入口**：角色窗口与存储管理窗口都只入废纸篓，没有从废纸篓恢复角色的路径。
-5. `release/` 里还留着 3.7.3–3.7.8 的历史 zip（约 2.1 GB），其中 3.7.3/3.7.4/3.7.7 在 GitHub 上没有对应 Release、删了不可恢复，所以本轮没有动；需要清理时由用户决定。
+3.8.0 那一轮列的五项缺口已在 3.8.1 全部补上（见上面「已实现的行为」）。接下来剩下的是：
+
+1. **实机验证 3.8.1 的角色窗口**：导入 `糖忧·小fa朵` 包后继续操作（切换/删除）、搜索、排序、批量删除/导出、点预览区下方的表情看演出、滚轮缩放与拖动平移后复位、聊天时直接看角色自己的表情标签是否生效、删除后从回收站恢复。**最新 3.8.1 构建已替换安装到 `~/Applications/DSH Companion.app`**（2026-12-25 17:11，`/health` 返回 `clients:1, errors:0, desktop:connected`），需由用户实机点过才算验收。
+2. **表情推断词表偏窄**：`inferEmotionMap` 只认 joy/anger/sadness/surprise/fear/disgust/smirk/neutral 这几组常见英文词与中文词。第三方角色若用别的命名（例如 `f01`、`exp_a`）就推不出情绪别名；聊天标签现在直接来自角色表情名（`exp_01` 这类占位名回落自带别名），如需给占位名补语义可按 Live2D 常见表情命名再扩一版。
+3. **回收站只覆盖角色与公共资源**：私人角色、`voice/` 下的声纹模型与分身/记忆不在账内；账本上限 200 条，超出后旧的记录被顶掉。`~/.Trash` 被清空后条目只提示找不到，不会自动清理记录。
+4. **批量操作只做了删除与导出**：批量导入、批量下载公共角色还没有。
+5. `release/` 里仅存本地的 12 个历史 zip（3.6.1–3.6.6、3.7.0–3.7.4、3.7.7，约 1.63 GB）**不要随手删**：GitHub 上没有对应 Release，删了不可恢复。需要清理时由用户决定。
 
 
 ## 3.7.9 记录（2026-12-23）
@@ -100,7 +115,7 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-0. **先接当前这摊**：3.8.0 的角色管理窗口已实现、已验证、已部署，改动**未提交**留在工作区（清单见「当前任务 → 工作区现状」）。Codex 接续时先读那一节，再按「留给 Codex 的可完善项」继续；**提交与否由用户决定**，不要自行 `git add -A`。
+0. **先接当前这摊**：3.8.0 已提交发布（`b8492f8`）；补齐五项缺口的 3.8.1 改动**未提交**留在工作区（清单见「当前任务 → 工作区现状」）。Codex 接续时先读那一节，再按「留给 Codex 的可完善项」继续；**提交与否由用户决定**，不要自行 `git add -A`。
 1. **后续发版时同步 npm 与 tap**：版本号与 `CHANGELOG.md` 更新后推送到 `main` 即自动构建并发布；`publish-npm` 会在 Release 之后自动发 npm 包（走 OIDC，仓库无凭据），`Update the Homebrew tap` 会用部署密钥直接推 cask，两者都无需人工操作。若只想补发 npm（例如改了 `npm/` 目录），在 Actions 的 Release 页手动运行并勾选 `npm_only`，不需要 macOS 构建机。若 npm 网页上的 Trusted Publisher 登记被误删，npm 发布会失败；重建入口是包设置页的 Trusted Publisher 区域，填 `shadeyang` / `dsh-companion` / `release.yml`。
 2. 后续发版：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main` 即自动构建并发布；只有需要重建已发布版本时才推送 `v<版本>` 标签。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换 Release 资产并更新说明。
 3. 首次自动发布时，`.github/workflows/ci.yml` 在 4d78de5 上的 `test` 作业因 GitHub macOS arm64 运行器容量不足排队 15 分钟后被取消（同提交在 Release 工作流的测试已通过）；已把 CI 与 Release 的测试作业改到 `ubuntu-latest`（提交 `71634d0`，CI 通过；Release `plan` 检测到 v3.7.5 已发布并跳过构建）。若后续 CI 失败，先看是否是依赖或脚本问题，macOS 排队只影响 `build` 作业。

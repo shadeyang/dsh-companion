@@ -10,6 +10,7 @@ import { updateModelConfig } from '../../../WebSDK/src/lappdefine';
 import { LAppDelegate } from '../../../WebSDK/src/lappdelegate';
 import { initializeLive2D } from '@cubismsdksamples/main';
 import { saveModel,modelPrefs } from '@/utils/pet-settings';
+import { parseModelUrl } from '@/utils/model-url';
 import { useMode } from '@/context/mode-context';
 
 interface UseLive2DModelProps {
@@ -25,34 +26,6 @@ interface Position {
 // Thresholds for tap vs drag detection
 const TAP_DURATION_THRESHOLD_MS = 200; // Max duration for a tap
 const DRAG_DISTANCE_THRESHOLD_PX = 5; // Min distance to be considered a drag
-
-function parseModelUrl(url: string): { baseUrl: string; modelDir: string; modelFileName: string } {
-  try {
-    const urlObj = new URL(url);
-    const { pathname } = urlObj;
-
-    const lastSlashIndex = pathname.lastIndexOf('/');
-    if (lastSlashIndex === -1) {
-      throw new Error('Invalid model URL format');
-    }
-
-    const fullFileName = pathname.substring(lastSlashIndex + 1);
-    const modelFileName = fullFileName.replace('.model3.json', '');
-
-    const secondLastSlashIndex = pathname.lastIndexOf('/', lastSlashIndex - 1);
-    if (secondLastSlashIndex === -1) {
-      throw new Error('Invalid model URL format');
-    }
-
-    const modelDir = pathname.substring(secondLastSlashIndex + 1, lastSlashIndex);
-    const baseUrl = `${urlObj.protocol}//${urlObj.host}${pathname.substring(0, secondLastSlashIndex + 1)}`;
-
-    return { baseUrl, modelDir, modelFileName };
-  } catch (error) {
-    console.error('Error parsing model URL:', error);
-    return { baseUrl: '', modelDir: '', modelFileName: '' };
-  }
-}
 
 export const useLive2DModel = ({
   modelInfo,
@@ -88,11 +61,11 @@ export const useLive2DModel = ({
       prevModelUrlRef.current = currentUrl;
 
       try {
-        const { baseUrl, modelDir, modelFileName } = parseModelUrl(currentUrl);
+        const location = parseModelUrl(currentUrl);
 
-        if (baseUrl && modelDir) {
+        if (location) {
           (window as any).__companionModel = modelInfo.name;
-          updateModelConfig(baseUrl, modelDir, modelFileName, modelPrefs(modelInfo.name).scale ?? Number(modelInfo.kScale));
+          updateModelConfig(location.baseUrl, location.modelDir, location.modelFileName, modelPrefs(modelInfo.name).scale ?? Number(modelInfo.kScale));
 
           setTimeout(() => {
             if ((window as any).LAppLive2DManager?.releaseInstance) {

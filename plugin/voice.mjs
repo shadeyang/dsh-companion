@@ -18,7 +18,7 @@ const aliases = new Map(
   Object.entries(groups).flatMap(([k, v]) => [k, ...v.split(' ')].map((x) => [x, k])),
 )
 const token =
-  /[`]{3}[\s\S]*?(?:[`]{3}|$)|`[^`\n]*(?:`|$)|\[[^\]\n]*\]\([^\n)]*\)|[\[【［][ \t]*([\p{L}_0-9-]{1,28})[ \t]*[\]】］](?!\()[ \t]*/gu
+  /[`]{3}[\s\S]*?(?:[`]{3}|$)|`[^`\n]*(?:`|$)|\[[^\]\n]*\]\([^\n)]*\)|[\[【［][ \t]*([\p{L}\p{N}_][\p{L}\p{N}_.-]{0,62})[ \t]*[\]】］](?!\()[ \t]*/gu
 function tags(text, map) {
   const out = []
   for (const m of text.matchAll(token)) {
@@ -402,11 +402,16 @@ export class VoiceStream {
         const emotion = Object.entries(this.model?.emotionMap || {}).find(
           ([, index]) => index === expressions.at(-1),
         )?.[0]
-        const rate = /^(joy|smile|excited|happy|surprise|laugh)$/.test(emotion)
-          ? 1.035
-          : /^(sad|sadness|cry|fear|shy|sleepy|tears)$/.test(emotion)
-            ? 0.955
-            : 1
+        const rate =
+          /^(joy|love|smile|stars|happy|excited|laugh|surprise|surprised|开心|高兴|喜悦|爱心|喜欢|微笑|大笑|兴奋|星星眼|惊喜|惊讶)$/.test(
+            emotion,
+          )
+            ? 1.035
+            : /^(sad|sadness|cry|crying|tears|fear|shy|sleepy|tired|难过|伤心|悲伤|哭|哭泣|眼泪|害怕|紧张|害羞|困倦)$/.test(
+                  emotion,
+                )
+              ? 0.955
+              : 1
         packet.speech_rate = this.continuous ? 1 : rate
         if (this.natural && (await this.naturalSpeech(spoken, packet))) return
         let data = { audio: null, volumes: [], slice_length: 20 }

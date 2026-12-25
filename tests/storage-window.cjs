@@ -30,6 +30,7 @@ module.exports = async (home, resources) => {
     },
     './window-layer': { setCompanionLayer() {} },
     '../../../portable/storage.mjs': await import('../portable/storage.mjs'),
+    '../../../portable/trash.mjs': await import('../portable/trash.mjs'),
   }
   const src = readFileSync('desktop/src/main/storage.ts', 'utf8')
   const compiled = ts.transpileModule(src, {

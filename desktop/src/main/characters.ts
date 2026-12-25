@@ -13,7 +13,15 @@ import {
   reservedNames,
   writeModelDict,
 } from '../../../portable/characters.mjs';
-import { exportCharacter, importCharacter, peekPackageName } from '../../../portable/character-package.mjs';
+import {
+  exportCharacter,
+  expressionsOf,
+  importCharacter,
+  listImported,
+  peekPackageName,
+  writeImported,
+} from '../../../portable/character-package.mjs';
+import { forget, list, record, restore } from '../../../portable/trash.mjs';
 import { setCompanionLayer } from './window-layer';
 
 const sizeOf = promisify(execFile);
@@ -28,12 +36,21 @@ type Row = {
   previous: boolean;
   bytes: number;
   locked: string;
+  expressions: { name: string; file: string }[];
+};
+
+type Trashed = {
+  id: string;
+  kind: string;
+  label: string;
+  stamp: number;
 };
 
 type Options = {
   available: () => boolean;
   install: (name: string) => Promise<{ ok: boolean; error?: string }>;
   switchTo: (name: string) => void;
+  preview?: { bundle: string; core: string };
 };
 
 let panel: BrowserWindow | undefined;
@@ -43,6 +60,21 @@ let lastExport = '';
 // The install flow and the renderer both change the character set behind this window.
 export function refreshCharacters(): void {
   void reload();
+}
+
+type CharacterModel = { name: string; url: string; emotionMap?: Record<string, number> };
+
+// The list no longer shows a still frame: the window renders the model itself,
+// so only the expression list is read from the model description.
+function details(root: string, row: { model: CharacterModel; installed: boolean }) {
+  const empty = { expressions: [] as { name: string; file: string }[] };
+  if (!row.installed) return empty;
+  try {
+    const spec = JSON.parse(readFileSync(join(root, 'assets', row.model.url), 'utf8'));
+    return { expressions: expressionsOf(spec) };
+  } catch {
+    return empty;
+  }
 }
 
 async function inventory(root: string, payload: string): Promise<Row[]> {
@@ -77,6 +109,7 @@ async function inventory(root: string, payload: string): Promise<Row[]> {
           : row.previous
             ? '有待恢复的旧版本，已保护。'
             : '',
+        ...details(root, row as { model: CharacterModel; installed: boolean }),
       };
     }),
   );
@@ -94,10 +127,10 @@ export async function openCharacters(root: string, payload: string, options: Opt
     return;
   }
   const window = (panel = new BrowserWindow({
-    width: 560,
-    height: 620,
-    minWidth: 460,
-    minHeight: 420,
+    width: 1020,
+    height: 700,
+    minWidth: 860,
+    minHeight: 520,
     show: false,
     skipTaskbar: true,
     maximizable: false,
@@ -109,11 +142,21 @@ export async function openCharacters(root: string, payload: string, options: Opt
   const file = join(payload, 'characters.html');
   const page = window.webContents;
   let rows: Row[] = [];
-  let pending = false;
+  let trashed: Trashed[] = [];
+  let activeName = '';
 
   const refresh = async (message = '') => {
     try {
       rows = await inventory(root, payload);
+      activeName = rows.find((row) => row.active)?.name || '';
+      trashed = list(root)
+        .filter((entry) => entry.kind === 'character')
+        .map((entry) => ({
+          id: entry.id,
+          kind: entry.kind,
+          label: entry.label,
+          stamp: entry.stamp,
+        }));
     } catch {
       rows = [];
       message = '无法确认角色目录，请稍后重试。';
@@ -121,40 +164,49 @@ export async function openCharacters(root: string, payload: string, options: Opt
     if (!window.isDestroyed())
       await page
         .executeJavaScript(
-          'window.showCharacters(' + JSON.stringify(rows) + ',' + JSON.stringify(message) + ')',
+          'window.showCharacters(' +
+            JSON.stringify(rows) +
+            ',' +
+            JSON.stringify(message) +
+            ',' +
+            JSON.stringify(trashed) +
+            ')',
         )
         .catch(() => {});
   };
   reload = refresh;
 
+  // Progress must not look like the end of the action: the page keeps its
+  // own lock until the final refresh arrives.
+  const progress = (text: string) => {
+    if (window.isDestroyed()) return;
+    void page.executeJavaScript('window.showNotice(' + JSON.stringify(text) + ')').catch(() => {});
+  };
+
   const act = async (url: URL) => {
     const op = url.hostname;
     const name = url.searchParams.get('name') || '';
     const row = rows.find((item) => item.name === name);
-    if (op === 'reveal') {
-      if (lastExport) shell.showItemInFolder(lastExport);
-      return;
-    }
-    if (op === 'install') {
-      if (!row) return refresh('角色已变化，请刷新后重试。');
-      if (!options.available()) return refresh('角色资源正在更新，请稍后再试。');
-      await refresh('正在下载并安装 ' + name + '…');
-      const result = await options.install(name);
-      return refresh(
-        result.ok
-          ? name + ' 已就绪，角色与动作文件已校验。'
-          : '下载未完成：' + (result.error || '请检查网络或镜像设置后重试。'),
-      );
-    }
-    if (op === 'switch') {
-      if (!row?.installed) return refresh('该角色尚未安装。');
-      if (!options.available()) return refresh('角色资源正在更新，请稍后再试。');
-      options.switchTo(name);
-      return refresh('已切换到 ' + name + '。');
-    }
     let notice = '';
     try {
-      if (op === 'export') {
+      if (op === 'reveal') {
+        if (lastExport) shell.showItemInFolder(lastExport);
+        return refresh();
+      }
+      if (op === 'install') {
+        if (!row) throw Error('角色已变化，请刷新后重试。');
+        if (!options.available()) throw Error('角色资源正在更新，请稍后再试。');
+        progress('正在下载并安装 ' + name + '…');
+        const result = await options.install(name);
+        notice = result.ok
+          ? name + ' 已就绪，角色与动作文件已校验。'
+          : '下载未完成：' + (result.error || '请检查网络或镜像设置后重试。');
+      } else if (op === 'switch') {
+        if (!row?.installed) throw Error('该角色尚未安装。');
+        if (!options.available()) throw Error('角色资源正在更新，请稍后再试。');
+        options.switchTo(name);
+        notice = '已切换到 ' + name + '。';
+      } else if (op === 'export') {
         if (!row?.installed) throw Error('该角色尚未安装。');
         const result = await dialog.showSaveDialog(window, {
           title: '导出角色',
@@ -162,7 +214,7 @@ export async function openCharacters(root: string, payload: string, options: Opt
           filters: [{ name: 'ZIP', extensions: ['zip'] }],
           properties: ['createDirectory', 'showOverwriteConfirmation'],
         });
-        if (result.canceled || !result.filePath) return;
+        if (result.canceled || !result.filePath) return refresh();
         const exported = await exportCharacter({
           dir: characterRoot(root, row.model),
           name: row.name,
@@ -178,7 +230,7 @@ export async function openCharacters(root: string, payload: string, options: Opt
           filters: [{ name: '角色包', extensions: ['zip'] }],
           properties: ['openFile'],
         });
-        if (result.canceled || !result.filePaths.length) return;
+        if (result.canceled || !result.filePaths.length) return refresh();
         const file = result.filePaths[0];
         const name = await peekPackageName(file);
         const existing = rows.find((item) => item.name === name);
@@ -191,7 +243,7 @@ export async function openCharacters(root: string, payload: string, options: Opt
             cancelId: 0,
             defaultId: 1,
           });
-          if (response !== 1) return;
+          if (response !== 1) return refresh();
         } else if (existing) {
           const { response } = await dialog.showMessageBox(window, {
             type: 'warning',
@@ -201,8 +253,20 @@ export async function openCharacters(root: string, payload: string, options: Opt
             cancelId: 0,
             defaultId: 1,
           });
-          if (response !== 1) return;
-          await shell.trashItem(characterInstallDir(root, existing.model));
+          if (response !== 1) return refresh();
+          const dir = characterInstallDir(root, existing.model);
+          const entry = await record(root, {
+            kind: 'character',
+            label: existing.name,
+            path: dir,
+            meta: { model: existing.model },
+          });
+          try {
+            await shell.trashItem(dir);
+          } catch (error) {
+            await forget(root, entry.id);
+            throw error;
+          }
         }
         const imported = await importCharacter({
           zip: file,
@@ -220,14 +284,106 @@ export async function openCharacters(root: string, payload: string, options: Opt
           (imported.copied ? '名称与公共角色冲突，已使用副本名。' : '');
       } else if (op === 'remove') {
         if (!row?.installed) throw Error('该角色尚未安装。');
-        if (row.source === 'local') throw Error('私人角色不在此处清理，请手动移出角色目录。');
         if (row.locked) throw Error(row.locked);
-        await shell.trashItem(characterInstallDir(root, row.model));
+        if (row.source === 'local') {
+          const { response } = await dialog.showMessageBox(window, {
+            type: 'warning',
+            message: '删除私人角色 ' + row.name + '？',
+            detail: '私人角色不能重新下载。删除后只能从回收站恢复。',
+            buttons: ['取消', '删除'],
+            cancelId: 0,
+            defaultId: 0,
+          });
+          if (response !== 1) return refresh();
+        }
+        const dir = characterInstallDir(root, row.model);
+        const entry = await record(root, {
+          kind: 'character',
+          label: row.name,
+          path: dir,
+          meta: { model: row.model },
+        });
+        try {
+          await shell.trashItem(dir);
+        } catch (error) {
+          await forget(root, entry.id);
+          throw error;
+        }
         await forgetImported(root, row.name);
         await syncModelDict(root, payload);
-        notice = '已将角色 ' + row.name + ' 移入废纸篓。公共角色可以重新下载。';
+        notice =
+          '已将角色 ' +
+          row.name +
+          ' 移入废纸篓，可在回收站恢复。' +
+          (row.source === 'local' ? '' : '公共角色可以重新下载。');
+      } else if (op === 'recover') {
+        const entry = await restore(root, name);
+        if (entry.meta?.model) await rememberImported(root, entry.meta.model);
+        await syncModelDict(root, payload);
+        notice = '已从废纸篓恢复角色 ' + entry.label + '。';
+      } else if (op === 'forget') {
+        await forget(root, name);
+        notice = '已移除该回收站记录，废纸篓里的文件不受影响。';
+      } else if (op === 'batch-remove') {
+        const names = JSON.parse(url.searchParams.get('names') || '[]');
+        if (!Array.isArray(names) || !names.length) throw Error('请先选择角色。');
+        const removed: string[] = [];
+        const skipped: string[] = [];
+        for (const item of names) {
+          const target = rows.find((entry) => entry.name === item);
+          if (!target?.installed || target.source === 'local' || target.locked) {
+            skipped.push(item);
+            continue;
+          }
+          const dir = characterInstallDir(root, target.model);
+          const entry = await record(root, {
+            kind: 'character',
+            label: target.name,
+            path: dir,
+            meta: { model: target.model },
+          });
+          try {
+            await shell.trashItem(dir);
+          } catch (error) {
+            await forget(root, entry.id);
+            throw error;
+          }
+          await forgetImported(root, target.name);
+          removed.push(target.name);
+        }
+        await syncModelDict(root, payload);
+        notice =
+          '已移入废纸篓 ' +
+          removed.length +
+          ' 个角色' +
+          (skipped.length ? '，跳过 ' + skipped.length + ' 个' : '') +
+          '。可在回收站恢复。';
+      } else if (op === 'batch-export') {
+        const names = JSON.parse(url.searchParams.get('names') || '[]');
+        if (!Array.isArray(names) || !names.length) throw Error('请先选择角色。');
+        const picked = names
+          .map((item) => rows.find((entry) => entry.name === item))
+          .filter((entry) => entry?.installed);
+        if (!picked.length) throw Error('选中的角色都尚未安装。');
+        const picked_dir = await dialog.showOpenDialog(window, {
+          title: '选择导出目录',
+          properties: ['openDirectory', 'createDirectory'],
+        });
+        if (picked_dir.canceled || !picked_dir.filePaths.length) return refresh();
+        const target_dir = picked_dir.filePaths[0];
+        let exported = 0;
+        for (const target of picked) {
+          await exportCharacter({
+            dir: characterRoot(root, target.model),
+            name: target.name,
+            out: join(target_dir, 'DSH-Character-' + target.name + '.zip'),
+            model: target.model,
+          });
+          exported++;
+        }
+        notice = '已导出 ' + exported + ' 个角色到 ' + target_dir + '。';
       } else {
-        return;
+        return refresh();
       }
     } catch (error) {
       notice = error instanceof Error ? error.message : '操作失败，请稍后重试。';
@@ -235,31 +391,44 @@ export async function openCharacters(root: string, payload: string, options: Opt
     await refresh(notice);
   };
 
+  // The active character can change from the menu bar or a running turn, so
+  // watch the record the plugin writes and refresh the list when it moves.
+  const watcher = setInterval(() => {
+    try {
+      const name = JSON.parse(readFileSync(join(root, 'run/active-pet.json'), 'utf8')).name;
+      if (name !== activeName) void refresh();
+    } catch {}
+  }, 1500);
   window.once('closed', () => {
+    clearInterval(watcher);
     if (panel === window) panel = undefined;
   });
   page.on('will-navigate', (e) => e.preventDefault());
+  // Actions run one after another. A request that arrives while another one is
+  // running waits its turn instead of being dropped, so the page always gets
+  // an answer for what it asked.
+  let chain: Promise<void> = Promise.resolve();
   page.setWindowOpenHandler(({ url }) => {
     if (
-      !pending &&
-      page.getURL() === pathToFileURL(file).href &&
-      /^companion:\/\/(install|switch|export|import|remove|reveal)\b/.test(url)
+      page.getURL().split(/[?#]/)[0] === pathToFileURL(file).href &&
+      /^companion:\/\/(install|switch|export|import|remove|reveal|recover|forget|batch-remove|batch-export)\b/.test(
+        url,
+      )
     ) {
-      pending = true;
-      setImmediate(
-        () =>
-          void act(new URL(url))
-            .catch(() => {})
-            .finally(() => {
-              pending = false;
-            }),
-      );
+      chain = chain.then(() => act(new URL(url))).catch(() => {});
     }
     return { action: 'deny' };
   });
   window.on('show', () => void refresh());
   try {
-    await window.loadFile(file);
+    // The page renders the selected model itself, so it needs the preview
+    // bundle and the Cubism core that the pet window uses.
+    await window.loadFile(
+      file,
+      options.preview
+        ? { query: { bundle: options.preview.bundle, core: options.preview.core } }
+        : undefined,
+    );
     await refresh();
     if (!window.isDestroyed()) window.show();
   } catch {

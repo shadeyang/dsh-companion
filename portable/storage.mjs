@@ -7,6 +7,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { readPreference, writePreference } from '../plugin/approval-mode.mjs'
 import { selectedVoice, naturalPath, ready } from '../plugin/natural-settings.mjs'
 import { catalog } from './characters.mjs'
+import { forget, record } from './trash.mjs'
 const sizeOf = promisify(execFile)
 const prefs = (root) => join(root, 'voice', 'removed.json')
 const info = (path) => lstatSync(path, { throwIfNoEntry: false })
@@ -173,10 +174,19 @@ export async function moveResources(root, payload, selection, inventoryRows, tra
     const tracked = ['asr', 'tts'].includes(id)
     const before = omitted(root, id)
     if (tracked) setOmitted(root, id, true)
+    let entry
     try {
+      const original = inventoryRows.find((r) => r.id === id)
+      entry = await record(root, {
+        kind: 'resource',
+        label: original?.label || id,
+        path,
+        meta: { id },
+      })
       await trash(path)
       moved.push(id)
     } catch {
+      if (entry) await forget(root, entry.id).catch(() => {})
       if (tracked) setOmitted(root, id, before)
       throw Error('已移入废纸篓 ' + moved.length + ' 项，其余资源未移动。')
     }

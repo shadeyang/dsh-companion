@@ -5,6 +5,7 @@ import {
   prepareCharacters,
   ensureBackground,
   installCharacter,
+  rememberActive,
 } from '../../../portable/characters.mjs';
 import { openStorage } from './storage';
 import { openCharacters, refreshCharacters } from './characters';
@@ -25,6 +26,23 @@ import { setCompanionLayer } from './window-layer';
 
 type View = { title: string; detail: string; value?: number; done?: boolean; retry?: boolean };
 const payload = join(process.resourcesPath, 'companion');
+// The character window renders the selected model itself. It loads the preview
+// bundle from the app and the Cubism core that the pet window uses.
+const previewPaths = () => ({
+  bundle: app.isPackaged
+    ? join(process.resourcesPath, 'app.asar', 'out', 'preview', 'preview.js')
+    : join(__dirname, '..', 'preview', 'preview.js'),
+  core: app.isPackaged
+    ? join(
+        process.resourcesPath,
+        'app.asar.unpacked',
+        'out',
+        'renderer',
+        'libs',
+        'live2dcubismcore.js',
+      )
+    : join(__dirname, '..', 'renderer', 'libs', 'live2dcubismcore.js'),
+});
 const home = app.getPath('home');
 export const portableRoot = join(home, '.dsh-companion');
 const offline = join(dirname(dirname(dirname(process.resourcesPath))), 'DSH-Voice');
@@ -322,6 +340,10 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
   ];
 }
 function switchRole(name: string) {
+  // The plugin records the active character when it configures the session,
+  // which only happens on the next turn. Write it here as well so the
+  // character window does not show the previous character as in use.
+  rememberActive(portableRoot, name);
   for (const win of BrowserWindow.getAllWindows()) {
     if (
       win.isDestroyed() ||
@@ -330,12 +352,14 @@ function switchRole(name: string) {
       continue;
     win.webContents.send('switch-character', name + '.yaml');
   }
+  refreshCharacters();
 }
 function openCharacterManager() {
   void openCharacters(portableRoot, payload, {
     available: () => !task && !storageBusy && !closing,
     install: (name) => chooseRole(name),
     switchTo: (name) => switchRole(name),
+    preview: previewPaths(),
   });
 }
 async function chooseRole(name: string): Promise<{ ok: boolean; error?: string }> {

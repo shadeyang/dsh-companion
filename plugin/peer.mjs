@@ -134,9 +134,17 @@ export class Peer {
     this.anonymous = target === UNKNOWN ? uid : null
     this.send('speaker-session', { history_uid: uid, messages, text: typed })
   }
+  refreshCharacter() {
+    const next = this.assets.characters.find((c) => c.name === this.character.name)
+    if (next && JSON.stringify(next.model) !== JSON.stringify(this.character.model))
+      this.character = next
+  }
   configure() {
     const { model, name } = this.character
-    if (this.streaming) rememberCharacter(this.root, name)
+    // The active character changes on connect and on switch, not per turn.
+    // Record it here so the desktop and the character window agree with the
+    // session even before the next reply starts.
+    rememberCharacter(this.root, name)
     this.send('set-model-and-conf', {
       model_info: model,
       conf_name: name,
@@ -316,6 +324,7 @@ export class Peer {
     }
   }
   turn(input) {
+    this.refreshCharacter()
     const submitted = new Date().toISOString()
     this.cancelVoice()
     if (!input.proactive && !input.push) this.schedule?.touch(this)

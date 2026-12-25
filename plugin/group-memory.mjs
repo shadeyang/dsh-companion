@@ -28,7 +28,7 @@ const filler =
 const clean = (text) => (typeof text === 'string' ? text.trim() : '')
 const replyText = (text) =>
   clean(text)
-    .replace(/\[[\p{L}\d_ -]{1,24}\]/gu, '')
+    .replace(/[\[【［][ \t]*[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,62}[ \t]*[\]】］]/gu, '')
     .replace(/[\n\r\t]+/g, ' ')
     .trim()
 function kindOf(text) {

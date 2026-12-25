@@ -4,8 +4,11 @@ import { personaText } from '../plugin/soul.mjs'
 import { UNKNOWN } from '../plugin/speakers.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { EventEmitter } from 'node:events'
+import { Peer } from '../plugin/peer.mjs'
 import { assets } from '../plugin/assets.mjs'
 import { presentation, Segments } from '../plugin/voice.mjs'
 import { createExpressionGuide, turnCharacters, expressionGuide } from '../plugin/expressions.mjs'
@@ -35,6 +38,37 @@ test('every advertised tag comes from the current Live2D character and reaches i
   }
   turnCharacters.delete(session)
   assert.equal(expressionGuide({ emotionMap: { 'bad]instruction': 0 } }), '')
+})
+
+test('the chat tags of a character with its own expression names are those expressions', () => {
+  const model = {
+    expressions: ['love', 'shy', 'cry', 'surprised', '星星眼'],
+    emotionMap: { love: 0, shy: 1, cry: 2, surprised: 3, 星星眼: 4, joy: 0 },
+  }
+  const text = expressionGuide(model)
+  assert.deepEqual(
+    [...text.split('例如')[0].matchAll(/\[([\p{L}\p{N}_.-]+)\]/gu)].map((m) => m[1]),
+    ['love', 'shy', 'cry', 'surprised', '星星眼'],
+  )
+  assert(!text.includes('[joy]'))
+  assert.match(text, /\[cry\]刚才还替你捏了把汗，\[surprised\]/)
+
+  const generic = {
+    expressions: ['exp_01', 'exp_02'],
+    emotionMap: { exp_01: 0, exp_02: 1, neutral: 0, joy: 1 },
+  }
+  const stock = expressionGuide(generic)
+  assert.match(stock, /\[neutral\]、\[joy\]/)
+  assert(!stock.includes('[exp_01]'))
+
+  const found = []
+  const pieces = new Segments(
+    { emotionMap: model.emotionMap },
+    (part) => found.push(...part.expressions),
+  )
+  for (const ch of '[星星眼]好呀[shy]。') pieces.push(ch)
+  pieces.push('', true)
+  assert.deepEqual(found, [4, 1])
 })
 
 test('Chinese display names are understood in the middle of a sentence', () => {
@@ -148,4 +182,45 @@ test('one opening tag supports multiple changes, including after inline code and
     [m.surprise, m.joy],
   )
   assert.equal(replyActions('[neutral]正在处理，请稍候。', model, {}).expression_cues, undefined)
+})
+
+test('a saved emotion map reaches the running peer without a reconnect', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'companion-map-'))
+  mkdirSync(join(root, 'run'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  let map = { joy: 0, love: 1 }
+  const live = {
+    get characters() {
+      return [
+        {
+          name: 'Mao',
+          filename: 'Mao.yaml',
+          model: {
+            name: 'Mao',
+            url: '/live2d-models/Mao/Mao.model3.json',
+            emotionMap: { ...map },
+          },
+          speaker: { name: 'Mao' },
+        },
+      ]
+    },
+  }
+  const ws = Object.assign(new EventEmitter(), { readyState: 1, send() {} })
+  const peer = new Peer(ws, {
+    root,
+    ctx: new EventEmitter(),
+    assets: live,
+    choice: { selected: {} },
+    stats: { errors: 0 },
+  })
+  t.after(() => peer.dialogue.close())
+  assert.deepEqual(peer.character.model.emotionMap, { joy: 0, love: 1 })
+  map = { love: 3 }
+  peer.refreshCharacter()
+  assert.deepEqual(peer.character.model.emotionMap, { love: 3 })
+  const found = []
+  const pieces = new Segments(peer.character.model, (p) => found.push(...p.expressions))
+  for (const ch of '[love]好。') pieces.push(ch)
+  pieces.push('', true)
+  assert.deepEqual(found, [3])
 })

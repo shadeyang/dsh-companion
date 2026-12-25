@@ -206,6 +206,7 @@ app
     await require('./caption-line.cjs')(page, run, until)
     await require('./approval-card.cjs')(win)
     await require('./storage-window.cjs')(home, resources)
+    await require('./characters-window.cjs')(home, resources, port)
     await require('./history-window.cjs')(resources)
     win.destroy()
     app.exit(0)

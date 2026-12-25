@@ -25,6 +25,10 @@ button:disabled{opacity:.4;cursor:default}
 button.primary{background:#a9dcff;color:#142837;font-weight:550}
 button.confirm{background:#ffb5a5;color:#37221d}
 label button{font-size:12px}
+.trash{margin:14px 0 4px;padding:12px 14px;background:#ffffff06;border-radius:10px;border:1px solid #ffffff10}
+.trash h2{margin:0 0 8px;font-size:13px;font-weight:600;color:#dbe2ec}
+.trash .line{display:flex;align-items:center;gap:10px;padding:5px 0}
+.trash .line span{flex:1;color:#b8bec9;font-size:12px}
 footer{border-top:1px solid #ffffff13;background:#1b1d21;padding-top:13px}
 nav{display:flex;gap:9px;align-items:center;margin-top:12px}
 #size{margin-right:auto;font-size:13px;font-variant-numeric:tabular-nums}
@@ -40,7 +44,7 @@ nav{display:flex;gap:9px;align-items:center;margin-top:12px}
 const get=id=>document.getElementById(id)
 const fmt=n=>n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':Math.ceil(n/1024)+' KB'
 const note=get('info').textContent
-let selected=[], rows=[], review=false,busy=false
+let selected=[], rows=[], trashed=[], review=false,busy=false
 function send(op,ids){
  if(busy)return
  busy=true
@@ -62,7 +66,7 @@ function draw(message=''){
  }
  get('close').textContent=review?'返回':'关闭'
  get('info').className=review?'alert':''
- get('info').textContent=message||(review?'仅将以下资源移入废纸篓。清倒废纸篓后才会释放磁盘空间，恢复使用时可能需要重新下载。':note)
+ get('info').textContent=message||(review?'仅将以下资源移入废纸篓，可在回收站恢复。清倒废纸篓后才会释放磁盘空间，恢复使用时可能需要重新下载。':note)
  submit.textContent=review?'移入废纸篓':'检查选择'
  submit.className=review?'primary confirm':'primary'
  submit.disabled=busy||!chosen.length
@@ -90,9 +94,28 @@ function draw(message=''){
   label.append(body,size);list.append(label)
  }
  if(!rows.length)list.textContent='暂时没有可管理的资源。'
+ if(trashed.length){
+  const box=document.createElement('div')
+  box.className='trash'
+  const title=document.createElement('h2')
+  title.textContent='回收站'
+  box.append(title)
+  for(const entry of trashed){
+   const line=document.createElement('div')
+   line.className='line'
+   const text=document.createElement('span')
+   text.textContent=entry.label+' · '+new Date(entry.stamp).toLocaleString('zh-CN')
+   const back=document.createElement('button')
+   back.textContent='恢复'
+   back.onclick=()=>send('recover',[entry.id])
+   line.append(text,back)
+   box.append(line)
+  }
+  list.append(box)
+ }
 }
 get('close').onclick=()=>{if(review&&!busy){review=false;draw()}else window.close()}
 get('submit').onclick=()=>{if(review)send('remove',selected);else{review=true;draw();get('list').scrollTop=0}}
-window.showResources=(items,message)=>{busy=false;rows=items;review=false;selected=[];draw(message)}
+window.showResources=(items,message,trash)=>{busy=false;rows=items;trashed=trash||[];review=false;selected=[];draw(message)}
 document.onkeydown=e=>{if(e.key==='Escape')get('close').click()}
 </script></body></html>
