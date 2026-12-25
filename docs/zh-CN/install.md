@@ -8,7 +8,7 @@
 
 - 在「关于本机」确认使用 Apple 芯片，系统为 macOS 13 或更高版本。当前构建脚本只支持 `arm64`。
 - 从 [DeepSeek 官方下载页](https://deepseek.com/download/)获取 **DeepSeek Harness** 桌面端。将 `DeepSeek Harness.app` 放在 `/Applications` 或 `~/Applications`，保留原文件名。
-- 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.7.9，已测试 DSH 0.3.0-rc.4。
+- 打开 DSH，完成登录或服务商配置，发送一条消息并确认能得到回复。首次启动会生成桌宠加载插件所需的桌面配置。本文对应 Companion 3.8.0，已测试 DSH 0.3.0-rc.4。
 
 ## 在线安装
 
@@ -44,7 +44,7 @@ npm install -g @shadeyang/dsh-companion
 
 ```sh
 dsh-companion install
-dsh-companion install --release 3.7.9   # 安装指定版本
+dsh-companion install --release 3.8.0   # 安装指定版本
 ```
 
 **签名与公证状态与直接下载一致。** 两种方式拿到的都是 ad-hoc 临时签名、未经 Developer ID 签名和 Apple 公证的构建，首次打开可能被 macOS 拦截。确认来源可靠且校验和一致后，在「系统设置 → 隐私与安全性」选择「仍要打开」。不要关闭 Gatekeeper 或系统完整性保护。Homebrew 会在安装时校验 SHA-256，npm 安装器也会校验发布方给出的同一个值。

@@ -8,7 +8,7 @@ Start with step 1. If the [Releases](https://github.com/shadeyang/dsh-companion/
 
 - In About This Mac, confirm you have Apple silicon and macOS 13 or later. The build script targets `arm64` only.
 - Download **DeepSeek Harness** for desktop from [DeepSeek](https://www.deepseek.com/en/download/). Keep the name `DeepSeek Harness.app` and put it in `/Applications` or `~/Applications`.
-- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.7.9 was tested with DSH 0.3.0-rc.4.
+- Launch DSH, sign in or configure a provider and send a test message. The first launch creates the desktop profile needed by the plugin. Companion 3.8.0 was tested with DSH 0.3.0-rc.4.
 
 ## Install online
 
@@ -44,7 +44,7 @@ The installer carries no application payload. After the package installs, `posti
 
 ```sh
 dsh-companion install
-dsh-companion install --release 3.7.9   # install a specific version
+dsh-companion install --release 3.8.0   # install a specific version
 ```
 
 **The signing and notarization status matches a manual download.** Both paths deliver the same ad hoc signed build, without a Developer ID signature and without Apple notarization, so macOS may block the first launch. Confirm that the source is trustworthy and the checksum matches, then open System Settings → Privacy & Security and choose **Open Anyway**. Do not disable Gatekeeper or System Integrity Protection. Homebrew verifies the SHA-256 during installation, and the npm installer verifies the same published value.

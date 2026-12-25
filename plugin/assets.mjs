@@ -19,13 +19,9 @@ const avatars = {
 }
 
 export function assets(root) {
-  const models = JSON.parse(readFileSync(join(root, 'model_dict.json')))
+  const models = () => JSON.parse(readFileSync(join(root, 'model_dict.json')))
   const available = () =>
-    models.filter(
-      (m) =>
-        Object.hasOwn(avatars, m.name) &&
-        statSync(join(root, m.url), { throwIfNoEntry: false })?.isFile(),
-    )
+    models().filter((m) => statSync(join(root, m.url), { throwIfNoEntry: false })?.isFile())
   const backgrounds = () =>
     readdirSync(join(root, 'backgrounds'))
       .filter((x) => /\.(png|jpe?g|webp)$/i.test(x))
@@ -35,7 +31,7 @@ export function assets(root) {
       name: model.name,
       filename: model.name + '.yaml',
       model,
-      speaker: { name: model.name, avatar: avatars[model.name] },
+      speaker: { name: model.name, avatar: avatars[model.name] || 'companion.png' },
     }))
   const folders = new Map([
     ['bg', 'backgrounds'],

@@ -4,7 +4,7 @@
 <h1 align="center">DSH Companion</h1>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 <p align="center">在 Mac 桌面上和 Live2D 角色聊天，在 DeepSeek Harness 里接着聊。</p>
-<p align="center"><a href="docs/zh-CN/install.md">安装与构建</a> · <a href="docs/zh-CN/usage.md">使用指南</a> · <a href="docs/zh-CN/architecture.md">架构设计</a> · <a href="CHANGELOG.md">更新记录</a></p>
+<p align="center"><a href="docs/zh-CN/install.md">安装与构建</a> · <a href="docs/zh-CN/usage.md">使用指南</a> · <a href="docs/zh-CN/architecture.md">架构设计</a> · <a href="docs/zh-CN/porting.md">多平台方案</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
 ![Mao 与用户讨论周末湖边散步，桌宠与对话框以动图展示。](docs/images/mao-chat.gif)
 
@@ -47,7 +47,7 @@ macOS 15 及以上默认在后台下载约 1.83 GB 的 Qwen3-TTS 资源。状态
 | 单行字幕 | 点击关闭按钮旁的字幕图标，逐句显示。只有当前句放不下时才随播报左移。提问和回复可一起收起，字幕五分钟无变化后自动隐藏。 |
 | 中英文播报 | 按上下文区分「重新调」和「重新调用」。轻量音色可按词读 GitHub、workspace 等英文，API 等缩写仍逐字母读。见[英文播报](docs/zh-CN/usage.md#英文播报)。 |
 | 管理空间 | 菜单栏「资源与更新 → 存储管理…」查看可清理资源、复核所选项目或恢复语音输入。 |
-| 切换角色 | 在「桌宠与窗口 → 角色资源」中下载 Haru。可单独调整角色大小、位置和对话框位置。 |
+| 切换角色 | 在「桌宠与窗口 → 角色管理…」中下载 Haru，或导入本机角色包。可单独调整角色大小、位置和对话框位置。 |
 | 区分说话人 | 在「语音与主动交流 → 声纹与称呼…」登记，文字输入可选本人、指定对象或自动跟随语音。 |
 | 接着大家的话题聊 | 在菜单栏启用「群聊记忆 · 包括访客」。可共享经过筛选的历史发言、回复与事件，未识别的访客也能参与。 |
 | 切换 DSH 权限 | 在菜单栏「DSH 权限」查看会话权限，分别设置本人、已登记成员和访客的默认档位。 |

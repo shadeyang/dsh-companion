@@ -1,5 +1,27 @@
 # 更新记录
 
+## 3.8.0 · 2026-12-24
+
+本次发布把角色相关操作合并为一个「角色管理」窗口，并支持本机角色的导入与导出。
+
+- **角色管理窗口**。状态栏「桌宠与窗口 → 角色管理…」打开一个窗口，列出公共角色与本机导入的角色。公共角色可下载并切换，已安装的角色可导出或删除。原来分散在「角色资源」里的下载与切换入口已并入该窗口，右键菜单的「切换角色」保持不变。
+- **私人角色**。本机已有的私人角色与公共角色一起列出，可切换与导出；私人角色不提供删除入口，仍由角色目录自行管理。
+- **角色导出**。把一个角色的完整资源（模型、纹理、动作、表情与物理设置）打包成角色包，保存到本机任意位置。导出的角色包带有清单，可原样导入另一台机器。
+- **角色导入**。导入角色包前会校验目录结构、模型定义与全部被引用的纹理动作文件，拒绝越界路径、可执行文件与不完整的包。校验通过后安装到本机并加入可选角色列表，重启后依然保留。包内目录名与公共角色相同时自动作为副本导入（如 Mao-2），公共角色本身不受影响；与本机已有角色同名时会先确认，并把旧版本移入废纸篓。
+- **角色删除**。删除的角色移入系统废纸篓，公共角色可以重新下载；正在使用的角色与留有旧版本的角色受保护。
+- 导出的角色包是标准 ZIP，可用系统解压工具打开；导入的角色同样可以再次导出。
+
+### English
+
+This release merges the character actions into one 角色管理 window and adds local character import and export.
+
+- **Character window.** Open 桌宠与窗口 → 角色管理… in the menu bar to see public and imported characters in one list. Public characters can be downloaded and switched, installed characters can be exported or removed. The download and switch entries that used to live under 角色资源 now live in this window; 切换角色 in the context menu is unchanged.
+- **Private characters.** Characters already installed on this device are listed next to the public ones and can be switched and exported. Private characters offer no removal entry and stay managed through the character directory itself.
+- **Export.** A character is packaged with its complete resources — model, textures, motions, expressions and physics — and saved anywhere on this device. The package carries a manifest and can be imported on another machine unchanged.
+- **Import.** A package is checked for its layout, model definition and every referenced texture and motion before anything is installed. Unsafe paths, executables and incomplete packages are rejected. An accepted character joins the selectable list and stays after a restart. A package whose folder name matches a public character is imported as a copy (for example Mao-2) and leaves the public character alone; a package that matches a character already on this device asks first and moves the older copy to the trash.
+- **Removal.** Removed characters go to the system trash and public characters can be downloaded again. The active character and characters with a kept previous version stay protected.
+- Exported packages are standard ZIP archives, and an imported character can be exported again.
+
 ## 3.7.9 · 2026-12-23
 
 本次发布新增两种在线安装方式，应用本体仍来自同一个 GitHub Release。

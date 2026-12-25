@@ -20,7 +20,7 @@ dsh-companion install
 
 ```sh
 dsh-companion install                    # 安装最新版本
-dsh-companion install --release 3.7.9    # 安装指定版本
+dsh-companion install --release 3.8.0    # 安装指定版本
 dsh-companion install --dir ~/Applications
 dsh-companion install --force            # 已是该版本时也重新安装
 dsh-companion version                    # 打印安装器版本

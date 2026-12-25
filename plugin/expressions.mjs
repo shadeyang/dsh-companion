@@ -46,14 +46,16 @@ export function expressionGuide(model) {
 }
 
 export function createExpressionGuide(root) {
-  let models = []
-  try {
-    const local = join(root, 'run/model_dict.json')
-    models = JSON.parse(readFileSync(local, 'utf8'))
-  } catch {
-    /* Tests and text-only deployments have no characters. */
+  const guides = () => {
+    let models = []
+    try {
+      const local = join(root, 'run/model_dict.json')
+      models = JSON.parse(readFileSync(local, 'utf8'))
+    } catch {
+      /* Tests and text-only deployments have no characters. */
+    }
+    return new Map(models.map((m) => [m.name, expressionGuide(m)]))
   }
-  const guides = new Map(models.map((m) => [m.name, expressionGuide(m)]))
   return (session) => {
     let name = turnCharacters.get(session)
     if (!name) {
@@ -61,6 +63,7 @@ export function createExpressionGuide(root) {
         name = JSON.parse(readFileSync(join(root, 'run/active-pet.json'), 'utf8')).name
       } catch {}
     }
-    return guides.get(name || 'mianyin') ?? guides.get('Mao') ?? ''
+    const map = guides()
+    return map.get(name || 'mianyin') ?? map.get('Mao') ?? ''
   }
 }

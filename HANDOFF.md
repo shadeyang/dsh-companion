@@ -4,7 +4,50 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
-## 当前任务（2026-12-23）
+## 当前任务（2026-12-24）
+
+**状态：功能已完成、已在本机安装并验证；改动全部留在工作区未提交。** 后续由 Codex 继续完善。
+
+3.8.0 把角色相关操作合并为一个「角色管理」窗口，并新增本机角色的导入导出。版本号已升到 3.8.0（根 `package.json`、`desktop/package.json`、`npm/package.json` 及两个 lock 同步）。
+
+### 工作区现状（未提交，不要替用户决定是否提交）
+
+`git status` 有 22 个已改文件 + 4 个新增文件，全部属于本次功能：
+
+- 新增：`desktop/src/main/characters.ts`、`portable/character-package.mjs`、`portable/characters.html`、`tests/character-package.test.mjs`
+- 改动：`portable/characters.mjs`（角色列表与 model_dict 写入）、`plugin/assets.mjs`（按需重读 model_dict + 头像回落）、`plugin/expressions.mjs`（表情引导按需重读）、`desktop/src/main/portable.ts`（菜单入口与下载结果回传）、`desktop/src/renderer/src/services/websocket-handler.tsx`（切换后刷新角色列表）、`scripts/payload`（带上 `characters.html`）、版本号与两份 lock、`CHANGELOG.md`、`HANDOFF.md`、`README.md`/`README.en.md`、`docs/{zh-CN,en}/{usage,architecture,install}.md`、`npm/{package.json,README.md}`
+
+用户明确说了**这一轮不提交**；后续提交时按仓库惯例同步中文与英文文档与 CHANGELOG。
+
+### 已实现的行为
+
+- **角色管理窗口**。`desktop/src/main/characters.ts` 新开一个窗口，加载 `portable/characters.html`，与「存储管理」「下载与更新设置」同一套模式（页面只发 `companion://` 动作，主进程复核后执行）。入口在状态栏「桌宠与窗口 → 角色管理…」，原来的「角色资源」逐项子菜单已删除，右键菜单的「切换角色」保留。窗口内可下载并切换公共角色、导出角色包、导入角色包、删除角色。
+- **角色包格式**。`portable/character-package.mjs` 是纯 Node ESM 的 zip 读写实现（`node:zlib` + 手写 CRC32 与中央目录解析），不引入依赖，也不调用系统 `zip`/`unzip`。导出物是标准 ZIP（已用系统 `unzip -l` / `unzip -t` 交叉验证）。包内为 `<角色名>/…`，并附 `companion.json` 清单（模型元数据 + 每个文件的 size/sha256）。
+- **导入校验**。拒绝：`..` 等越界路径、绝对路径、符号链接、加密条目、非 0/8 压缩方式、ZIP64、扩展名不在 `.json/.moc3/.png/.jpg/.jpeg/.webp/.wav` 白名单内、缺少 `<角色名>.model3.json`、缺少被 model3.json 引用的纹理/动作/表情文件、清单哈希不符、数量超过 2000 或解压后超过 256 MB。校验全部通过才写盘，先解到 `assets/.import-<uuid>` 再原子改名。
+- **与现有链路的衔接**。导入的角色登记在 `assets/imported-models.json`，`writeModelDict` 在写 `assets/model_dict.json` 时并入并按名去重，`plugin/assets.mjs` 改为每次读取 model_dict 且未知名字回落到 `companion.png` 头像，`plugin/expressions.mjs` 的表情引导改为按需重读 `run/model_dict.json`。导入后主进程同步 `run/model_dict.json`，无需重启服务。
+- **名称冲突**。公共角色名被保留：包内目录名与公共角色相同时**自动作为副本导入**（`Mao` → `Mao-2`，同时把 `model3.json` 改名并改写 model_dict 的 url），公共角色本身不受影响；与本机已有的私有或已导入角色同名时先弹确认，旧版本移入废纸篓后再安装。私有名（mianyin/mao_pro/heibaiMaoMao）不再硬性拒绝。
+- **删除**。走系统废纸篓（`shell.trashItem`），正在使用的角色与留有 `.previous` 的角色受保护；公共角色删除后可再下载；**私人角色不提供删除入口**，仍由角色目录自行管理。
+- **角色根目录**。不能假设模型文件在角色目录根部：公共角色在 `<角色>/`，私人角色在 `<角色>/runtime/`（纹理再嵌一层 `<角色>/runtime/<角色>.<分辨率>/`）。角色根目录由 `model_dict` 的 `url` 推导（`characterRoot`），安装目录取 `live2d-models/` 下的第一层（`characterInstallDir`）。私人角色的导出按 `runtime/` 打包，导出后另一台机器能直接导入。
+- **界面**。`portable/characters.html` 的行布局靠 `.row{display:flex}`，**建行元素时必须给 `item.className='row'`**，漏掉会让所有内容竖着堆叠（第一版就是这样被判"太丑"）。窗口截图可用 Electron 的 `capturePage()`（进程内抓取，不需要录屏权限），比 `screencapture` 可靠。
+
+### 本机验收状态
+
+213 项测试、类型检查、`check:source`（385 个文件）、`npm run build`、`npm run test:app`、`npm run test:desktop`（含真实渲染）全部通过。角色窗口另用 Electron 直接加载 `portable/characters.html` 校验：列表、状态标签与动作按钮渲染正确，动作 URL（`companion://switch|export|import|remove|install|reveal`）与主进程的正则完全匹配。
+
+**已部署**：`~/Applications/DSH Companion.app` = 3.8.0（本机自签证书，未公证），替换掉了原来的 3.7.8；`/health` 返回 `clients:1, errors:0, desktop:connected`。替换流程见「3.7.9 记录」后的升级说明：按 bundle id 优雅退出 → `rm -rf` + `ditto` 原位替换 → `codesign --verify --strict --deep` → `open`。
+
+**本机网络限制**：`raw.githubusercontent.com` 与 `cdn.jsdelivr.net` 在本机不可达，公共角色资源在线下载必然失败。`api.github.com` 可达，可用 Git blobs API 取回同一 commit 的文件并按 `scripts/prepare-assets.mjs` 的目录约定（`<DSH-Assets>/<角色名>/<文件>` + 背景文件放根目录）拼出离线包。**离线包已装在 `~/Applications/DSH-Assets`**（应用会在 app 同级目录找它），所以「下载并安装」走本地、35ms 完成，不再依赖网络；`COMPANION_TEST_ASSETS=~/Applications/DSH-Assets npm run test:app` 也用它跑通。这不是代码回归，是环境限制。
+
+### 留给 Codex 的可完善项
+
+1. **导入包的语义校验偏薄**：目前只校验结构与被引用文件是否齐全，没有校验 `model3.json` 里的动作/表情参数是否越界，也没有对纹理分辨率做限制。第三方来源的包可以在这一层再收紧。
+2. **导入的第三方角色没有表情映射**：导出的包带 `emotionMap`，但外部第三方包没有清单时回落成空 `emotionMap`，该角色不会有语义表情。可以考虑按表情文件名做保守推断，或在导入向导里让用户补一次映射。
+3. **窗口只做了增删查改的最小交互**：没有做角色预览图、排序、搜索、批量操作；删除也只有单角色。
+4. **删除走废纸篓但没有恢复入口**：角色窗口与存储管理窗口都只入废纸篓，没有从废纸篓恢复角色的路径。
+5. `release/` 里还留着 3.7.3–3.7.8 的历史 zip（约 2.1 GB），其中 3.7.3/3.7.4/3.7.7 在 GitHub 上没有对应 Release、删了不可恢复，所以本轮没有动；需要清理时由用户决定。
+
+
+## 3.7.9 记录（2026-12-23）
 
 3.7.9 新增两种在线安装方式，应用本体仍来自同一个 GitHub Release，都会先校验发布方给出的 SHA-256。
 
@@ -57,13 +100,13 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 
 ## 下一步 / Next action
 
-0. **后续发版时同步 npm 与 tap**：版本号与 `CHANGELOG.md` 更新后推送到 `main` 即自动构建并发布；`publish-npm` 会在 Release 之后自动发 npm 包（走 OIDC，仓库无凭据），`Update the Homebrew tap` 会用部署密钥直接推 cask，两者都无需人工操作。若只想补发 npm（例如改了 `npm/` 目录），在 Actions 的 Release 页手动运行并勾选 `npm_only`，不需要 macOS 构建机。若 npm 网页上的 Trusted Publisher 登记被误删，npm 发布会失败；重建入口是包设置页的 Trusted Publisher 区域，填 `shadeyang` / `dsh-companion` / `release.yml`。
-1. 3.7.5 已发布：源码、文档与交互动图在 `4fdf60a`、`0820c71`、`497a608`、`bb4cb0d`；自动发布工作流与官方 Core 兼容在 `4d78de5`。Release `v3.7.5` 资产与校验和已验证。`node scripts/check-source.mjs` 与 174 项测试均通过。
+0. **先接当前这摊**：3.8.0 的角色管理窗口已实现、已验证、已部署，改动**未提交**留在工作区（清单见「当前任务 → 工作区现状」）。Codex 接续时先读那一节，再按「留给 Codex 的可完善项」继续；**提交与否由用户决定**，不要自行 `git add -A`。
+1. **后续发版时同步 npm 与 tap**：版本号与 `CHANGELOG.md` 更新后推送到 `main` 即自动构建并发布；`publish-npm` 会在 Release 之后自动发 npm 包（走 OIDC，仓库无凭据），`Update the Homebrew tap` 会用部署密钥直接推 cask，两者都无需人工操作。若只想补发 npm（例如改了 `npm/` 目录），在 Actions 的 Release 页手动运行并勾选 `npm_only`，不需要 macOS 构建机。若 npm 网页上的 Trusted Publisher 登记被误删，npm 发布会失败；重建入口是包设置页的 Trusted Publisher 区域，填 `shadeyang` / `dsh-companion` / `release.yml`。
 2. 后续发版：更新根目录与 `desktop/package.json` 的版本号及 `CHANGELOG.md`，提交并推送到 `main` 即自动构建并发布；只有需要重建已发布版本时才推送 `v<版本>` 标签。当前自动构建为 ad-hoc 签名、未公证；若需公证版本，按安装指南维护者章节在本机用 Developer ID 签名并公证后替换 Release 资产并更新说明。
 3. 首次自动发布时，`.github/workflows/ci.yml` 在 4d78de5 上的 `test` 作业因 GitHub macOS arm64 运行器容量不足排队 15 分钟后被取消（同提交在 Release 工作流的测试已通过）；已把 CI 与 Release 的测试作业改到 `ubuntu-latest`（提交 `71634d0`，CI 通过；Release `plan` 检测到 v3.7.5 已发布并跳过构建）。若后续 CI 失败，先看是否是依赖或脚本问题，macOS 排队只影响 `build` 作业。
-3. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
-4. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
-5. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
+4. 真机长时间复测：在机器持续高负载时确认首句延迟可接受、句中不再出现停顿；如仍有抖动，调整 `speechBuffer()` 的 `estimate * 1.15` 与 6.4 秒上限，并补对应测试。
+5. 观察真实访客会话：确认 Read Only 拒绝话术自然、不出现授权卡，且不影响只读查询。
+6. 天气目前默认不启用；如需接入，在状态栏城市设置中复用现有配置，不要把聊天记录或精确定位发给天气服务。
 
 ## 接续方式
 

@@ -4,7 +4,7 @@
 <h1 align="center">DSH Companion</h1>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
 <p align="center">Chat with a Live2D character on your Mac and pick up the same conversation in DeepSeek Harness.</p>
-<p align="center"><a href="docs/en/install.md">Install &amp; build</a> · <a href="docs/en/usage.md">User guide</a> · <a href="docs/en/architecture.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="docs/en/install.md">Install &amp; build</a> · <a href="docs/en/usage.md">User guide</a> · <a href="docs/en/architecture.md">Architecture</a> · <a href="docs/en/porting.md">Porting plan</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 ![Haru beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](docs/images/haru-chat.gif)
 
@@ -47,7 +47,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
 | Manage storage | Open 资源与更新 → 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
-| Switch characters | Download Haru from 桌宠与窗口 → 角色资源. Drag and resize the character independently of the chat panel. |
+| Switch characters | Download Haru or import a local character package from 桌宠与窗口 → 角色管理…. Drag and resize the character independently of the chat panel. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
 | Identify speakers | Enroll a speaker in 声纹与称呼. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |

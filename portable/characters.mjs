@@ -2,9 +2,10 @@ import { join, dirname } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { mkdir, copyFile, writeFile, readFile, rename, rm, lstat } from 'node:fs/promises'
 import { endpoints } from './channel.mjs'
+import { listImported, writeImported } from './character-package.mjs'
 
 const exec = promisify(execFile)
 export const catalog = (payload) =>
@@ -186,22 +187,38 @@ export async function installCharacter(options, name) {
   }
   return true
 }
+function localCustom(root) {
+  const dir = join(root, 'assets')
+  const privateFile = join(dir, 'local-models.json')
+  const local = existsSync(privateFile) ? JSON.parse(readFileSync(privateFile)) : []
+  return local.filter(
+    (m) => ['mianyin', 'mao_pro', 'heibaiMaoMao'].includes(m.name) && existsSync(join(dir, m.url)),
+  )
+}
+export async function writeModelDict(root, payload) {
+  const dir = join(root, 'assets')
+  await mkdir(dir, { recursive: true })
+  const custom = localCustom(root)
+  const imported = listImported(root).filter((m) =>
+    existsSync(join(dir, 'live2d-models', m.name, m.name + '.model3.json')),
+  )
+  const manifest = join(dir, 'model_dict.json'),
+    tmp = manifest + '.' + randomUUID()
+  const merged = [...custom, ...catalog(payload).models.map((x) => x.model), ...imported]
+  const unique = [...new Map(merged.map((m) => [m.name, m])).values()]
+  await writeFile(tmp, JSON.stringify(unique), { mode: 0o600 })
+  await rename(tmp, manifest)
+  return manifest
+}
 export async function prepareCharacters(options) {
   const { root, payload } = options
   const dir = join(root, 'assets'),
     models = catalog(payload).models
   for (const sub of ['backgrounds', 'avatars', 'live2d-models'])
     await mkdir(join(dir, sub), { recursive: true })
-  const privateFile = join(dir, 'local-models.json')
-  const local = existsSync(privateFile) ? JSON.parse(await readFile(privateFile)) : []
-  const custom = local.filter(
-    (m) => ['mianyin', 'mao_pro', 'heibaiMaoMao'].includes(m.name) && existsSync(join(dir, m.url)),
-  )
   await copyFile(join(payload, 'assets/avatars/companion.png'), join(dir, 'avatars/companion.png'))
-  const manifest = join(dir, 'model_dict.json'),
-    tmp = manifest + '.' + randomUUID()
-  await writeFile(tmp, JSON.stringify([...custom, ...models.map((x) => x.model)]), { mode: 0o600 })
-  await rename(tmp, manifest)
+  await writeModelDict(root, payload)
+  const custom = localCustom(root)
   const installed = models.filter(
     (x) =>
       existsSync(join(dir, 'live2d-models', x.name)) ||
@@ -255,4 +272,77 @@ export async function ensureBackground(options) {
   await mkdir(dir, { recursive: true })
   await rename(join(stage, name), join(dir, name))
   return true
+}
+export function characterDirectory(root, name) {
+  return join(root, 'assets/live2d-models', name)
+}
+export function characterRoot(root, model) {
+  return dirname(join(root, 'assets', model.url))
+}
+export function characterInstallDir(root, model) {
+  const parts = model.url.split('/').filter(Boolean)
+  const index = parts.indexOf('live2d-models')
+  return index < 0 ? characterRoot(root, model) : join(root, 'assets', ...parts.slice(0, index + 2))
+}
+export function activeCharacter(root) {
+  try {
+    const parsed = JSON.parse(readFileSync(join(root, 'run/active-pet.json'), 'utf8'))
+    return typeof parsed.name === 'string' ? parsed.name : ''
+  } catch {
+    return ''
+  }
+}
+function countFiles(dir) {
+  let total = 0
+  const visit = (path) => {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      if (entry.isDirectory()) visit(join(path, entry.name))
+      else if (entry.isFile()) total++
+    }
+  }
+  try {
+    visit(dir)
+  } catch {
+    return 0
+  }
+  return total
+}
+export function listCharacters(root, payload) {
+  const imported = listImported(root)
+  const active = activeCharacter(root)
+  const rows = catalog(payload).models.map((entry) => ({
+    name: entry.name,
+    source: 'catalog',
+    model: entry.model,
+  }))
+  for (const model of localCustom(root)) {
+    if (rows.some((row) => row.name === model.name)) continue
+    rows.push({ name: model.name, source: 'local', model })
+  }
+  for (const model of imported) {
+    if (rows.some((row) => row.name === model.name)) continue
+    rows.push({ name: model.name, source: 'imported', model })
+  }
+  return rows.map((row) => {
+    const installed = existsSync(join(root, 'assets', row.model.url))
+    return {
+      ...row,
+      installed,
+      active: active === row.name,
+      count: installed ? countFiles(characterRoot(root, row.model)) : 0,
+      previous: existsSync(characterInstallDir(root, row.model) + '.previous'),
+    }
+  })
+}
+export function rememberImported(root, model) {
+  const models = listImported(root).filter((m) => m.name !== model.name)
+  models.push(model)
+  return writeImported(root, models)
+}
+export function forgetImported(root, name) {
+  return writeImported(root, listImported(root).filter((m) => m.name !== name))
+}
+export function reservedNames(payload) {
+  return catalog(payload).models.map((m) => m.name)
 }

@@ -2,12 +2,12 @@ import { app, BrowserWindow, dialog, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import {
-  catalog,
   prepareCharacters,
   ensureBackground,
   installCharacter,
 } from '../../../portable/characters.mjs';
 import { openStorage } from './storage';
+import { openCharacters, refreshCharacters } from './characters';
 import { omitted, setOmitted } from '../../../portable/storage.mjs';
 import { openDownloads, releaseCheck } from './downloads';
 import { service } from '../../../portable/host.mjs';
@@ -275,14 +275,6 @@ export async function startPortable() {
 }
 
 function resourceItems(): Electron.MenuItemConstructorOptions[] {
-  const roles = catalog(payload).models.map(({ name }) => ({
-    label:
-      name +
-      (existsSync(join(portableRoot, 'assets/live2d-models', name, name + '.model3.json'))
-        ? ' · 切换'
-        : ' · 下载并切换'),
-    click: () => void chooseRole(name),
-  }));
   const voice = selectedVoice(portableRoot);
   const voices: Electron.MenuItemConstructorOptions[] = [
     ['serena', 'Serena · 温柔自然'],
@@ -313,7 +305,7 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
   );
   return [
     { id: 'pet-voice', label: '播报音色', submenu: voices },
-    { id: 'pet-character', label: '角色资源', submenu: roles },
+    { id: 'pet-character', label: '角色管理…', click: () => void openCharacterManager() },
     {
       label: '存储管理…',
       click: () =>
@@ -329,12 +321,29 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
     { label: '检查应用更新…', click: () => void releaseCheck(portableRoot, payload) },
   ];
 }
-async function chooseRole(name: string) {
-  if (closing || storageBusy) return;
+function switchRole(name: string) {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (
+      win.isDestroyed() ||
+      !win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html')
+    )
+      continue;
+    win.webContents.send('switch-character', name + '.yaml');
+  }
+}
+function openCharacterManager() {
+  void openCharacters(portableRoot, payload, {
+    available: () => !task && !storageBusy && !closing,
+    install: (name) => chooseRole(name),
+    switchTo: (name) => switchRole(name),
+  });
+}
+async function chooseRole(name: string): Promise<{ ok: boolean; error?: string }> {
+  if (closing || storageBusy) return { ok: false, error: '资源正在更新，请稍后重试。' };
   if (task) {
     hidden = false;
     present(last || { title: '资源正在下载', detail: '请等待下载完成，或暂停后再切换角色。' });
-    return;
+    return { ok: false, error: '已有资源正在下载，请等待完成。' };
   }
   clearTimeout(timer);
   hidden = false;
@@ -342,14 +351,8 @@ async function chooseRole(name: string) {
   retryAction = () => void chooseRole(name);
   try {
     await installCharacter({ ...assets, signal: task.signal, progress }, name);
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (
-        win.isDestroyed() ||
-        !win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html')
-      )
-        continue;
-      win.webContents.send('switch-character', name + '.yaml');
-    }
+    switchRole(name);
+    refreshCharacters();
     present({
       title: name + ' 已就绪',
       detail: '已校验角色、纹理和动作文件',
@@ -359,16 +362,24 @@ async function chooseRole(name: string) {
     timer = setTimeout(() => {
       if (panel && !panel.isDestroyed()) panel.close();
     }, 1800);
+    return { ok: true };
   } catch (e) {
+    const failed = task.signal.aborted;
     if (!closing) {
       hidden = false;
       present({
-        title: task.signal.aborted ? '下载已暂停' : '角色下载未完成',
+        title: failed ? '下载已暂停' : '角色下载未完成',
         detail: name + ' · 现有角色仍可用。请检查网络或更换镜像。',
         done: true,
         retry: true,
       });
     }
+    return {
+      ok: false,
+      error: failed
+        ? '下载已暂停，可重试。'
+        : '无法从公共资源下载该角色，请检查网络或「下载与更新设置」里的镜像。',
+    };
   } finally {
     task = undefined;
   }

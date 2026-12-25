@@ -1,6 +1,6 @@
 {
   "name": "@shadeyang/dsh-companion",
-  "version": "3.7.9",
+  "version": "3.8.0",
   "description": "Installer for DSH Companion, the Live2D desktop pet client for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
