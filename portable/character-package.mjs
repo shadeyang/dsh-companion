@@ -287,7 +287,7 @@ const MAX_EXPRESSIONS = 128
 const MAX_MOTIONS = 512
 const MAX_DIMENSION = 8192
 const MAX_PIXELS = 8192 * 8192
-const groupName = /^[A-Za-z0-9_]{1,64}$/
+const groupName = /^[\p{L}\p{N}_ .-]{1,64}$/u
 // Expression names are labels the renderer shows and maps, not paths, so
 // models may use any script for them.
 const expressionName = /^[\p{L}\p{N}_. -]{1,64}$/u

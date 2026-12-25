@@ -1,5 +1,17 @@
 # 更新记录
 
+## 3.8.2 · 2026-12-25
+
+修复导入带中文动作组名的角色包时被误拒的问题。
+
+- **中文动作组名可以导入**。角色包的 `model3.json` 里动作组名此前只允许英文字母、数字和下划线，像 `01_待机呼吸`、`02_挥手打招呼` 这样的中文动作组会被判「角色包的动作组名称无效」而拒绝整包；现在动作组名和表情名一样支持任意文字（1–64 字），导入与导出都会保留这些动作组。
+
+### English
+
+Fixes packages whose motion groups use non-ASCII names being rejected on import.
+
+- **Motion group names may use any script.** Motion group names in a package's `model3.json` used to be limited to ASCII letters, digits and underscores, so Chinese groups such as `01_待机呼吸` or `02_挥手打招呼` failed with an invalid motion group name error and blocked the whole package. Motion group names now accept any script (1–64 characters) like expression names, and import and export keep those groups intact.
+
 ## 3.8.1 · 2026-12-25
 
 本次发布补齐角色管理的交互与校验，并把删除的资源做成可恢复。

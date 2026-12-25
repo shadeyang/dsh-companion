@@ -300,9 +300,13 @@ test('a Chinese package with its own model file name, orphan expressions and jun
   writeFileSync(
     zip,
     createZip([
-      { name: '糖忧·小fa朵/甜兔.model3.json', data: spec('甜兔') },
+      {
+        name: '糖忧·小fa朵/甜兔.model3.json',
+        data: spec('甜兔', { Motions: { '01_待机呼吸': [{ File: 'motions/01.motion3.json' }] } }),
+      },
       { name: '糖忧·小fa朵/甜兔.moc3', data: Buffer.from('moc') },
       { name: '糖忧·小fa朵/甜兔.2048/texture_00.png', data: png() },
+      { name: '糖忧·小fa朵/motions/01.motion3.json', data: Buffer.from('{}') },
       { name: '糖忧·小fa朵/猫耳.exp3.json', data: Buffer.from('{}') },
       { name: '糖忧·小fa朵/读我.txt', data: Buffer.from('hi') },
       { name: '糖忧·小fa朵/网站.url', data: Buffer.from('url') },
@@ -320,6 +324,7 @@ test('a Chinese package with its own model file name, orphan expressions and jun
     readFileSync(join(target, 'assets/live2d-models/糖忧·小fa朵/甜兔.model3.json'), 'utf8'),
   )
   assert.deepEqual(installed.FileReferences.Expressions, [{ Name: '猫耳', File: '猫耳.exp3.json' }])
+  assert.deepEqual(Object.keys(installed.FileReferences.Motions), ['01_待机呼吸'])
   const out = join(target, 'fa-out.zip')
   await exportCharacter({
     dir: join(target, 'assets/live2d-models/糖忧·小fa朵'),
