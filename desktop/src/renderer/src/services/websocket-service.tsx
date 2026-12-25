@@ -45,6 +45,8 @@ export interface Message {
 export interface Actions {
   expressions?: string[] | number [];
   expression_cues?: { at: number; expression: number }[];
+  motions?: string[];
+  motion_cues?: { at: number; motion: string }[];
   pictures?: string[];
   sounds?: string[];
 }

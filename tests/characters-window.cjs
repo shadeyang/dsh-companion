@@ -103,6 +103,7 @@ module.exports = async (home, resources, port) => {
       '(()=>{for(const row of document.querySelectorAll(".row")){if(!row.querySelector(".name").textContent.startsWith("Mao"))continue;return row.querySelector(".status").textContent}return ""})()',
     )
     assert(row.includes(names.length + ' 个表情'))
+    assert(row.includes('2 个动作'))
     console.log('PASS chat tags follow the expressions of the model')
 
     // A completed import must also unlock the window, not only a cancelled one.
@@ -229,6 +230,22 @@ module.exports = async (home, resources, port) => {
       (await run('document.getElementById("stage-note").textContent')).includes('正在预览表情'),
     )
     console.log('PASS choosing an expression plays it on the preview stage')
+
+    // Motion groups are listed under the expressions and play in the preview.
+    const motionButtons = await run('document.querySelectorAll("#stage-motions button").length')
+    assert(motionButtons > 0)
+    const firstMotion = await run('document.querySelector("#stage-motions button").textContent')
+    await run('document.querySelector("#stage-motions button").click()')
+    let playedMotion = ''
+    for (let attempt = 0; attempt < 40 && !playedMotion; attempt++) {
+      playedMotion = await run('window.CompanionPreview.status().motion || ""')
+      if (!playedMotion) await pause(100)
+    }
+    assert.equal(playedMotion, firstMotion)
+    assert(
+      (await run('document.getElementById("stage-note").textContent')).includes('正在播放动作'),
+    )
+    console.log('PASS choosing a motion plays it on the preview stage')
 
     const switched = await run(
       '(()=>{for(const row of document.querySelectorAll(".row")){if(!row.querySelector(".name").textContent.startsWith("Haru"))continue;for(const b of row.querySelectorAll("button"))if(b.textContent==="切换"){b.click();return true}}return false})()',

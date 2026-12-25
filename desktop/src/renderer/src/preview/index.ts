@@ -1,4 +1,4 @@
-import { updateModelConfig } from '@cubismsdksamples/lappdefine';
+import { PriorityForce, updateModelConfig } from '@cubismsdksamples/lappdefine';
 import { LAppDelegate } from '@cubismsdksamples/lappdelegate';
 import { LAppGlManager, canvas } from '@cubismsdksamples/lappglmanager';
 import { LAppLive2DManager } from '@cubismsdksamples/lapplive2dmanager';
@@ -10,6 +10,7 @@ type MatrixBase = { aspect: number; tx: number; ty: number };
 let started = false;
 let current = '';
 let currentExpression = '';
+let currentMotion = '';
 let transform = { zoom: 1, panX: 0, panY: 0 };
 let base: MatrixBase | null = null;
 let baseModel: unknown = null;
@@ -187,6 +188,7 @@ export function show(url: string): void {
     if (!location) return;
     current = url;
     currentExpression = '';
+    currentMotion = '';
     base = null;
     baseModel = null;
     resetView();
@@ -227,12 +229,31 @@ export function expression(value: number | string): boolean {
   }
 }
 
+// Plays one motion group of the model on stage, for the character window's
+// motion buttons.
+export function motion(group: string): boolean {
+  try {
+    const live = started ? LAppLive2DManager.getInstance().getModel(0) : null;
+    if (!live?.getModel() || !group) return false;
+    const count = live._modelSetting?.getMotionCount?.(group) || 0;
+    if (count <= 0) return false;
+    if (!live._motions?.getValue(group + '_0')) return false;
+    live.startRandomMotion(group, PriorityForce);
+    currentMotion = group;
+    return true;
+  } catch (error) {
+    console.error('preview motion failed', error);
+    return false;
+  }
+}
+
 export function status() {
   const model = started ? LAppLive2DManager.getInstance().getModel(0) : null;
   return {
     url: current,
     ready: !!model?.getModel(),
     expression: currentExpression,
+    motion: currentMotion,
     zoom: transform.zoom,
   };
 }

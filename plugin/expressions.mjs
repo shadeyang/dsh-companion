@@ -82,19 +82,44 @@ function guideExample(groups) {
   )
 }
 
+export function motionTags(model) {
+  const names = Array.isArray(model?.motions) ? model.motions : []
+  const out = []
+  const seen = new Set()
+  for (const raw of names) {
+    const name = String(raw ?? '').trim()
+    const key = name.toLowerCase()
+    if (!name || !tagPattern.test(key) || seen.has(key)) continue
+    seen.add(key)
+    out.push(name)
+  }
+  return out
+}
+
 export function expressionGuide(model) {
   const groups = expressionTags(model)
-  if (!groups.size) return ''
+  const motions = motionTags(model)
+  if (!groups.size && !motions.length) return ''
   const labels = [...groups.values()]
     .map((tags) => tags.map((tag) => '[' + tag + ']').join('/'))
     .join('、')
+  const intro =
+    (groups.size
+      ? '当前角色可用表情为 ' + labels + '。斜线分隔的是同一表情的别名。'
+      : '') +
+    (motions.length
+      ? '角色动作有 ' +
+        motions.map((tag) => '[' + tag + ']').join('、') +
+        '。动作标签表示一整段连续表演，放在段落或句子开头触发一次；一次回复最多用一两个动作，不要每句话都插动作，也不要与表情标签叠在同一位置。'
+      : '')
   return (
-    '当前角色可用表情为 ' +
-    labels +
-    '。斜线分隔的是同一表情的别名。同一时刻用一个标签，一轮回复的标签数量没有上限。忽略旧角色的标签和个性设定里的固定表情。不使用文字表情符号的偏好不影响角色动作。' +
-    '这些标签就是角色自带的表情名，按当前语气和场景选贴切的。先辨认每个意思的情绪，每次情绪转折都在对应短语前插入标签，不能只在开头标一次就沿用整段。比如先担忧、再意外、最后释然，应分别在这三处选贴切的标签。由安慰转到分析时可回到平静，解决问题后再随语境表达欣慰。标签可以放在句首、句中或结尾处，紧靠要表达的那几个字之前。有真实的情绪转折时，等前面的意思说完整，再在新感受开始的地方换表情。语气相近的几句保持同一情绪，不为了展示表情制造反转。安慰时给对方留点余地，不急着转为欢快。' +
-    guideExample(groups) +
-    '短句和语气稳定的内容自然延续，平静办事用中性表情。配饰或趣味类表情只在语境自然时点缀，不要硬塞。不堆叠、不按句数轮换、不逐句重复。不在代码、网址、引用原文中插入标签。不要念标签或写舞台说明。不要编造标签。'
+    intro +
+    (groups.size
+      ? '同一时刻用一个标签，一轮回复的标签数量没有上限。忽略旧角色的标签和个性设定里的固定表情。不使用文字表情符号的偏好不影响角色动作。' +
+        '这些标签就是角色自带的表情名，按当前语气和场景选贴切的。先辨认每个意思的情绪，每次情绪转折都在对应短语前插入标签，不能只在开头标一次就沿用整段。比如先担忧、再意外、最后释然，应分别在这三处选贴切的标签。由安慰转到分析时可回到平静，解决问题后再随语境表达欣慰。标签可以放在句首、句中或结尾处，紧靠要表达的那几个字之前。有真实的情绪转折时，等前面的意思说完整，再在新感受开始的地方换表情。语气相近的几句保持同一情绪，不为了展示表情制造反转。安慰时给对方留点余地，不急着转为欢快。' +
+        guideExample(groups) +
+        '短句和语气稳定的内容自然延续，平静办事用中性表情。配饰或趣味类表情只在语境自然时点缀，不要硬塞。不堆叠、不按句数轮换、不逐句重复。不在代码、网址、引用原文中插入标签。不要念标签或写舞台说明。不要编造标签。'
+      : '不在代码、网址、引用原文中插入标签。不要念标签或写舞台说明。不要编造标签。')
   )
 }
 

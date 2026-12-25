@@ -228,6 +228,7 @@ test('chat tags follow the expressions of the installed character', async (t) =>
         { Name: '帽子', File: 'expressions/帽子.exp3.json' },
         { Name: '星星眼', File: 'expressions/星星眼.exp3.json' },
       ],
+      Motions: { '01_待机呼吸': [{ File: 'motions/01.motion3.json' }] },
     }),
   )
   writeFileSync(join(dir, 'mianyin.moc3'), 'moc')
@@ -246,12 +247,14 @@ test('chat tags follow the expressions of the installed character', async (t) =>
   const dict = JSON.parse(readFileSync(join(root, 'assets/model_dict.json'), 'utf8'))
   const mianyin = dict.find((model) => model.name === 'mianyin')
   assert.deepEqual(mianyin.expressions, ['帽子', '星星眼'])
+  assert.deepEqual(mianyin.motions, ['01_待机呼吸'])
   assert.equal(mianyin.emotionMap['帽子'], 0)
   assert.equal(mianyin.emotionMap['星星眼'], 1)
   assert.equal(mianyin.emotionMap.joy, 1)
   const guide = expressionGuide(mianyin)
   assert.match(guide, /\[帽子\]/)
   assert.match(guide, /\[星星眼\]/)
+  assert.match(guide, /\[01_待机呼吸\]/)
   assert(!guide.includes('[joy]'))
   const rows = listCharacters(root, 'portable')
   assert.deepEqual(rows.find((row) => row.name === 'mianyin').model.expressions, ['帽子', '星星眼'])

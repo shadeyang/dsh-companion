@@ -1,5 +1,21 @@
 # 更新记录
 
+## 3.8.3 · 2026-12-25
+
+动作组不再只是导入时被保留：预览区可以播放它们，聊天标签可以使用它们，缺少 `Idle` 组时也会自动选择空闲动作。
+
+- **预览区列出动作组**。角色窗口预览区在表情列表下方新增动作组列表，点选某个动作组就会在当前模型上播放（`window.CompanionPreview.motion(group)`，`status().motion` 返回正在播放的组名）；模型动作还没加载完时会重试。角色状态行同时显示表情数与动作组数。
+- **缺少 `Idle` 组时的空闲动作**。此前桌宠空闲时只会循环名为 `Idle` 的动作组，名称是中文或其他写法的模型（如 `01_待机呼吸`）会没有空闲动作；现在若没有 `Idle` 组，会按顺序选取名称含 idle / 待机 / 待機 / 待命 的动作组，没有匹配时使用第一个非空动作组。
+- **动作组也作为聊天标签**。聊天提示除了角色表情名，还会列出角色的动作组标签（例如 `[01_待机呼吸]`）。动作标签表示一整段连续表演，解析后会作为 `actions.motions` 或按播放进度触发的 `actions.motion_cues` 发给桌宠播放，字幕、语音合成与群聊记忆都会去掉标签文本；提示同时要求一次回复最多使用一两个动作，不要每句插入动作，也不要与表情标签叠在同一位置。只提供动作组、没有表情列表的角色同样会得到动作标签提示。
+
+### English
+
+Motion groups are no longer only preserved on import: the preview can play them, chat tags can trigger them, and a character without an `Idle` group now gets an idle motion automatically.
+
+- **Motion groups in the preview.** Under the expression list, the character preview lists the motion groups of the character; clicking one plays it on the current model (`window.CompanionPreview.motion(group)`, with `status().motion` reporting the playing group) and retries until the model motions finish loading. The character status line shows both the expression count and the motion group count.
+- **Idle motion without an `Idle` group.** The pet used to loop only a motion group named `Idle` when idle, so models with Chinese or differently named groups (such as `01_待机呼吸`) had no idle motion. Without an `Idle` group it now picks a group whose name contains idle, 待机, 待機 or 待命, and otherwise falls back to the first non-empty motion group.
+- **Motion groups as chat tags.** The chat prompt now lists the character's motion groups alongside its expression names (for example `[01_待机呼吸]`). A motion tag marks one continuous performance and is sent to the pet as `actions.motions` or as `actions.motion_cues` triggered by playback progress; captions, speech synthesis and group memory drop the tag text. The prompt asks for at most one or two motions per reply, not one in every sentence, and not stacked at the same position as an expression tag. A character with motion groups but no expression list still receives motion tag guidance.
+
 ## 3.8.2 · 2026-12-25
 
 修复导入带中文动作组名的角色包时被误拒的问题。

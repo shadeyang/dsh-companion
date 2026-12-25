@@ -30,6 +30,8 @@ interface AudioTaskOptions {
   displayText?: DisplayText | null;
   expressions?: string[] | number[] | null;
   expressionCues?: Actions['expression_cues'];
+  motions?: string[] | null;
+  motionCues?: Actions['motion_cues'];
   speaker_uid?: string;
   forwarded?: boolean;
 }
@@ -89,7 +91,7 @@ export const useAudioTask = () => {
         return;
       }
 
-      const { audioBase64, displayText, expressions, forwarded } = options;
+      const { audioBase64, displayText, expressions, motions, forwarded } = options;
 
       // Store the transcript immediately. Live subtitles use the device clock.
       if (displayText?.text) {
@@ -116,9 +118,22 @@ export const useAudioTask = () => {
         if (expression !== undefined)
           setExpression(expression, adapter, 'Speech expression: ' + expression);
       };
+      const playMotion = (group?: string) => {
+        if (!model || !group) return;
+        try {
+          if ((model._modelSetting?.getMotionCount?.(group) || 0) <= 0) return;
+          model.startRandomMotion(group, LAppDefine.PriorityForce);
+        } catch (error) {
+          console.warn('Motion playback failed', error);
+        }
+      };
       const applyExpression = () => advance(expressions?.at(-1));
+      const applyMotion = () => playMotion(motions?.at(-1));
       const cues = options.expressionCues || [];
+      const motionCueList = options.motionCues || [];
       let cue = 0;
+      let motionCue = 0;
+      let pendingMotion: string | undefined;
       const progress = (ratio: number, preview = ratio, silent = false) => {
         // Follow audible speech, independent of the subtitle preview. The audio
         // manager stops these callbacks on interruption or stream replacement.
@@ -126,6 +141,12 @@ export const useAudioTask = () => {
           let current;
           while (cue < cues.length && ratio >= cues[cue].at) current = cues[cue++].expression;
           advance(current, cue > 0);
+          while (motionCue < motionCueList.length && ratio >= motionCueList[motionCue].at)
+            pendingMotion = motionCueList[motionCue++].motion;
+          if (pendingMotion) {
+            playMotion(pendingMotion);
+            pendingMotion = undefined;
+          }
         }
         const visible = options.progress?.(ratio, silent, preview);
         if (visible) updateSubtitle(visible);
@@ -133,9 +154,11 @@ export const useAudioTask = () => {
       if (!audioBase64) {
         progress(1, 1, true);
         applyExpression();
+        applyMotion();
         if (options.captionMs && (displayText?.text || options.progress))
           setTimeout(resolve, Math.min(6000, options.captionMs));
-        else if (expressions?.length && !displayText?.text) setTimeout(resolve, 300);
+        else if ((expressions?.length || motions?.length) && !displayText?.text)
+          setTimeout(resolve, 300);
         else resolve();
         return;
       }
@@ -148,6 +171,7 @@ export const useAudioTask = () => {
           audioBase64,
           () => {
             applyExpression();
+            applyMotion();
             if (displayText && !forwarded) {
               sendMessage({
                 type: 'audio-play-start',

@@ -5,7 +5,12 @@ import { promisify } from 'node:util'
 import { existsSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs'
 import { mkdir, copyFile, writeFile, readFile, rename, rm, lstat } from 'node:fs/promises'
 import { endpoints } from './channel.mjs'
-import { expressionsOf, listImported, writeImported } from './character-package.mjs'
+import {
+  expressionsOf,
+  listImported,
+  motionGroupsOf,
+  writeImported,
+} from './character-package.mjs'
 
 const exec = promisify(execFile)
 export const catalog = (payload) =>
@@ -223,11 +228,24 @@ function modelExpressions(root, model) {
     return null
   }
 }
+function modelMotions(root, model) {
+  try {
+    const spec = JSON.parse(readFileSync(join(root, 'assets', model.url), 'utf8'))
+    const groups = motionGroupsOf(spec)
+      .map((name) => ({ raw: name, tag: name.trim().toLowerCase() }))
+      .filter((item) => tagPattern.test(item.tag))
+    return groups.length ? [...new Set(groups.map((item) => item.raw))] : null
+  } catch {
+    return null
+  }
+}
 function describeModel(root, model) {
   const expressions = modelExpressions(root, model)
+  const motions = modelMotions(root, model)
   return {
     ...model,
     ...(expressions ? { expressions: expressions.map((item) => item.name) } : {}),
+    ...(motions ? { motions } : {}),
     emotionMap: emotionMapFor(model, expressions),
   }
 }

@@ -6,7 +6,7 @@ import { validEvent } from './soul.mjs'
 import { presentation } from './voice.mjs'
 import { weatherCity, Weather } from './weather.mjs'
 import { topicsFor } from './moments.mjs'
-import { expressionTags } from './expressions.mjs'
+import { expressionTags, motionTags } from './expressions.mjs'
 
 const checksum = (value) => createHash('sha256').update(value).digest('hex').slice(0, 16)
 const normalize = (text) => text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
@@ -135,7 +135,13 @@ export function startTopic(peer, state, recent, weather, choose = randomInt) {
     (weather || !weatherWords.test(shared.words))
       ? shared
       : undefined
-  const supported = [...expressionTags(peer.character?.model).values()].flat()
+  const characterModel = peer.character?.model
+  const supported = [
+    ...new Set([
+      ...[...expressionTags(characterModel).values()].flat(),
+      ...motionTags(characterModel),
+    ]),
+  ]
   const data = {
     时间: new Date(now).toLocaleString('zh-CN', {
       weekday: 'long',

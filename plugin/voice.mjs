@@ -19,29 +19,67 @@ const aliases = new Map(
 )
 const token =
   /[`]{3}[\s\S]*?(?:[`]{3}|$)|`[^`\n]*(?:`|$)|\[[^\]\n]*\]\([^\n)]*\)|[\[【［][ \t]*([\p{L}\p{N}_][\p{L}\p{N}_.-]{0,62})[ \t]*[\]】］](?!\()[ \t]*/gu
-function tags(text, map) {
+function motionLookup(model) {
+  const map = new Map()
+  const list = Array.isArray(model?.motions) ? model.motions : []
+  for (const group of list) {
+    if (typeof group !== 'string' || !group) continue
+    const key = group.toLowerCase()
+    if (!map.has(key)) map.set(key, group)
+  }
+  return map
+}
+function tags(text, map, motions = new Map()) {
   const out = []
   for (const m of text.matchAll(token)) {
     if (!m[1]) continue
     const key = m[1].toLowerCase()
+    if (Object.hasOwn(map, key)) {
+      out.push({
+        at: m.index,
+        end: m.index + m[0].length,
+        kind: 'expression',
+        value: map[key] ?? map.neutral,
+      })
+      continue
+    }
+    if (motions.has(key)) {
+      out.push({
+        at: m.index,
+        end: m.index + m[0].length,
+        kind: 'motion',
+        value: motions.get(key),
+      })
+      continue
+    }
     const alias = aliases.get(key)
-    if (!alias && !Object.hasOwn(map, key)) continue
-    const pick = Object.hasOwn(map, key) ? key : alias
-    out.push({ at: m.index, end: m.index + m[0].length, value: map[pick] ?? map.neutral })
+    if (!alias) continue
+    out.push({
+      at: m.index,
+      end: m.index + m[0].length,
+      kind: 'expression',
+      value: map[alias] ?? map.neutral,
+    })
   }
   return out
 }
 export function presentation(text, model = {}) {
-  const matches = tags(text, model.emotionMap || {})
+  const matches = tags(text, model.emotionMap || {}, motionLookup(model))
   let cursor = 0,
     clean = ''
   const expressions = []
+  const motions = []
   for (const m of matches) {
     clean += text.slice(cursor, m.at)
     cursor = m.end
-    if (m.value !== undefined) expressions.push(m.value)
+    if (m.kind === 'motion') motions.push(m.value)
+    else if (m.value !== undefined) expressions.push(m.value)
   }
-  return { text: (clean + text.slice(cursor)).trim(), expressions }
+  return {
+    text: (clean + text.slice(cursor)).trim(),
+    expressions,
+    ...(motions.length ? { motions } : {}),
+  }
 }
 // The native limit applies to one synthesis request, not to a task. Keep the
 // legacy, single-packet endpoint bounded and split all streaming speech.
@@ -124,19 +162,27 @@ function boundary(s, first, final) {
 }
 function speechTrack(react, clauses, text) {
   const cues = []
+  const motionCues = []
+  const motions = []
   let offset = 0,
     start = []
   const add = (at, expression) => {
     cues.push({ at: spokenText(text.slice(0, at)).length, expression })
   }
+  const addMotion = (at, motion) => {
+    motionCues.push({ at: spokenText(text.slice(0, at)).length, motion })
+  }
   for (const clause of clauses) {
+    const clauseMotions = Array.isArray(clause.motions) ? clause.motions : []
+    if (!offset) motions.push(...clauseMotions)
+    else for (const group of clauseMotions) addMotion(offset, group)
     const reaction = reactionsForSpeech(react, clause)
     if (!offset) start = reaction.start
     else for (const expression of reaction.start) add(offset, expression)
     for (const cue of reaction.changes) add(offset + cue.offset, cue.expression)
     offset += clause.text.length
   }
-  return { start, cues }
+  return { start, cues, motions, motionCues }
 }
 
 // The single-packet client also needs a timeline, not just the final tag.
@@ -144,28 +190,39 @@ export function replyActions(answer, model, context) {
   const parts = []
   new Segments(model, (part) => parts.push(part)).push(answer, true)
   const text = parts.map((p) => p.text).join('')
-  const { start, cues } = speechTrack(director(model, context), parts, text)
+  const { start, cues, motions, motionCues } = speechTrack(director(model, context), parts, text)
   const length = spokenText(text).length || 1
   const timeline = cues.filter((c) => c.at < length).map((c) => ({ ...c, at: c.at / length }))
-  return { expressions: start, ...(timeline.length ? { expression_cues: timeline } : {}) }
+  const motionTimeline = motionCues
+    .filter((c) => c.at < length)
+    .map((c) => ({ at: c.at / length, motion: c.motion }))
+  return {
+    expressions: start,
+    ...(timeline.length ? { expression_cues: timeline } : {}),
+    ...(motions.length ? { motions } : {}),
+    ...(motionTimeline.length ? { motion_cues: motionTimeline } : {}),
+  }
 }
 
 export class Segments {
   constructor(model, emit) {
     this.map = model.emotionMap || {}
+    this.lookup = motionLookup(model)
     this.emit = emit
     this.buffer = ''
     this.first = true
     this.expressions = []
+    this.motions = []
   }
   push(text, final = false) {
     this.buffer += text
     while (this.buffer) {
-      const tag = tags(this.buffer, this.map)[0]
+      const tag = tags(this.buffer, this.map, this.lookup)[0]
       if (tag?.at === 0) {
         // A closing bracket may still become a Markdown link in the next delta.
         if (!final && tag.end === this.buffer.length) break
-        if (tag.value !== undefined) this.expressions.push(tag.value)
+        if (tag.kind === 'motion') this.motions.push(tag.value)
+        else if (tag.value !== undefined) this.expressions.push(tag.value)
         this.buffer = this.buffer.slice(tag.end)
         continue
       }
@@ -176,11 +233,16 @@ export class Segments {
       const part = plain.slice(0, n)
       this.buffer = this.buffer.slice(n)
       if (!part.trim() && this.first) continue
-      this.emit({ text: part, expressions: this.expressions.splice(0) })
+      const emitted = { text: part, expressions: this.expressions.splice(0) }
+      if (this.motions.length) emitted.motions = this.motions.splice(0)
+      this.emit(emitted)
       if (/[\p{L}\p{N}]/u.test(part)) this.first = false
     }
-    if (final && this.expressions.length)
-      this.emit({ text: '', expressions: this.expressions.splice(0) })
+    if (final && (this.expressions.length || this.motions.length)) {
+      const emitted = { text: '', expressions: this.expressions.splice(0) }
+      if (this.motions.length) emitted.motions = this.motions.splice(0)
+      this.emit(emitted)
+    }
   }
 }
 
@@ -296,7 +358,11 @@ export class VoiceStream {
         return
       }
       if (this.pending) {
-        if (!part.expressions.length && part.text.length + this.pending.text.length <= 48) {
+        if (
+          !part.expressions.length &&
+          !part.motions?.length &&
+          part.text.length + this.pending.text.length <= 48
+        ) {
           part = { ...this.pending, text: this.pending.text + part.text }
           this.pending = undefined
         } else this.releasePhrase()
@@ -312,12 +378,14 @@ export class VoiceStream {
     if (this.pending && !this.signal.aborted && !this.stale) this.queue(this.pending)
     this.pending = undefined
   }
-  queue({ text, expressions, clauses }) {
+  queue({ text, expressions, motions, clauses }) {
     // Publish the text once, before entering the synthesis or playback queues.
     // Very long protected tokens may require multiple audio packets.
-    const track = speechTrack(this.react, clauses || [{ text, expressions }], text)
+    const starter = { text, expressions, ...(motions?.length ? { motions } : {}) }
+    const track = speechTrack(this.react, clauses || [starter], text)
     expressions = track.start
-    const { cues } = track
+    const { cues, motionCues } = track
+    let startMotions = track.motions || []
     let rest = spokenText(text)
     const size = rest.length || 1
     const caption_part = this.index
@@ -327,6 +395,9 @@ export class VoiceStream {
       const timings = cues
         .filter((c) => c.at >= from && c.at < from + end)
         .map((c) => ({ at: (c.at - from) / end, expression: c.expression }))
+      const motionTimings = motionCues
+        .filter((c) => c.at >= from && c.at < from + end)
+        .map((c) => ({ at: (c.at - from) / end, motion: c.motion }))
       this.enqueue(
         text,
         expressions,
@@ -337,10 +408,13 @@ export class VoiceStream {
           voice_to: 1 - (rest.length - end) / size,
         },
         timings,
+        startMotions,
+        motionTimings,
       )
       rest = rest.slice(end)
       text = ''
       expressions = []
+      startMotions = []
     } while (rest)
   }
   async naturalSpeech(spoken, packet) {
@@ -383,7 +457,7 @@ export class VoiceStream {
     if (started) this.send('audio-chunk', { ...key, done: true, failed })
     return started
   }
-  enqueue(text, expressions, spoken, span, timings) {
+  enqueue(text, expressions, spoken, span, timings, motions = [], motionTimings = []) {
     const part = this.index++
     const display_text = { ...this.speaker, text }
     if (text) this.onCaption?.({ stream_id: this.turn, part, display_text })
@@ -397,7 +471,12 @@ export class VoiceStream {
           stream_id: this.turn,
           part,
           display_text,
-          actions: { expressions, ...(timings.length ? { expression_cues: timings } : {}) },
+          actions: {
+            expressions,
+            ...(timings.length ? { expression_cues: timings } : {}),
+            ...(motions.length ? { motions } : {}),
+            ...(motionTimings.length ? { motion_cues: motionTimings } : {}),
+          },
         }
         const emotion = Object.entries(this.model?.emotionMap || {}).find(
           ([, index]) => index === expressions.at(-1),

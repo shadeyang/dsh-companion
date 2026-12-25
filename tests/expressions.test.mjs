@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
 import { Peer } from '../plugin/peer.mjs'
 import { assets } from '../plugin/assets.mjs'
-import { presentation, Segments } from '../plugin/voice.mjs'
+import { presentation, replyActions, Segments } from '../plugin/voice.mjs'
 import { createExpressionGuide, turnCharacters, expressionGuide } from '../plugin/expressions.mjs'
 
 test('every advertised tag comes from the current Live2D character and reaches its actual expression index', () => {
@@ -69,6 +69,45 @@ test('the chat tags of a character with its own expression names are those expre
   for (const ch of '[星星眼]好呀[shy]。') pieces.push(ch)
   pieces.push('', true)
   assert.deepEqual(found, [4, 1])
+})
+
+test('motion group tags play motions and stay out of captions', () => {
+  const tagged = {
+    emotionMap: { neutral: 0, joy: 2, sadness: 4 },
+    motions: ['01_待机呼吸', '02_挥手打招呼'],
+  }
+  const guide = expressionGuide(tagged)
+  assert.match(guide, /\[01_待机呼吸\]/)
+  assert.match(guide, /\[02_挥手打招呼\]/)
+  assert.match(guide, /动作标签/)
+  assert.deepEqual(presentation('[01_待机呼吸]你好[joy]。', tagged), {
+    text: '你好。',
+    expressions: [2],
+    motions: ['01_待机呼吸'],
+  })
+  const parts = []
+  const expressions = []
+  const motions = []
+  const pieces = new Segments(tagged, (part) => {
+    parts.push(part)
+    expressions.push(...part.expressions)
+    motions.push(...(part.motions || []))
+  })
+  for (const ch of '[01_待机呼吸]第一句。[02_挥手打招呼]第二句。') pieces.push(ch)
+  pieces.push('', true)
+  assert.equal(parts.map((part) => part.text).join(''), '第一句。第二句。')
+  assert.deepEqual(motions, ['01_待机呼吸', '02_挥手打招呼'])
+  assert.deepEqual(expressions, [])
+
+  const actions = replyActions('[01_待机呼吸]第一句，[02_挥手打招呼]第二句。', tagged, {})
+  assert.deepEqual(actions.motions, ['01_待机呼吸'])
+  assert.equal(actions.motion_cues.length, 1)
+  assert.equal(actions.motion_cues[0].motion, '02_挥手打招呼')
+  assert(actions.motion_cues[0].at > 0.2 && actions.motion_cues[0].at < 0.8)
+
+  const onlyMotion = expressionGuide({ motions: ['01_待机呼吸'] })
+  assert.match(onlyMotion, /\[01_待机呼吸\]/)
+  assert(!onlyMotion.includes('可用表情为'))
 })
 
 test('Chinese display names are understood in the middle of a sentence', () => {

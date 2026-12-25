@@ -555,10 +555,7 @@ export class LAppModel extends CubismUserModel {
     this._model.loadParameters(); // 前回セーブされた状態をロード
     if (this._motionManager.isFinished()) {
       // モーションの再生がない場合、待機モーションの中からランダムで再生する
-      this.startRandomMotion(
-        LAppDefine.MotionGroupIdle,
-        LAppDefine.PriorityIdle
-      );
+      this.startRandomMotion(this.idleGroup(), LAppDefine.PriorityIdle);
     } else {
       motionUpdated = this._motionManager.updateMotion(
         this._model,
@@ -1320,6 +1317,22 @@ export class LAppModel extends CubismUserModel {
 
   public isComplete(): boolean {
     return this._state === LoadStep.CompleteSetup;
+  }
+
+  // Third-party models rarely name an idle group "Idle"; fall back to a group
+  // whose name mentions idling, otherwise the first loaded group.
+  public idleGroup(): string {
+    if (this._modelSetting.getMotionCount(LAppDefine.MotionGroupIdle) > 0)
+      return LAppDefine.MotionGroupIdle;
+    const count = this._modelSetting.getMotionGroupCount();
+    let first = '';
+    for (let i = 0; i < count; i++) {
+      const name = this._modelSetting.getMotionGroupName(i);
+      if (!name || this._modelSetting.getMotionCount(name) <= 0) continue;
+      if (/idle|待机|待機|待命/i.test(name)) return name;
+      if (!first) first = name;
+    }
+    return first;
   }
 
   _modelSetting: ICubismModelSetting; // モデルセッティング情報

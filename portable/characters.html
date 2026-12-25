@@ -55,10 +55,13 @@ canvas:active{cursor:grabbing}
 .stage.empty canvas{visibility:hidden}
 .stage.empty .stage-empty{display:block}
 .stage-note{margin:0;color:#8d95a1;font-size:12px;line-height:1.6}
-.stage-expr{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start;max-height:112px;overflow:auto;flex-shrink:0;border-top:1px solid #ffffff12;padding-top:8px}
-.stage-expr button{padding:3px 9px;font-size:12px;background:#ffffff0e}
-.stage-expr button.on{background:#a9dcff;color:#12222e}
-.stage-expr:empty{display:none}
+.stage-parts{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto;flex-shrink:0;border-top:1px solid #ffffff12;padding-top:8px}
+.part-row{display:flex;gap:8px;align-items:flex-start}
+.part-row[hidden]{display:none}
+.part-label{width:24px;flex-shrink:0;padding-top:5px;color:#7f8794;font-size:11px}
+.chips{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
+.chips button{padding:3px 9px;font-size:12px;background:#ffffff0e}
+.chips button.on{background:#a9dcff;color:#12222e}
 .group{padding:12px 12px 6px;color:#7f8794;font-size:11px;letter-spacing:.6px}
 .trash{margin:14px 12px 6px;padding:12px 14px;background:#ffffff06;border-radius:10px;border:1px solid #ffffff10}
 .trash h2{margin:0 0 8px;font-size:13px;font-weight:600;color:#dbe2ec}
@@ -84,7 +87,10 @@ canvas:active{cursor:grabbing}
  <aside class="stage" id="stage">
   <div class="stage-head"><span class="stage-name" id="stage-name">未选择角色</span><span id="stage-tag" class="tag"></span><span class="stage-tools" id="stage-tools"><button id="viewOut" title="缩小预览">−</button><button id="viewIn" title="放大预览">＋</button><button id="viewReset" title="复位缩放与位置">复位</button></span></div>
   <div class="stage-canvas"><canvas id="canvas"></canvas><p class="stage-empty" id="stage-empty">这个角色还没装到本机。<br>装好之后就会在这里实时演出。</p></div>
-  <div class="stage-expr" id="stage-expr"></div>
+  <div class="stage-parts">
+   <div class="part-row" id="expr-row"><span class="part-label">表情</span><div class="chips" id="stage-expr"></div></div>
+   <div class="part-row" id="motion-row"><span class="part-label">动作</span><div class="chips" id="stage-motions"></div></div>
+  </div>
   <p class="stage-note" id="stage-note">选择列表里的角色即可在此实时预览；滚轮缩放、拖动平移、双击复位。</p>
  </aside>
 </div>
@@ -109,7 +115,7 @@ const groupOrder=['catalog','local']
 const groupLabels={catalog:'公共角色',local:'本机角色'}
 let rows=[],trashed=[],busy=false,selected=new Set(),sort='name',query='',focus=null
 let previewReady=false,previewBroken=false,pending=null,watchTimer=null
-let playedExpression=null,pendingExpression=null
+let playedExpression=null,pendingExpression=null,pendingMotion=null,motionTimer=null
 let watchdog=null
 // The main process answers every request with one refresh. If that answer
 // never comes, the window must not stay locked for good.
@@ -176,6 +182,10 @@ function markExpression(index){
  for(const el of document.querySelectorAll('#stage-expr button'))
   el.classList.toggle('on',Number(el.dataset.index)===index)
 }
+function markMotion(group){
+ for(const el of document.querySelectorAll('#stage-motions button'))
+  el.classList.toggle('on',el.dataset.group===group)
+}
 function playExpression(index,label){
  if(!focus||!focus.installed)return
  pendingExpression={index,label}
@@ -186,20 +196,61 @@ function playExpression(index,label){
   stage('正在预览表情：'+label)
  }
 }
-function renderExpressions(row){
- const box=get('stage-expr')
- box.replaceChildren()
+function stopMotionRetry(){
+ if(motionTimer){clearTimeout(motionTimer);motionTimer=null}
+ pendingMotion=null
+}
+function tryPendingMotion(){
+ if(!pendingMotion||!previewReady||!window.CompanionPreview)return false
+ if(!window.CompanionPreview.motion(pendingMotion.group))return false
+ const target=pendingMotion
+ pendingMotion=null
+ markMotion(target.group)
+ stage('正在播放动作：'+target.group)
+ return true
+}
+function playMotion(group){
+ if(!focus||!focus.installed)return
+ if(motionTimer){clearTimeout(motionTimer);motionTimer=null}
+ pendingMotion={group}
+ if(tryPendingMotion())return
+ const started=Date.now()
+ const retry=()=>{
+  motionTimer=null
+  if(!pendingMotion)return
+  if(tryPendingMotion())return
+  if(Date.now()-started>10000){pendingMotion=null;stage('动作没有加载出来，请重试。');return}
+  motionTimer=setTimeout(retry,200)
+ }
+ motionTimer=setTimeout(retry,200)
+}
+function renderParts(row){
+ const exprBox=get('stage-expr'),motionBox=get('stage-motions')
+ exprBox.replaceChildren()
+ motionBox.replaceChildren()
  playedExpression=null
  pendingExpression=null
- const list=row&&row.installed&&Array.isArray(row.expressions)?row.expressions:[]
- list.forEach((expression,index)=>{
+ stopMotionRetry()
+ const expressions=row&&row.installed&&Array.isArray(row.expressions)?row.expressions:[]
+ get('expr-row').hidden=!expressions.length
+ expressions.forEach((expression,index)=>{
   const label=expressionLabel(expression,index)
   const button=document.createElement('button')
   button.textContent=label
   button.dataset.index=String(index)
   button.title='点击预览这个表情'
   button.onclick=event=>{event.stopPropagation();playExpression(index,label)}
-  box.append(button)
+  exprBox.append(button)
+ })
+ const motions=row&&row.installed&&Array.isArray(row.motions)?row.motions:[]
+ get('motion-row').hidden=!motions.length
+ motions.forEach(group=>{
+  const button=document.createElement('button')
+  button.textContent=group
+  button.dataset.group=group
+  button.title='点击播放这个动作'
+  button.onclick=event=>{event.stopPropagation();playMotion(group)}
+  motionBox.append(button)
  })
 }
 // The Cubism core has to be in place before the preview bundle runs.
@@ -227,6 +278,7 @@ function showPreview(row){
  get('stage').classList.toggle('empty',!!row&&!row.installed)
  if(watchTimer){clearTimeout(watchTimer);watchTimer=null}
  pendingExpression=null
+ stopMotionRetry()
  if(!url){
   stage(row&&!row.installed?'这个角色还没装到本机，装好后才能实时预览。':'选择列表里的角色即可在此实时预览。')
   return
@@ -237,7 +289,7 @@ function showPreview(row){
  }
  const same=window.CompanionPreview.status().url===url
  window.CompanionPreview.show(url)
- if(!same)markExpression(null)
+ if(!same){markExpression(null);markMotion('')}
  stage('正在加载模型…')
  const started=Date.now()
  const watch=()=>{
@@ -253,7 +305,7 @@ function showPreview(row){
     watchTimer=setTimeout(watch,200)
     return
    }
-   stage('正在实时预览 · 滚轮缩放、拖动平移、双击复位；点下方表情预览对应表情。')
+   stage('正在实时预览 · 滚轮缩放、拖动平移、双击复位；点下方表情或动作即可演出。')
    return
   }
   if(Date.now()-started>10000){stage('模型没有加载出来，请确认桌宠服务正在运行。');return}
@@ -268,7 +320,7 @@ function focusRow(row){
  tag.textContent=row?(row.active?'使用中':sourceLabels[row.source]||row.source):''
  tag.className='tag'+(row?(row.active?' live':row.source==='local'?' private':''):'')
  if(row)showPreview(row)
- renderExpressions(row)
+ renderParts(row)
 }
 function draw(message=''){
  const list=get('list')
@@ -324,6 +376,7 @@ function draw(message=''){
   let text=row.installed?('已安装 · '+row.count+' 个文件 · '+fmt(row.bytes)):row.source==='imported'?'资源不完整':'未安装 · 可从公共资源下载'
   if(row.previous)text+=' · 有待恢复的旧版本'
   if(row.expressions&&row.expressions.length)text+=' · '+row.expressions.length+' 个表情'
+  if(row.motions&&row.motions.length)text+=' · '+row.motions.length+' 个动作'
   status.textContent=text
   info.append(name,status)
   const actions=document.createElement('div')

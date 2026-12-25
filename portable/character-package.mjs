@@ -13,6 +13,14 @@ export function validCharacterName(name) {
   if (name.startsWith('.') || name.endsWith('.')) return false
   return !forbiddenName.test(name)
 }
+export function motionGroupsOf(spec) {
+  const refs = spec?.FileReferences?.Motions
+  if (!refs || typeof refs !== 'object' || Array.isArray(refs)) return []
+  return Object.entries(refs)
+    .filter(([, items]) => Array.isArray(items) && items.length > 0)
+    .map(([name]) => name)
+    .filter((name) => name !== '' && groupName.test(name))
+}
 export const expressionNameOf = (item, index = 0) => {
   const given = typeof item?.Name === 'string' ? item.Name.trim() : ''
   const file = String(item?.File ?? '')

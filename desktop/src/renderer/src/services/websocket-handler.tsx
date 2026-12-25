@@ -239,6 +239,8 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
             displayText: message.display_text || null,
             expressions: message.actions?.expressions || null,
             expressionCues: message.actions?.expression_cues,
+            motions: message.actions?.motions || null,
+            motionCues: message.actions?.motion_cues,
             forwarded: message.forwarded || false,
           });
         }

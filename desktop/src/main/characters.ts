@@ -18,6 +18,7 @@ import {
   expressionsOf,
   importCharacter,
   listImported,
+  motionGroupsOf,
   peekPackageName,
   writeImported,
 } from '../../../portable/character-package.mjs';
@@ -37,6 +38,7 @@ type Row = {
   bytes: number;
   locked: string;
   expressions: { name: string; file: string }[];
+  motions: string[];
 };
 
 type Trashed = {
@@ -67,11 +69,11 @@ type CharacterModel = { name: string; url: string; emotionMap?: Record<string, n
 // The list no longer shows a still frame: the window renders the model itself,
 // so only the expression list is read from the model description.
 function details(root: string, row: { model: CharacterModel; installed: boolean }) {
-  const empty = { expressions: [] as { name: string; file: string }[] };
+  const empty = { expressions: [] as { name: string; file: string }[], motions: [] as string[] };
   if (!row.installed) return empty;
   try {
     const spec = JSON.parse(readFileSync(join(root, 'assets', row.model.url), 'utf8'));
-    return { expressions: expressionsOf(spec) };
+    return { expressions: expressionsOf(spec), motions: motionGroupsOf(spec) };
   } catch {
     return empty;
   }
