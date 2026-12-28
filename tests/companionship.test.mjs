@@ -32,7 +32,10 @@ function fixture(t) {
     ws: { readyState: 1 },
     dialogue: { record: { uid: 'session-a' } },
     samples: [],
-    turn: (x) => sent.push(x),
+    turn: (x) => {
+      sent.push(x)
+      x.acknowledge('played')
+    },
     character: { model: { emotionMap: { joy: 1, sad: 2 } } },
   }
   return { root, soul, peer, sent }
@@ -291,4 +294,177 @@ test('only vetted general knowledge from a public lookup is retained as an unver
   assert.doesNotMatch(JSON.stringify(collect(root)), /private source/)
   assert.match(soul.snapshot('彩虹形成的原理'), /需核实.*色散/)
   assert.match(soul.snapshot('我们最近学到了什么？'), /最近一起了解过的内容.*需核实.*色散/)
+})
+
+test('daily catch-up lasts one local hour, respects quiet hours and never double delivers', async (t) => {
+  const { root, peer, sent } = fixture(t)
+  let now = new Date(2026, 11, 28, 9, 51).getTime()
+  const schedule = new Schedule(
+    root,
+    { compose: async () => ({ raw: '早晨的风有一点甜。', text: '早晨的风有一点甜。' }) },
+    () => now,
+  )
+  const prefs = { ...opt, onIdle: false, daily: true, dailyTime: '09:00', cooldownMinutes: 10 }
+  const tick = async (opts = prefs) => {
+    schedule.presence(peer, opts, now - 7000)
+    schedule.presence(peer, opts, now)
+    await schedule.tick([peer], now)
+  }
+  await tick({ ...prefs, quietStart: 8, quietEnd: 10 })
+  assert.equal(sent.length, 0)
+  await tick()
+  assert.equal(sent.length, 1)
+  assert.equal(schedule.state.dailyDay, '2026-12-28')
+  now += 7 * 60000
+  await tick()
+  assert.equal(sent.length, 1)
+  now = new Date(2026, 11, 29, 10, 0).getTime()
+  await tick()
+  assert.equal(sent.length, 1)
+})
+test('old exhausted attempts no longer block, failures back off across restarts and SILENT never counts', async (t) => {
+  const { root, peer, sent } = fixture(t)
+  let now = Date.now(),
+    calls = 0
+  const file = join(root, 'run/proactive-state.json')
+  writeFileSync(
+    file,
+    JSON.stringify({ attempts: 6, attemptDay: new Date(now).toLocaleDateString('sv-SE') }),
+  )
+  const initiative = new Initiative(root, async () => {
+    calls++
+    if (calls === 1) throw Error('MODEL_UNAVAILABLE')
+    if (calls === 2) throw Error('do not record input text here')
+    if (calls === 3) return 'SILENT'
+    return '青色的纸飞机能飞多远呢？'
+  })
+  let s = new Schedule(root, initiative, () => now)
+  await live(s, peer, now)
+  assert.equal(s.state.retryAt - now, 5 * 60000)
+  assert.equal(s.state.attempts, undefined)
+  s = new Schedule(root, initiative, () => now)
+  now += 4 * 60000
+  await live(s, peer, now)
+  assert.equal(calls, 1)
+  now += 60000
+  await live(s, peer, now)
+  assert.equal(s.state.retryAt - now, 15 * 60000)
+  assert(!readFileSync(file, 'utf8').includes('do not record'))
+  now += 15 * 60000
+  await live(s, peer, now)
+  assert.equal(s.state.retryAt - now, 45 * 60000)
+  assert.equal(sent.length, 0)
+  assert.equal(s.summary(peer, now).count, 0)
+  now += 45 * 60000
+  await live(s, peer, now)
+  assert.equal(calls, 4)
+  assert.equal(sent.length, 1)
+  assert.equal(s.state.count, 1)
+  assert.equal(s.state.failures, 0)
+  assert(!JSON.stringify(s.summary(peer, now)).includes('纸飞机'))
+})
+test('a generated draft only counts once after the matching renderer receipt', async (t) => {
+  const { root, peer } = fixture(t)
+  let now = Date.now(),
+    receipt
+  peer.turn = ({ acknowledge }) => {
+    peer.ackTimer = true
+    receipt = acknowledge
+  }
+  const s = new Schedule(
+    root,
+    { compose: async () => ({ text: '这片叶子像小船。', raw: '这片叶子像小船。' }) },
+    () => now,
+  )
+  await live(s, peer, now)
+  assert.equal(s.state.count, undefined)
+  assert.equal(s.state.context, undefined)
+  receipt('interrupted')
+  assert.equal(s.state.count, undefined)
+  assert.match(s.status, /打断/)
+  peer.ackTimer = false
+  now += 16 * 60000
+  await live(s, peer, now)
+  receipt('played')
+  receipt('played')
+  assert.equal(s.state.count, 1)
+  assert.equal(s.state.context.text, '这片叶子像小船。')
+})
+test('explicit public greetings have no owner data, persona, weather or previous greeting context', async (t) => {
+  const { root, soul, peer, sent } = fixture(t)
+  const now = Date.now()
+  soul.remember('a', 'one', '我今天练习钢琴有点累了', now - 90000)
+  setWeatherCity(root, '北京')
+  peer.dialogue.record.uid = guestUid(root, 'unknown')
+  const requests = []
+  const s = new Schedule(
+    root,
+    new Initiative(
+      root,
+      async (task, data) => {
+        requests.push(data)
+        return '纸飞机的影子也在旅行呢。'
+      },
+      { current: () => assert.fail('unexpected weather call') },
+    ),
+    () => now,
+  )
+  s.save({ recent: [{ text: '钢琴的尾音很特别。', topic: 'music' }] })
+  await live(s, peer, now)
+  assert.equal(requests.length, 0)
+  s.presence(peer, { ...opt, allowOthers: true }, now)
+  await s.tick([peer], now)
+  assert.equal(sent.length, 1)
+  assert.equal(requests.length, 1)
+  assert.doesNotMatch(JSON.stringify(requests), /原始分身|疲惫|钢琴|北京/)
+  assert.equal(s.state.context, undefined)
+  assert.equal(s.state.recent.length, 1)
+})
+test('plans are followed up after their time window only once, never after cancellation', async (t) => {
+  const { soul, peer } = fixture(t)
+  const morning = new Date(2026, 11, 28, 9).getTime()
+  const event = '我今天下午要去练钢琴'
+  assert(soul.remember('a', 'plan', event, morning, false, '好呀'))
+  const before = startTopic(peer, { last: morning + 3600000 }, [], null, () => 0)
+  assert.equal(before.followUp, undefined)
+  const now = morning + 10 * 3600000
+  const due = startTopic(peer, { last: now }, [], null, () => 0)
+  assert.ok(due.followUp)
+  assert.equal(due.data.线索.words, event)
+  assert.equal(
+    startTopic(peer, { last: now }, [{ followUp: due.followUp, text: '怎么样啦？' }], null, () => 0)
+      .followUp,
+    undefined,
+  )
+  assert(soul.remember('a', 'cancel', '我今天取消了钢琴练习', morning + 3600000, false, '好呀'))
+  assert.equal(startTopic(peer, { last: now }, [], null, () => 0).followUp, undefined)
+})
+test('silence request, delayed response, away and return adjust timing without leaking message text', async (t) => {
+  const { root, peer, sent } = fixture(t)
+  let now = new Date(2026, 11, 28, 11).getTime()
+  const s = new Schedule(
+    root,
+    { compose: async () => ({ text: '听听窗外的风。', raw: '听听窗外的风。' }) },
+    () => now,
+  )
+  s.touch(peer, '我在忙，别打扰', now)
+  await live(s, peer, now)
+  assert.equal(sent.length, 0)
+  assert(!JSON.stringify(s.state).includes('我在忙'))
+  s.touch(peer, '我忙完了', now)
+  await live(s, peer, now)
+  assert.equal(sent.length, 1)
+  now += 35 * 60000
+  s.touch(peer, '好呀', now)
+  await live(s, peer, now)
+  assert.match(s.status, /放慢/)
+  now += 10 * 60000
+  for (let i = 400; i >= 0; i -= 5) s.presence(peer, { ...opt, activity: 'away' }, now - i * 1000)
+  await s.tick([peer], now)
+  assert.equal(sent.length, 1)
+  for (let i = 0; i <= 15; i += 5) {
+    s.presence(peer, opt, now + i * 1000)
+    await s.tick([peer], now + i * 1000)
+  }
+  assert.equal(sent.length, 2)
 })

@@ -94,7 +94,7 @@ When the desktop app exits, Companion still uses the installed DSH CLI. The stan
 
 ## Conversation starters and growth
 
-The [scheduler](../../plugin/schedule.mjs) calls the [topic selector](../../plugin/initiative.mjs) for an idle owner with an active client. It combines time, coarse activity, screened recent excerpts, earlier feelings, stable preferences and optional weather. A day allows up to six attempts and two generations per attempt. The last ten greetings stay local for deduplication. The same session can refer to the latest greeting for ten minutes. Input, speaker, model, memory revision and quiet hours are checked before delivery.
+The [scheduler](../../plugin/schedule.mjs) calls the [topic selector](../../plugin/initiative.mjs) for an idle owner with an active client. It combines time, coarse activity, screened recent excerpts, earlier feelings, stable preferences and optional weather. Each evaluation allows two generations. Failures back off for 5, 15, 30, 60 and then 120 minutes across restarts. The matching client playback receipt increments the daily count. The last ten owner greetings stay local for deduplication. Optional public greetings for other speakers use a separate in-memory history. The same session can refer to the latest greeting for ten minutes. Input, speaker, model, memory revision and quiet hours are checked before delivery.
 
 [Background completions](../../plugin/auxiliary.mjs) use the selected DSH model via the authenticated desktop connection or directly in standalone mode. They have no agent session or tools. Unavailable models skip the job. Weather requires an explicit city and uses a twenty-minute cache.
 

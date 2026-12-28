@@ -45,7 +45,7 @@ Expressions can change several times within a reply as the tone changes, using t
 | Playback counter | Shows characters spoken / characters received so far. The total grows as more text arrives. Captions can lead the audio slightly. Silent captions do not advance the spoken count. |
 | Drag and resize | Drag a blank part of the panel or drag the character. Enable 滚轮缩放开关 to zoom with the scroll wheel. The app remembers position and panel visibility. |
 
-Under 语音与主动交流, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. The scheduler limits greetings to three per day, at least 30 minutes apart.
+Under 语音与主动交流, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. You can also set the daily limit and minimum interval there.
 
 ### When speech is unclear
 
@@ -104,7 +104,13 @@ Removed speech recognition and lightweight speech packages stay removed during s
 
 ## Let the pet start a conversation
 
-Enable 允许主动问候 under 语音与主动交流. When the owner is idle, the selected model can draw on the time, screened recent excerpts and earlier feelings. Device activity is limited to active, resting or unknown. This feature reads no screen contents or keystrokes. Model usage may cost money. Without a reply, idle greetings pause. Locking the screen, typing or changing speakers cancels a pending greeting. The app can skip duplicates or failed generations.
+Enable 允许主动问候 under 语音与主动交流 in the menu bar. 问候记录 shows the daily delivery count, the current wait reason and the last six results. The menu only shows timestamps and reasons.
+
+- **Timing**. Window mode settings control the idle delay (at least 30 seconds), daily time, quiet hours, daily limit (1–8, default 3) and minimum interval (10–240 minutes, default 30). The daily window lasts one hour and ends at midnight at the latest. Unlocking at 09:20 can still qualify for a 09:00 greeting. Locking, typing, playback, quiet hours and 15 minutes away pause greetings. The pet waits 15 seconds after you return.
+- **Conversation**. The selected model can use time, screened recent dialogue, style and earlier feelings. It may follow up on an afternoon plan in the evening without assuming it happened. It can also choose silence. Only coarse inactivity signals are used. No screen content or keystrokes are read.
+- **Pacing**. With no reply, idle greetings stop for the day. Daily greetings remain eligible. A late response slows the pace. The owner can say 我在忙 or 别打扰我 to pause for two hours and 我忙完了 to resume early.
+- **Usage**. Only client-confirmed playback counts. Failures use increasing retry delays. A decision to stay quiet defers the next check by 45 minutes. Each evaluation can call the model up to twice and may incur charges even when the pet stays quiet.
+- **Speakers**. Greetings are owner-only by default. Enable 也向成员和访客问候（仅公共话题） for generic greetings without owner memory, persona, greeting history or weather. Everyone shares one daily limit.
 
 设置天气城市… is empty by default. If you enter a city, [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives its name and the [weather service](https://open-meteo.com/en/docs) receives the city center coordinates. Only conditions and temperature enter the model request. Device location is unnecessary. Clear the field to disable weather.
 

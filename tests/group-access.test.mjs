@@ -357,3 +357,15 @@ test('replay preserves conversational details and event type, not tools, private
   writeFileSync(join(root, 'run/nuannuan/hidden.json'), JSON.stringify([hidden]))
   assert.doesNotMatch(view(), /折纸鹤|风铃/)
 })
+
+test('tray refresh displays delivery counts and latest reason without a permission prompt', async (t) => {
+  const { state, menu, prompts } = await trayFixture(t)
+  assert.equal(menu.greetingItem().enabled, false)
+  state.greetings = { status: '稍后再评估', count: 1, limit: 4, log: ['10:21 · 生成超时'] }
+  await menu.refresh()
+  const item = menu.greetingItem()
+  assert.match(item.label, /1\/4/)
+  assert.equal(item.submenu[0].label, state.greetings.status)
+  assert.equal(item.submenu.at(-1).label, state.greetings.log[0])
+  assert.deepEqual(prompts, [])
+})

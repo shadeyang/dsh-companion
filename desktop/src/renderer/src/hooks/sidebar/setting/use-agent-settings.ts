@@ -2,15 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { useProactiveSpeak } from '@/context/proactive-speak-context';
 
 interface UseAgentSettingsProps {
-  onSave?: (callback: () => void) => () => void
-  onCancel?: (callback: () => void) => () => void
+  onSave?: (callback: () => void) => () => void;
+  onCancel?: (callback: () => void) => () => void;
 }
 
 export function useAgentSettings({ onSave, onCancel }: UseAgentSettingsProps = {}) {
   const { settings: persistedSettings, updateSettings } = useProactiveSpeak();
 
-  const [tempSettings,setTempSettings]=useState({...persistedSettings});
-  const change=(patch:Partial<typeof persistedSettings>)=>setTempSettings(prev=>({...prev,...patch}));
+  const [tempSettings, setTempSettings] = useState({ ...persistedSettings });
+  const change = (patch: Partial<typeof persistedSettings>) =>
+    setTempSettings((prev) => ({ ...prev, ...patch }));
 
   const [originalSettings, setOriginalSettings] = useState({
     ...persistedSettings,
@@ -45,8 +46,16 @@ export function useAgentSettings({ onSave, onCancel }: UseAgentSettingsProps = {
   }, []);
 
   const handleSave = useCallback(() => {
-    const next={...tempSettings,idleSecondsToSpeak:Math.min(86400,Math.max(30,Math.round(tempSettings.idleSecondsToSpeak)||1800)),
-      dailyTime:tempSettings.dailyTime||'09:00'};
+    const next = {
+      ...tempSettings,
+      idleSecondsToSpeak: Math.min(
+        86400,
+        Math.max(30, Math.round(tempSettings.idleSecondsToSpeak) || 1800),
+      ),
+      dailyLimit: Math.min(8, Math.max(1, Math.round(tempSettings.dailyLimit) || 3)),
+      cooldownMinutes: Math.min(240, Math.max(10, Math.round(tempSettings.cooldownMinutes) || 30)),
+      dailyTime: tempSettings.dailyTime || '09:00',
+    };
     updateSettings(next);
     setOriginalSettings(next);
   }, [updateSettings, tempSettings]);
@@ -69,7 +78,8 @@ export function useAgentSettings({ onSave, onCancel }: UseAgentSettingsProps = {
   }, [onSave, onCancel, handleSave, handleCancel]);
 
   return {
-    settings: tempSettings, change,
+    settings: tempSettings,
+    change,
     handleAllowProactiveSpeakChange,
     handleIdleSecondsChange,
     handleAllowButtonTriggerChange,

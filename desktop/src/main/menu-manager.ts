@@ -41,6 +41,7 @@ export class MenuManager {
   private management = new Management(() => this.updateTrayMenu());
   private duplex = true;
   private proactive = false;
+  private publicGreetings = false;
   private optionsMenu(voices: MenuItemConstructorOptions[]): MenuItemConstructorOptions {
     const feature = (key: string, label: string, checked: boolean): MenuItemConstructorOptions => ({
       label,
@@ -58,6 +59,8 @@ export class MenuManager {
         this.management.microphoneItem(),
         { type: 'separator' },
         feature('proactive', '允许主动问候', this.proactive),
+        feature('publicGreetings', '也向成员和访客问候（仅公共话题）', this.publicGreetings),
+        this.management.greetingItem(),
         { label: '设置天气城市…', click: () => void editCity() },
         { label: '问候使用所选模型，可能产生费用', enabled: false },
         { label: '问候时间可在窗口模式的设置中调整', enabled: false },
@@ -234,12 +237,13 @@ export class MenuManager {
       if (!petWindows().some((w) => w.webContents === event.sender)) return 'unknown';
       if (powerMonitor.getSystemIdleState(1) === 'locked') return 'locked';
       const idle = powerMonitor.getSystemIdleTime();
-      return idle < 12 ? 'active' : idle >= 180 ? 'resting' : 'unknown';
+      return idle < 12 ? 'active' : idle >= 900 ? 'away' : idle >= 180 ? 'resting' : 'unknown';
     });
-    ipcMain.on('companion-feature-state', (event, duplex, proactive) => {
+    ipcMain.on('companion-feature-state', (event, duplex, proactive, publicGreetings) => {
       if (!petWindows().some((w) => w.webContents === event.sender)) return;
       this.duplex = duplex === true;
       this.proactive = proactive === true;
+      this.publicGreetings = publicGreetings === true;
       this.updateTrayMenu();
     });
     const lock = (paused: boolean) =>

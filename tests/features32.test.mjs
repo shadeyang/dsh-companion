@@ -95,7 +95,10 @@ test('a hidden, busy, offline or expired peer cannot trigger a scheduled message
     streaming: true,
     samples: [],
     ws: { readyState: 1 },
-    turn: (x) => calls.push(x),
+    turn: (x) => {
+      calls.push(x)
+      x.acknowledge('played')
+    },
     soul,
   }
   const opts = { ...options, ready: true }

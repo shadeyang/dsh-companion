@@ -141,6 +141,7 @@ export function apply(ctx) {
         name,
         access: status,
         pid: process.pid,
+        greetings: schedule?.summary(peer),
         persona: soul.enabled() ? '暖暖' : 'DSH Companion',
         clients: peers.size,
         toolApproval: readToolMode(root),

@@ -63,6 +63,26 @@ function Agent({ onSave, onCancel }: AgentProps): JSX.Element {
             </Flex>
           )}
           <NumberField
+            label="每日问候上限（1–8 次）"
+            value={settings.dailyLimit}
+            min={1}
+            max={8}
+            onChange={(value) => change({ dailyLimit: Number(value) })}
+          />
+          <NumberField
+            label="最短间隔（10–240 分钟）"
+            value={settings.cooldownMinutes}
+            min={10}
+            max={240}
+            step={5}
+            onChange={(value) => change({ cooldownMinutes: Number(value) })}
+          />
+          <SwitchField
+            label="也向成员和访客问候（仅公共话题）"
+            checked={settings.allowOthers}
+            onChange={(value) => change({ allowOthers: value })}
+          />
+          <NumberField
             label="免打扰开始时间（小时）"
             value={settings.quietStart}
             min={0}
@@ -81,8 +101,9 @@ function Agent({ onSave, onCancel }: AgentProps): JSX.Element {
             }
           />
           <Text fontSize="sm">
-            起止相同表示不限时。仅在桌宠可见、空闲且语音输入关闭时问候。每天最多 3 次，至少间隔 30
-            分钟。没有回应时不重复空闲问候。
+            起止相同表示不限时。仅在桌宠可见、没有对话或语音活动时尝试。
+            定时问候可在当日一小时内补发。没回应时当天不再发起空闲问候。
+            所有说话人共用上限，生成失败不扣次数。
           </Text>
         </>
       )}

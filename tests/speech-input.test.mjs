@@ -236,3 +236,27 @@ test('a rejected segment does not abort ongoing DSH work or stop the speech synt
   assert.ok(sent.some((m) => m.type === 'audio' && m.stream_id === current))
   assert.equal(peer.stats.turns, 1)
 })
+
+test('automatic greeting delivery uses only its own playback acknowledgement', async (t) => {
+  const { peer } = await playing(t)
+  const outcomes = []
+  await peer.turn({
+    text: '晚风吹进来啦。',
+    push: true,
+    proactive: true,
+    acknowledge: (x) => outcomes.push(x),
+  })
+  const id = peer.turnId
+  peer.receive({ type: 'frontend-playback-complete', stream_id: 'stale' })
+  assert.deepEqual(outcomes, [])
+  peer.receive({ type: 'frontend-playback-complete', stream_id: id })
+  assert.deepEqual(outcomes, ['played'])
+  await peer.turn({
+    text: '你好呀。',
+    push: true,
+    proactive: true,
+    acknowledge: (x) => outcomes.push(x),
+  })
+  peer.stop()
+  assert.deepEqual(outcomes, ['played', 'interrupted'])
+})

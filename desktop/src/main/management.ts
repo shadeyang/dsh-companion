@@ -14,6 +14,7 @@ const modes: Record<string, string> = {
   'danger-full-access': 'Full Access',
 };
 const roles: Record<string, string> = { owner: '本人', member: '已登记成员', visitor: '访客' };
+type Greetings = { status: string; count: number; limit: number; log: string[] };
 type Access = {
   id?: string;
   role: string;
@@ -52,6 +53,7 @@ export class Management {
   private status = '正在连接服务…';
   private running = false;
   private access?: Access;
+  private greetings?: Greetings;
   private grants = 0;
   private connected = false;
   private revision = 0;
@@ -71,6 +73,7 @@ export class Management {
   private async refresh() {
     const revision = ++this.revision;
     let access: Access | undefined;
+    let greetings: Greetings | undefined;
     let connected = false;
     let label = '服务已停止';
     let up = false;
@@ -84,8 +87,10 @@ export class Management {
           desktop: string;
           clients: number;
           access?: Access;
+          greetings?: Greetings;
         };
         access = data.access;
+        greetings = data.greetings;
         connected = data.desktop === 'connected';
         up = true;
         label = !data.clients
@@ -102,11 +107,13 @@ export class Management {
     if (
       this.grants !== sessionGrantCount() ||
       this.status !== label ||
+      JSON.stringify(greetings) !== JSON.stringify(this.greetings) ||
       this.running !== up ||
       JSON.stringify(access) !== JSON.stringify(this.access)
     ) {
       this.grants = sessionGrantCount();
       this.access = access;
+      this.greetings = greetings;
       this.status = label;
       this.running = up;
       this.changed();
@@ -329,6 +336,19 @@ export class Management {
 
   items(): MenuItemConstructorOptions[] {
     return [this.accessItem(), this.approvalItem(), this.groupItem()];
+  }
+
+  greetingItem(): MenuItemConstructorOptions {
+    const state = this.greetings;
+    if (!state) return { label: '问候记录 · 等待服务', enabled: false };
+    return {
+      label: `问候记录 · 今日 ${state.count}/${state.limit}`,
+      submenu: [
+        { label: state.status, enabled: false },
+        { type: 'separator' },
+        ...(state.log.length ? state.log : ['暂无记录']).map((label) => ({ label, enabled: false })),
+      ],
+    };
   }
 
   statusItem(): MenuItemConstructorOptions {

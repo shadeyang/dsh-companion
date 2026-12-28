@@ -17,6 +17,9 @@ interface ProactiveSpeakSettings {
   allowProactiveSpeak: boolean;
   idleSecondsToSpeak: number;
   onIdle: boolean;
+  dailyLimit: number;
+  cooldownMinutes: number;
+  allowOthers: boolean;
   daily: boolean;
   dailyTime: string;
   quietStart: number;
@@ -32,6 +35,9 @@ const defaultSettings: ProactiveSpeakSettings = {
   allowProactiveSpeak: false,
   idleSecondsToSpeak: 1800,
   onIdle: true,
+  dailyLimit: 3,
+  cooldownMinutes: 30,
+  allowOthers: false,
   daily: false,
   dailyTime: '09:00',
   quietStart: 22,
@@ -48,14 +54,27 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
   );
 
   const { aiState } = useAiState();
-  const settings = useMemo(() => ({ ...defaultSettings, ...stored }), [stored]);
+  const settings = useMemo(
+    () => ({
+      ...defaultSettings,
+      ...stored,
+      idleSecondsToSpeak: Math.min(86400, Math.max(30, Number(stored?.idleSecondsToSpeak) || 1800)),
+    }),
+    [stored],
+  );
   const { sendMessage, wsState } = useWebSocket();
   const { voiceActive, autoStopMic, setAutoStopMic } = useVAD();
   const locked = useRef(false);
   useEffect(() => {
     const ipc = window.electron?.ipcRenderer;
-    ipc?.send('companion-feature-state', !autoStopMic, settings.allowProactiveSpeak);
+    ipc?.send(
+      'companion-feature-state',
+      !autoStopMic,
+      settings.allowProactiveSpeak,
+      settings.allowOthers,
+    );
     const toggle = (_event: unknown, key: string, value: boolean) => {
+      if (key === 'publicGreetings') setSettings({ ...settings, allowOthers: value });
       if (key === 'duplex') setAutoStopMic(!value);
       if (key === 'proactive') setSettings({ ...settings, allowProactiveSpeak: value });
     };
@@ -73,6 +92,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
         aiState === AiStateEnum.IDLE &&
         !voiceActive &&
         !document.hidden &&
+        !document.querySelector('[role="dialog"][data-state="open"]') &&
         !locked.current &&
         !document.querySelector('[contenteditable=true]:focus') &&
         !document.querySelector<HTMLInputElement>('input:focus,textarea:focus')?.value.trim();

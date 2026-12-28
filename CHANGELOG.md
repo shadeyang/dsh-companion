@@ -1,5 +1,15 @@
 # 更新记录
 
+## 3.8.5 · 2026-12-28
+
+- 主动交流可选择保持安静，参考近期感受、明确的计划和回复节奏。说「我在忙」可暂停两小时，「我忙完了」可恢复。
+- 定时问候增加一小时补发窗口。播报完成后才计次，失败会延迟重试。可调整每日上限和间隔，在「语音与主动交流 → 问候记录」查看结果。成员和访客的公共问候需单独开启。
+
+### English
+
+- The pet can stay quiet, follow up on a recent plan and adapt to earlier feelings and reply timing. Say 我在忙 to pause for two hours or 我忙完了 to resume.
+- Daily greetings have a one-hour window. Confirmed playback counts toward the adjustable limit. Failures retry with increasing delays. Check 语音与主动交流 → 问候记录 for results. Generic greetings for other speakers are opt-in.
+
 ## 3.8.4 · 2026-12-28
 
 - 修复重启应用或服务重连后，中文名及含空格、间隔号的角色被还原为默认角色的问题。桌宠和角色管理共用本机的角色选择记录。上次使用的角色已移除或记录损坏时，自动选择可用角色。

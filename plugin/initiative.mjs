@@ -1,3 +1,4 @@
+import { guestSession } from './speakers.mjs'
 import { GroupMemory } from './group-memory.mjs'
 import { createHash, randomInt } from 'node:crypto'
 import { familiar } from './growth.mjs'
@@ -57,9 +58,66 @@ const ideas = [
 ]
 const weatherWords =
   /天气|气温|温度|下雨|下雪|晴天|阴天|多云|雨天|雷阵雨|阳光明媚|外面.{0,6}[冷热]|[零一二三四五六七八九十\d]+度/
+// Only extract style descriptors. Biography, names and raw persona text are not
+// sent by an unsolicited background request, even if they appear in the persona.
+function styleCues(soul) {
+  const source = typeof soul?.seed?.persona === 'string' ? soul.seed.persona : ''
+  return [
+    ...new Set(
+      source.match(
+        /温柔|活泼|俏皮|沉稳|简洁|幽默|轻松|直接|细腻|安静|体贴|好奇|可爱|克制|自然|真诚|调皮|耐心|元气|温暖|理性|冷静|软萌/g,
+      ) || [],
+    ),
+  ]
+    .filter((word) => !source.includes('不' + word) && !source.includes('不要' + word))
+    .slice(0, 6)
+}
+
+// Resolve a small set of unambiguous local time hints. Never turn a vague
+// plan into an appointment or assume that the event took place.
+export function pendingPlan(stories, recent, now) {
+  for (const row of stories) {
+    const words = row.words
+    if (
+      !suitable(words, validEvent) ||
+      !/(我|咱们)/.test(words) ||
+      !/(打算|准备|计划|约了|要去|有个|有一场|要参加|去参加|要练)/.test(words) ||
+      /取消|不去|不想|不打算|没打算|已经|改期|下周|后天|昨天|保密|别问|不提|不用问|[?？]/.test(
+        words,
+      )
+    )
+      continue
+    const part = words.match(/(?:明天|今天|今晚|明晚)?(早上|上午|中午|下午|晚上|今晚|明晚)/)?.[1]
+    const end = { 早上: 11, 上午: 12, 中午: 14, 下午: 18, 晚上: 21, 今晚: 21, 明晚: 21 }[part]
+    if (!end || /\d{1,2}[:：点]|[一二三四五六七八九十]点/.test(words)) continue
+    const due = new Date(row.time)
+    if (/明天|明晚/.test(words)) due.setDate(due.getDate() + 1)
+    due.setHours(end, 0, 0, 0)
+    const key = checksum('plan|' + row.time + '|' + words)
+    const deadline = due.getTime()
+    if (
+      row.time >= deadline ||
+      now < deadline ||
+      now - deadline > 12 * 3600000 ||
+      recent.some((r) => r.followUp === key)
+    )
+      continue
+    if (
+      stories.some(
+        (s) =>
+          s.time > row.time &&
+          /完成|结束|取消|改期|没去|回来|不去|算了|不聊|别问|延期|顺利|成功|失败/.test(s.words),
+      )
+    )
+      continue
+    return { key, row }
+  }
+}
+
 export function startTopic(peer, state, recent, weather, choose = randomInt) {
   const now = state.last
-  const soul = peer.soul?.enabled() ? peer.soul.state() : null
+  const other = guestSession(peer.dialogue?.record?.uid)
+  const soul = !other && peer.soul?.enabled() ? peer.soul.state() : null
   const rows = soul?.active || []
   const { recent: stories, interests, feelings, active } = cues(rows, validEvent, now)
   const shared =
@@ -111,8 +169,22 @@ export function startTopic(peer, state, recent, weather, choose = randomInt) {
   if (weather && !avoid.has('天气')) add('结合实况随口聊一件小事', 'weather', weather, 4)
   if (emotion) add('轻轻接住对方前面表达的感受，不断言现在的心情', emotion, emotion, 6)
   // Prefer a fresh, emotionally relevant cue. After it has been used, vary the subject.
-  const chosen =
-    fresh && emotion
+  const plan =
+    !subdued &&
+    !recent.some((r) => r.retry) &&
+    pendingPlan(
+      stories.filter((r) => weather || !weatherWords.test(r.words)),
+      recent,
+      now,
+    )
+  const chosen = plan
+    ? {
+        mode: '这个时段已经过去，轻轻问一句先前的计划有没有变化。不假定对方已经参加或完成，也不打听隐私。',
+        topic: plan.key,
+        detail: plan.row,
+        followUp: plan.key,
+      }
+    : fresh && emotion
       ? {
           mode: '顺着最近的感受和细节自然聊一句，不揣测新的经历',
           topic: checksum('recent|' + fresh.words),
@@ -142,7 +214,25 @@ export function startTopic(peer, state, recent, weather, choose = randomInt) {
       ...motionTags(characterModel),
     ]),
   ]
+  const prior = recent.at(-1)
+  const tone = subdued
+    ? '轻柔陪伴'
+    : emotion
+      ? '分享喜悦或好奇'
+      : prior?.tone && now - prior.time < 90 * 60000
+        ? prior.tone
+        : new Date(now).getHours() >= 20
+          ? '放轻声音，简短温和'
+          : choose(2)
+            ? '活泼好奇'
+            : '轻松平和'
   const data = {
+    开口判断: '缺少合适内容时只返回 SILENT，不要为了问候而提问。',
+    问候方式: state.daily ? '每日约定时段' : '对话间隙，没必要开口就保持安静',
+    交流风格: styleCues(soul),
+    桌宠语气: tone,
+    交流范围: other ? '公共闲聊，不使用私人称呼、记忆或地点' : '只使用给出的非敏感线索',
+    对话节奏: state.slow ? '对方上次回应较晚，尽量不追问' : '自然交流，不要求回答',
     时间: new Date(now).toLocaleString('zh-CN', {
       weekday: 'long',
       hour: '2-digit',
@@ -209,7 +299,13 @@ export function startTopic(peer, state, recent, weather, choose = randomInt) {
     last?.words,
     emotion,
   ].filter(Boolean)
-  return { topic: chosen.topic, data, sourceTopics: evidence.flatMap(subjects) }
+  return {
+    topic: chosen.topic,
+    data,
+    followUp: chosen.followUp,
+    tone,
+    sourceTopics: evidence.flatMap(subjects),
+  }
 }
 export class Initiative {
   constructor(root, ask, weather = new Weather()) {
@@ -219,7 +315,8 @@ export class Initiative {
   }
   async compose(peer, state, history, signal) {
     peer.refreshCharacter?.()
-    const city = weatherCity(this.root)
+    const other = guestSession(peer.dialogue?.record?.uid)
+    const city = other ? '' : weatherCity(this.root)
     const weather = city
       ? await this.weather.current(city, signal).catch(() => undefined)
       : undefined
@@ -227,16 +324,19 @@ export class Initiative {
     const recent = history.filter((v) => v && suitable(v.text, validEvent))
     const tried = [...recent]
     for (let retry = 0; retry < 2; retry++) {
-      const { topic, data, sourceTopics } = startTopic(peer, state, tried, weather)
+      const { topic, data, sourceTopics, followUp, tone } = startTopic(peer, state, tried, weather)
       if (retry) data.替换要求 = '与上一次的内容、句式和主题都不同'
       if (data.避免重复.length)
         data.避重要求 = '不要再聊避免重复列表中的任何主题，包括用不同措辞表达相同的关心。'
+      signal.throwIfAborted()
       const result = await this.ask('greeting', data, signal)
       signal.throwIfAborted()
-      if (city !== weatherCity(this.root)) return
+      if (!other && city !== weatherCity(this.root)) return
       const raw = result.trim().replace(/^[“"]|[”"]$/gu, '')
       const text = presentation(raw, peer.character?.model).text
+      if (/^SILENT[。.!！]?$/iu.test(text.trim())) return { silent: true }
       if (
+        /SILENT/iu.test(raw) ||
         raw.length > 155 ||
         text.length > 90 ||
         !suitable(text, validEvent) ||
@@ -253,7 +353,14 @@ export class Initiative {
           .slice(-2)
           .some((r) => topics.some((t) => subjects(r.text).includes(t) || r.subjects?.includes(t)))
       )
-        return { text, raw, topic, subjects: [...new Set([...topics, ...sourceTopics])] }
+        return {
+          text,
+          raw,
+          topic,
+          followUp,
+          tone,
+          subjects: [...new Set([...topics, ...sourceTopics])],
+        }
       tried.push({ text, topic, retry: true })
     }
   }

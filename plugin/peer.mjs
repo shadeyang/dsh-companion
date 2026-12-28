@@ -168,7 +168,16 @@ export class Peer {
     })
     return this.queue
   }
-  end() {
+  end(outcome = 'unconfirmed') {
+    const acknowledge = this.greetingReceipt
+    this.greetingReceipt = undefined
+    if (acknowledge) {
+      try {
+        acknowledge(outcome)
+      } catch {
+        console.warn('[companion] greeting receipt not saved')
+      }
+    }
     clearTimeout(this.ackTimer)
     this.ackTimer = undefined
     this.send('control', { text: 'conversation-chain-end', stream_id: this.turnId })
@@ -227,7 +236,7 @@ export class Peer {
     if (this.streaming && this.turnId)
       this.send('stream-reset', { stream_id: this.turnId, reason: 'interrupted' })
     if (notify) this.send('interrupt-signal')
-    this.end()
+    this.end('interrupted')
   }
   receive(m) {
     switch (m.type) {
@@ -289,7 +298,7 @@ export class Peer {
         if (this.ackTimer && (!this.streaming || m.stream_id === this.turnId)) {
           this.stats.played++
           this.ctx.emit('companion/played', { client: this.id, session: this.dialogue.record.uid })
-          this.end()
+          this.end('played')
         }
         return
       case 'mic-audio-cancel':
@@ -329,7 +338,7 @@ export class Peer {
     this.refreshCharacter()
     const submitted = new Date().toISOString()
     this.cancelVoice()
-    if (!input.proactive && !input.push) this.schedule?.touch(this)
+    if (!input.proactive && !input.push) this.schedule?.cancel(this)
     if (this.busy || this.ackTimer) this.stop(true)
     // Capture at submission so a change during transcription or speech applies to the next turn.
     const selection = input.selection ?? this.choice.selected
@@ -342,6 +351,7 @@ export class Peer {
       this.controller = ctl
       let deadline
       const { signal } = ctl
+      this.greetingReceipt = input.acknowledge
       this.turnId = randomUUID()
       const stream_id = this.turnId
       this.send('control', { text: 'conversation-chain-start', stream_id })
@@ -375,6 +385,7 @@ export class Peer {
         if (!input.push && !input.proactive) {
           await this.switchSpeaker(target, !!match, match ? undefined : text)
           signal.throwIfAborted()
+          this.schedule?.touch(this, text.trim())
           if (this.streaming)
             this.send('turn-input', {
               stream_id,
