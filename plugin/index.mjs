@@ -212,14 +212,16 @@ export function apply(ctx) {
   server.on('upgrade', (req, socket, head) => {
     if (
       !local(req) ||
-      !/^\/client-ws(?:\?pet=[a-zA-Z0-9_-]{1,50})?$/.test(req.url) ||
+      !/^\/client-ws(?:\?(?:resume=1|pet=[a-zA-Z0-9_-]{1,50}))?$/.test(req.url) ||
       req.headers['sec-websocket-protocol'] !== 'dsh.' + token ||
       peers.size >= 4
     )
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
     wss.handleUpgrade(req, socket, head, (ws) => {
-      const pet = new URL(req.url, 'http://localhost').searchParams.get('pet')
-      const peer = new Peer(ws, { ...env, pet, streaming: !!pet })
+      // Keep explicit ?pet= for older clients. Resume never takes a name or path from the URL.
+      const params = new URL(req.url, 'http://localhost').searchParams
+      const pet = params.get('pet')
+      const peer = new Peer(ws, { ...env, pet, streaming: params.has('resume') || !!pet })
       if (!peers.size)
         env.media.request({ op: 'warm' }).catch(() => console.warn('Voice will load on demand'))
       natural.refresh()

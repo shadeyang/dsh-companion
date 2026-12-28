@@ -92,8 +92,17 @@ app
       await until(
         `(()=>{const m=window.getLive2DManager?.()?.getModel(0);return m?._modelSetting?.getModelFileName()==='${role}.moc3'&&m?._userTimeSeconds>0.6})()`,
       )
+      if (role === 'Mao') {
+        const saved = join(home, '.dsh-companion/run/active-pet.json')
+        if (JSON.parse(readFileSync(saved)).name !== '演示·小猫 01')
+          throw Error('Renderer replaced the saved Unicode character on startup')
+      }
       console.log('PASS renderer', role)
     }
+    await run("localStorage.setItem('companion.character', 'Mao')")
+    await win.loadFile(index)
+    await until(`window.getLive2DManager?.()?.getModel(0)?._modelSetting?.getModelFileName()==='Haru.moc3'`)
+    console.log('PASS character switch survives renderer restart with stale local storage')
     await until('document.querySelector("[data-voice-state]")?.dataset.voiceState==="off"')
     await run('document.querySelector("[data-voice-state]").click()')
     await until('document.querySelector("[data-voice-state]")?.dataset.voiceState==="listening"')

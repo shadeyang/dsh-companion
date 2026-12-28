@@ -2,7 +2,7 @@
 
 DSH Companion 的安装器 —— [DeepSeek Harness](https://www.deepseek.com/harness/) 的第三方 macOS Live2D 桌宠客户端。
 
-这个包**不包含应用本体**。它从 GitHub Release 下载已发布的 arm64 安装包，校验发布方给出的 SHA-256，再放入 `/Applications`。
+这个包**不包含应用本体**。它从 GitHub Release 下载已发布的 arm64 安装包，校验发布方给出的 SHA-256，优先安装到 `/Applications`。该目录不可写时，安装到 `~/Applications`。
 
 ## 安装
 
@@ -20,7 +20,7 @@ dsh-companion install
 
 ```sh
 dsh-companion install                    # 安装最新版本
-dsh-companion install --release 3.8.0    # 安装指定版本
+dsh-companion install --release 3.8.4    # 安装指定版本
 dsh-companion install --dir ~/Applications
 dsh-companion install --force            # 已是该版本时也重新安装
 dsh-companion version                    # 打印安装器版本

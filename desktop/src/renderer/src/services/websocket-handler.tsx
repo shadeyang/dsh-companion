@@ -144,7 +144,6 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       case 'set-model-and-conf':
         setAiState('loading');
         if (message.conf_name) {
-          localStorage.setItem('companion.character', message.conf_name);
           setConfName(message.conf_name);
         }
         if (message.conf_uid) {

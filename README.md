@@ -14,10 +14,10 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
 
 ## 从哪里开始
 
-**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本。3.7.8 已在 DSH 0.3.0-rc.4 上验证。Releases 页面提供由 GitHub Actions 自动构建并发布的 arm64 安装包（ad-hoc 临时签名，未经 Apple 公证）；推送新版本号到 `main` 会自动构建并发布。GitHub 的 **Code → Download ZIP** 只包含源码，不能直接运行。
+**适用环境**为 Apple Silicon Mac、macOS 13 或更高版本，以及已配置的 DSH 桌面端。[GitHub Releases](https://github.com/shadeyang/dsh-companion/releases/latest) 提供 arm64 安装包，使用临时签名，未经 Apple 公证。网页上的 **Code → Download ZIP** 只包含源码。
 
 1. 安装 [DeepSeek Harness 桌面端](https://deepseek.com/download/)，登录并在 DSH 中验证一个模型。
-2. 如果 Releases 已有正式版本，可以在线安装，也可以直接下载：
+2. 选择一种方式安装桌宠。下面两组命令分别适用于 Homebrew 和 npm。
 
    ```sh
    brew tap shadeyang/homebrew-dsh-companion
@@ -29,7 +29,7 @@ DSH Companion 是 [DeepSeek Harness](https://www.deepseek.com/harness/)（DSH）
    npm install -g @shadeyang/dsh-companion
    ```
 
-   两种方式都会校验发布方的 SHA-256 后再放入 `/Applications`。直接下载请先阅读[直接下载 Release 版本](docs/zh-CN/install.md#直接下载-release-版本)中的签名状态、校验和替换说明；没有正式版本时按[安装指南](docs/zh-CN/install.md)准备 Cubism SDK for Web 5 R1 和构建环境，生成应用。
+   两种方式都会校验 SHA-256。npm 安装器在无法写入系统应用目录时会改用 `~/Applications`。也可以[直接下载并校验 ZIP](docs/zh-CN/install.md#直接下载-release-版本)，或[从源码构建](docs/zh-CN/install.md#2-从源码构建)。
 3. 首次启动会下载 Mao 与背景。看到菜单栏的猫咪图标后，在桌宠里发送「用一句话介绍你自己」。语音资源会在后台继续下载。
 4. 在 DSH 桌面端打开 **DSH Companion** 工作区，找到刚才的会话。首次加载插件有问题时，退出并重新打开 DSH。
 
@@ -47,13 +47,21 @@ macOS 15 及以上默认在后台下载约 1.83 GB 的 Qwen3-TTS 资源。状态
 | 单行字幕 | 点击关闭按钮旁的字幕图标，逐句显示。只有当前句放不下时才随播报左移。提问和回复可一起收起，字幕五分钟无变化后自动隐藏。 |
 | 中英文播报 | 按上下文区分「重新调」和「重新调用」。轻量音色可按词读 GitHub、workspace 等英文，API 等缩写仍逐字母读。见[英文播报](docs/zh-CN/usage.md#英文播报)。 |
 | 管理空间 | 菜单栏「资源与更新 → 存储管理…」查看可清理资源、复核所选项目或恢复语音输入。 |
-| 切换角色 | 在「桌宠与窗口 → 角色管理…」中下载 Haru，或导入本机角色包。可单独调整角色大小、位置和对话框位置。 |
+| 切换角色 | 从「桌宠与窗口 → 角色管理…」下载或导入角色，点击「切换」。桌宠会记住选择，重启后继续使用。 |
 | 区分说话人 | 在「语音与主动交流 → 声纹与称呼…」登记，文字输入可选本人、指定对象或自动跟随语音。 |
 | 接着大家的话题聊 | 在菜单栏启用「群聊记忆 · 包括访客」。可共享经过筛选的历史发言、回复与事件，未识别的访客也能参与。 |
 | 切换 DSH 权限 | 在菜单栏「DSH 权限」查看会话权限，分别设置本人、已登记成员和访客的默认档位。 |
 | 主动问候 | 在「语音与主动交流」开启问候。桌宠用所选模型接续近期话题，可选天气，默认不查询。 |
 | 查看成长 | 在「分身与记忆 → 查看和管理记忆…」检查习惯、情绪与学习记录。可手动或自动回顾。 |
 | 迁移分身 | 在「分身与记忆」导入自己的加密备份。默认安装不含私人分身。 |
+
+## 预览和切换角色
+
+![角色管理窗口中，左侧 Mao 标有使用中，右侧 Haru 正在预览 TapBody 动作。](docs/images/character-manager-3.8.4.png)
+
+左侧的「使用中」标出当前桌宠。图中可以预览 Haru 的表情和动作，桌面上仍然是 Mao。点击 Haru 旁的「切换」后，Haru 会立刻出现在桌面上，重启后也会保留。详见[角色管理与导入说明](docs/zh-CN/usage.md#角色管理)。Haru © Live2D Inc.
+
+## 查询对话历史
 
 ![历史窗口按会话归组，显示文字指定、声纹识别和自动跟随最近语音三种来源。](docs/images/history-3.7.8.png)
 

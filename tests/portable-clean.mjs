@@ -10,6 +10,7 @@ import {
   symlinkSync,
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   writeFileSync,
   existsSync,
   realpathSync,
@@ -71,6 +72,10 @@ try {
   assert.equal(state.persona, 'DSH Companion')
   assert(!existsSync(join(root, 'run/nuannuan/seed.json')))
   console.log('PASS isolated service, workspace and confirmation defaults')
+  // Give the installed Mao model a second, imported-style name in this disposable catalog.
+  const alias = '演示·小猫 01'
+  const dict = join(root, 'assets/model_dict.json')
+  const active = join(root, 'run/active-pet.json')
   const ws = new WebSocket('ws://127.0.0.1:' + port + '/client-ws?pet=Mao', 'dsh.' + token)
   try {
     const [data] = await once(ws, 'message', { signal: AbortSignal.timeout(8000) })
@@ -95,12 +100,35 @@ try {
       }
       console.log('PASS', model.name, 'files', Object.keys(files).length)
     }
+    const entries = JSON.parse(readFileSync(dict, 'utf8'))
+    entries.push({ ...entries.find((model) => model.name === 'Mao'), name: alias })
+    writeFileSync(dict, JSON.stringify(entries))
+    const switched = new Promise((resolve) => {
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw)
+        if (msg.type === 'set-model-and-conf') resolve(msg.conf_name)
+      })
+    })
+    const timeout = AbortSignal.timeout(8000)
+    ws.send(JSON.stringify({ type: 'switch-config', file: alias + '.yaml' }))
+    assert.equal(await Promise.race([switched, once(timeout, 'abort')]), alias)
+    assert.equal(JSON.parse(readFileSync(active)).name, alias)
   } finally {
     ws.terminate()
   }
   await svc.command('restart-server')
   assert.notEqual((await health()).pid, state.pid)
-  console.log('PASS isolated restart')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const client = new WebSocket('ws://127.0.0.1:' + port + '/client-ws?resume=1', 'dsh.' + token)
+    try {
+      const [data] = await once(client, 'message', { signal: AbortSignal.timeout(8000) })
+      assert.equal(JSON.parse(data).conf_name, alias)
+      assert.equal(JSON.parse(readFileSync(active)).name, alias)
+    } finally {
+      client.terminate()
+    }
+  }
+  console.log('PASS isolated restart and reconnect with a Unicode character name')
   if (process.env.COMPANION_RENDER_TEST) {
     const child = spawn(
       'desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',

@@ -14,10 +14,10 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 
 ## Get started
 
-**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. Version 3.7.8 was tested with DSH 0.3.0-rc.4. The Releases page provides arm64 packages built and published automatically by GitHub Actions (ad hoc signed, not notarized by Apple); pushing a new version to `main` builds and releases it. **Code → Download ZIP** gives you source files only and is not runnable.
+**Requirements** are an Apple Silicon Mac running macOS 13 or later and a configured DSH desktop app. [GitHub Releases](https://github.com/shadeyang/dsh-companion/releases/latest) provides the arm64 app with an ad hoc signature and no Apple notarization. **Code → Download ZIP** contains only the source.
 
 1. Install [DeepSeek Harness for desktop](https://www.deepseek.com/en/download/), sign in and try a model in DSH.
-2. If a release is available, install it online or download it directly:
+2. Choose one installation method. The following commands use Homebrew and npm respectively.
 
    ```sh
    brew tap shadeyang/homebrew-dsh-companion
@@ -29,7 +29,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
    npm install -g @shadeyang/dsh-companion
    ```
 
-   Both paths verify the published SHA-256 before placing the app in `/Applications`. For a manual download, read [Download a release](docs/en/install.md#download-a-release) for its signing status, checksum verification and replacement steps; otherwise follow the [build guide](docs/en/install.md) to obtain Cubism SDK for Web 5 R1 and build the app.
+   Both installers verify the SHA-256 checksum. If the system Applications folder is read-only, npm uses `~/Applications`. You can also [download and verify the ZIP](docs/en/install.md#download-a-release) or [build from source](docs/en/install.md).
 3. The first launch downloads Mao and a background. Look for the cat in the menu bar, then ask the character to introduce itself. Speech resources download in the background.
 4. Open the **DSH Companion** workspace in DSH and look for that conversation. If DSH hasn't picked up the plugin yet, quit and reopen DSH.
 
@@ -47,13 +47,21 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
 | Manage storage | Open 资源与更新 → 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
-| Switch characters | Download Haru or import a local character package from 桌宠与窗口 → 角色管理…. Drag and resize the character independently of the chat panel. |
+| Switch characters | Download or import a character under 桌宠与窗口 → 角色管理…, then choose 切换. The pet remembers your selection across restarts. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
 | Identify speakers | Enroll a speaker in 声纹与称呼. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
 | Start a conversation | Enable greetings under 语音与主动交流. The selected model can draw on recent conversation. Weather is optional and off by default. |
 | Inspect learned habits | Open 分身与记忆 → 查看和管理记忆… to review habits, feelings and learning notes or schedule reviews. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
+
+## Preview and switch characters
+
+![Mao is marked as active on the left while Haru performs the TapBody motion in the preview.](docs/images/character-manager-3.8.4.png)
+
+The 使用中 badge identifies the active pet. Here, you can try Haru’s expressions and motions while Mao stays on the desktop. Click 切换 beside Haru to use her now and after a restart. See [character management and imports](docs/en/usage.md#character-management). Haru © Live2D Inc.
+
+## Browse conversation history
 
 ![The session browser shows a manual speaker selection, a voice match and a typed follow-up using the last voice.](docs/images/history-3.7.8.png)
 

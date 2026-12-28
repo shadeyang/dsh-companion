@@ -1,13 +1,25 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 
 // Keep prompts scoped to the exact pet that submitted the turn (several clients can coexist).
 export const turnCharacters = new WeakMap()
 
+export function activeCharacter(root) {
+  try {
+    const { name } = JSON.parse(readFileSync(join(root, 'run/active-pet.json'), 'utf8'))
+    return typeof name === 'string' ? name : ''
+  } catch {
+    return ''
+  }
+}
+
 export function rememberCharacter(root, name) {
   const file = join(root, 'run/active-pet.json')
-  writeFileSync(file + '.tmp', JSON.stringify({ name }), { mode: 0o600 })
-  renameSync(file + '.tmp', file)
+  // The character manager and the service can both save during a switch.
+  const temp = file + '.' + randomUUID() + '.tmp'
+  writeFileSync(temp, JSON.stringify({ name }), { mode: 0o600 })
+  renameSync(temp, file)
 }
 
 const tagPattern = /^[\p{L}\p{N}_][\p{L}\p{N}_.-]{0,62}$/u
@@ -135,12 +147,7 @@ export function createExpressionGuide(root) {
     return new Map(models.map((m) => [m.name, expressionGuide(m)]))
   }
   return (session) => {
-    let name = turnCharacters.get(session)
-    if (!name) {
-      try {
-        name = JSON.parse(readFileSync(join(root, 'run/active-pet.json'), 'utf8')).name
-      } catch {}
-    }
+    const name = turnCharacters.get(session) || activeCharacter(root)
     const map = guides()
     return map.get(name || 'mianyin') ?? map.get('Mao') ?? ''
   }

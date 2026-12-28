@@ -249,9 +249,8 @@ class WebSocketService {
     try {
       console.log('[WebSocketService] Creating new WebSocket connection...');
       if (url !== 'ws://127.0.0.1:12493/client-ws') throw new Error('DSH Companion 仅连接本机服务');
-      const selected = localStorage.getItem('companion.character') || '';
-      const pet = /^[a-zA-Z0-9_-]{1,50}$/.test(selected) ? selected : 'mianyin';
-      this.ws = new WebSocket(url + '?pet=' + pet, window.api!.companionProtocol);
+      // The service restores the last installed character, including imported Unicode names.
+      this.ws = new WebSocket(url + '?resume=1', window.api!.companionProtocol);
       this.currentState = 'CONNECTING';
       this.stateSubject.next('CONNECTING');
 

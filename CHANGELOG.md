@@ -1,5 +1,15 @@
 # 更新记录
 
+## 3.8.4 · 2026-12-28
+
+- 修复重启应用或服务重连后，中文名及含空格、间隔号的角色被还原为默认角色的问题。桌宠和角色管理共用本机的角色选择记录。上次使用的角色已移除或记录损坏时，自动选择可用角色。
+- 如果旧版已经重置了你的选择，请在「桌宠与窗口 → 角色管理…」里再点一次「切换」。单击角色名只会预览。
+
+### English
+
+- The pet and character manager now share one local selection. Restarting the app or reconnecting restores the last selected character, including names with Chinese characters, spaces or middle dots. A missing character or unreadable selection falls back to an installed model.
+- If an earlier version reset your selection, open 桌宠与窗口 → 角色管理… and click 切换 (Switch) once more. Clicking a name only previews the character.
+
 ## 3.8.3 · 2026-12-25
 
 动作组不再只是导入时被保留：预览区可以播放它们，聊天标签可以使用它们，缺少 `Idle` 组时也会自动选择空闲动作。
@@ -33,7 +43,7 @@ Fixes packages whose motion groups use non-ASCII names being rejected on import.
 本次发布补齐角色管理的交互与校验，并把删除的资源做成可恢复。
 
 - **导入校验与模型配置修正**。角色包导入前会核对目录结构、模型文件与纹理尺寸：缺失或不合规的结构、非 Cubism 3 模型、纹理超过 8192×8192 时直接拒绝；越界的表情权重、动作速度、淡入淡出与动作目标会先修正到可用范围并写回。导出同样先修正，不会产出坏包。
-- **角色包兼容性**。导入时支持中文等非 ASCII 的角色目录名，也支持模型文件名与目录名不同的包（例如目录「糖忧·小fa朵」里的「甜兔.model3.json」）；文件名被按 CP437 错解的 ZIP 会自动还原，压缩包里的说明文本、网址快捷方式等无关文件会被忽略，没有写进 model3.json 的 `.exp3.json` 会自动登记为角色表情。
+- **角色包兼容性**。导入时支持中文等非 ASCII 的角色目录名，也支持模型文件名与目录名不同的包（例如目录「示例·小猫A」里的「示例模型.model3.json」）；文件名被按 CP437 错解的 ZIP 会自动还原，压缩包里的说明文本、网址快捷方式等无关文件会被忽略，没有写进 model3.json 的 `.exp3.json` 会自动登记为角色表情。
 - **窗口内实时预览**。角色窗口右侧是 Live2D 预览区：选中已安装的角色就会在窗口里直接演出它本人的动作，点击模型还会触发动作，缩略图不再出现。预览区占满右侧整栏，预览按每个模型自己的比例缩放填满画面，不会切掉身体；没装到本机的角色显示空舞台而不是上一个模型。预览只读取本机模型文件，不接入桌宠会话，不会顶掉正在进行的对话。
 - **角色窗口**。列表按来源分组（公共角色、本机角色，私人角色与本地导入归为一类），可按名称搜索，按名称、体积、文件数或来源排序；勾选多个角色后可批量删除，或批量导出到指定目录。正在使用的角色会标出「使用中」，切换后标记跟着切换后的角色走。
 - **对话表情标签跟着角色走**。聊天提示与桌宠动作直接使用当前角色自己的表情名（例如「黑白猫咪」的 love、shy、cry、stars，或「mianyin」的「帽子」「星星眼」），不再是固定的八种情绪；表情名是 exp_01 这类占位名的模型沿用角色自带的情绪别名。
@@ -48,7 +58,7 @@ Fixes packages whose motion groups use non-ASCII names being rejected on import.
 This release completes the character window and tightens package validation, and makes removed items recoverable.
 
 - **Import checks and model correction.** A character package is checked for layout, model files and texture sizes before it is installed: missing or invalid structure, a non-Cubism 3 model, or a texture larger than 8192×8192 is rejected; an expression weight, motion speed or fade, or motion target outside its range is brought into a usable range first and written back. Export does the same, so a broken package cannot be produced.
-- **Package compatibility.** Imports accept non-ASCII character folder names and packages whose model file is not named after its folder, such as 甜兔.model3.json inside 糖忧·小fa朵; ZIP names that were decoded as CP437 are repaired, unrelated files such as readme text or website shortcuts are left out, and `.exp3.json` files that model3.json does not list are registered as expressions of the character.
+- **Package compatibility.** Imports accept non-ASCII character folder names and packages whose model file is not named after its folder, such as 示例模型.model3.json inside 示例·小猫A; ZIP names that were decoded as CP437 are repaired, unrelated files such as readme text or website shortcuts are left out, and `.exp3.json` files that model3.json does not list are registered as expressions of the character.
 - **Live preview in the window.** The character window now carries a Live2D stage on the right: picking an installed character performs it in the window, and clicking the model triggers a motion. The still thumbnails are gone. The stage fills the whole right column and each model is scaled to fill it by its own proportions, so nothing is cut off, and a character that is not installed shows an empty stage instead of the previous model. The preview only reads the model files on this device and never joins the pet session, so it cannot take over a running conversation.
 - **Character window.** The list is grouped by source — public characters and local characters, with private and imported characters under one heading — and can be searched by name or sorted by name, size, file count or source; tick several characters to delete or export them in one go, with the export going to a folder you pick. The character in use is marked as such, and the mark follows the character that was switched to.
 - **Chat tags follow the character.** The chat prompt and the pet use the current character's own expression names (for example love, shy, cry or stars for 黑白猫咪, or 帽子 and 星星眼 for mianyin) instead of a fixed set of eight emotions; models whose expression names are placeholders such as exp_01 keep the emotion aliases they ship with.

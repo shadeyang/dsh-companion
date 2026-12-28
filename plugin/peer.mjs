@@ -12,7 +12,7 @@ import {
   publicPeople,
 } from './speakers.mjs'
 import { watchTurn } from './turn-timeout.mjs'
-import { rememberCharacter } from './expressions.mjs'
+import { activeCharacter, rememberCharacter } from './expressions.mjs'
 import { randomUUID } from 'node:crypto'
 import { Dialogue, presentation } from './agent.mjs'
 import { join } from 'node:path'
@@ -71,10 +71,12 @@ export class Peer {
   constructor(ws, env) {
     this.ws = ws
     Object.assign(this, env)
+    const characters = this.assets.characters
+    const selected = this.pet || activeCharacter(this.root)
     this.character =
-      this.assets.characters.find((c) => c.name === this.pet) ||
-      this.assets.characters.find((c) => c.name === 'mianyin') ||
-      this.assets.characters[0]
+      characters.find((c) => c.name === selected) ||
+      characters.find((c) => c.name === 'mianyin') ||
+      characters[0]
     this.dialogue = new Dialogue(this.ctx, join(this.root, 'run/history'))
     this.configure()
     this.notifyPeople()

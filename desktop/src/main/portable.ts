@@ -340,9 +340,7 @@ function resourceItems(): Electron.MenuItemConstructorOptions[] {
   ];
 }
 function switchRole(name: string) {
-  // The plugin records the active character when it configures the session,
-  // which only happens on the next turn. Write it here as well so the
-  // character window does not show the previous character as in use.
+  // Persist before notifying the renderer so an immediate restart also restores this selection.
   rememberActive(portableRoot, name);
   for (const win of BrowserWindow.getAllWindows()) {
     if (

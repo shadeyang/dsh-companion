@@ -16,6 +16,7 @@ const screenshots = new Set([
   'docs/images/storage-3.7.5.gif',
   'docs/images/history-3.7.8.png',
   'docs/images/history-search-3.7.8.png',
+  'docs/images/character-manager-3.8.4.png',
 ])
 const failures = []
 for (const path of paths) {

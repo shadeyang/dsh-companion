@@ -2,7 +2,8 @@ import { join, dirname } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { existsSync, readFileSync, readdirSync, writeFileSync, renameSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { activeCharacter, rememberCharacter } from '../plugin/expressions.mjs'
 import { mkdir, copyFile, writeFile, readFile, rename, rm, lstat } from 'node:fs/promises'
 import { endpoints } from './channel.mjs'
 import {
@@ -338,19 +339,8 @@ export function characterInstallDir(root, model) {
   const index = parts.indexOf('live2d-models')
   return index < 0 ? characterRoot(root, model) : join(root, 'assets', ...parts.slice(0, index + 2))
 }
-export function activeCharacter(root) {
-  try {
-    const parsed = JSON.parse(readFileSync(join(root, 'run/active-pet.json'), 'utf8'))
-    return typeof parsed.name === 'string' ? parsed.name : ''
-  } catch {
-    return ''
-  }
-}
-export function rememberActive(root, name) {
-  const file = join(root, 'run/active-pet.json')
-  writeFileSync(file + '.tmp', JSON.stringify({ name }), { mode: 0o600 })
-  renameSync(file + '.tmp', file)
-}
+export { activeCharacter, rememberCharacter as rememberActive }
+
 function countFiles(dir) {
   let total = 0
   const visit = (path) => {

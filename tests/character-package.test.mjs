@@ -304,58 +304,58 @@ test('a Chinese package with its own model file name, orphan expressions and jun
     zip,
     createZip([
       {
-        name: '糖忧·小fa朵/甜兔.model3.json',
-        data: spec('甜兔', { Motions: { '01_待机呼吸': [{ File: 'motions/01.motion3.json' }] } }),
+        name: '示例·小猫A/示例模型.model3.json',
+        data: spec('示例模型', { Motions: { '01_待机呼吸': [{ File: 'motions/01.motion3.json' }] } }),
       },
-      { name: '糖忧·小fa朵/甜兔.moc3', data: Buffer.from('moc') },
-      { name: '糖忧·小fa朵/甜兔.2048/texture_00.png', data: png() },
-      { name: '糖忧·小fa朵/motions/01.motion3.json', data: Buffer.from('{}') },
-      { name: '糖忧·小fa朵/猫耳.exp3.json', data: Buffer.from('{}') },
-      { name: '糖忧·小fa朵/读我.txt', data: Buffer.from('hi') },
-      { name: '糖忧·小fa朵/网站.url', data: Buffer.from('url') },
-      { name: '__MACOSX/._糖忧·小fa朵', data: Buffer.from('x') },
+      { name: '示例·小猫A/示例模型.moc3', data: Buffer.from('moc') },
+      { name: '示例·小猫A/示例模型.2048/texture_00.png', data: png() },
+      { name: '示例·小猫A/motions/01.motion3.json', data: Buffer.from('{}') },
+      { name: '示例·小猫A/猫耳.exp3.json', data: Buffer.from('{}') },
+      { name: '示例·小猫A/读我.txt', data: Buffer.from('hi') },
+      { name: '示例·小猫A/网站.url', data: Buffer.from('url') },
+      { name: '__MACOSX/._示例·小猫A', data: Buffer.from('x') },
     ]),
   )
-  assert.equal(await peekPackageName(zip), '糖忧·小fa朵')
+  assert.equal(await peekPackageName(zip), '示例·小猫A')
   const target = temp(t)
   const imported = await importCharacter({ zip, root: target })
-  assert.equal(imported.name, '糖忧·小fa朵')
-  assert.equal(imported.model.url, '/live2d-models/糖忧·小fa朵/甜兔.model3.json')
-  assert(existsSync(join(target, 'assets/live2d-models/糖忧·小fa朵/甜兔.model3.json')))
-  assert(!existsSync(join(target, 'assets/live2d-models/糖忧·小fa朵/读我.txt')))
+  assert.equal(imported.name, '示例·小猫A')
+  assert.equal(imported.model.url, '/live2d-models/示例·小猫A/示例模型.model3.json')
+  assert(existsSync(join(target, 'assets/live2d-models/示例·小猫A/示例模型.model3.json')))
+  assert(!existsSync(join(target, 'assets/live2d-models/示例·小猫A/读我.txt')))
   const installed = JSON.parse(
-    readFileSync(join(target, 'assets/live2d-models/糖忧·小fa朵/甜兔.model3.json'), 'utf8'),
+    readFileSync(join(target, 'assets/live2d-models/示例·小猫A/示例模型.model3.json'), 'utf8'),
   )
   assert.deepEqual(installed.FileReferences.Expressions, [{ Name: '猫耳', File: '猫耳.exp3.json' }])
   assert.deepEqual(Object.keys(installed.FileReferences.Motions), ['01_待机呼吸'])
   const out = join(target, 'fa-out.zip')
   await exportCharacter({
-    dir: join(target, 'assets/live2d-models/糖忧·小fa朵'),
-    name: '糖忧·小fa朵',
+    dir: join(target, 'assets/live2d-models/示例·小猫A'),
+    name: '示例·小猫A',
     out,
     model: imported.model,
   })
   const back = await importCharacter({ zip: out, root: temp(t) })
-  assert.equal(back.name, '糖忧·小fa朵')
-  assert.equal(back.model.url, '/live2d-models/糖忧·小fa朵/甜兔.model3.json')
+  assert.equal(back.name, '示例·小猫A')
+  assert.equal(back.model.url, '/live2d-models/示例·小猫A/示例模型.model3.json')
 })
 test('a package whose names were decoded as CP437 is repaired', async (t) => {
   const root = temp(t)
   const zip = join(root, 'moji.zip')
-  const folder = 'τ│ûσ┐º┬╖σ░Åfaµ£╡'
-  const model = 'τö£σàö'
+  const folder = 'τñ║Σ╛ï┬╖σ░Åτî½A'
+  const model = 'τñ║Σ╛ïµ¿íσ₧ï'
   writeFileSync(
     zip,
     createZip([
-      { name: folder + '/' + model + '.model3.json', data: spec('甜兔') },
+      { name: folder + '/' + model + '.model3.json', data: spec('示例模型') },
       { name: folder + '/' + model + '.moc3', data: Buffer.from('moc') },
       { name: folder + '/' + model + '.2048/texture_00.png', data: png() },
     ]),
   )
-  assert.equal(await peekPackageName(zip), '糖忧·小fa朵')
+  assert.equal(await peekPackageName(zip), '示例·小猫A')
   const imported = await importCharacter({ zip, root: temp(t) })
-  assert.equal(imported.name, '糖忧·小fa朵')
-  assert.equal(imported.model.url, '/live2d-models/糖忧·小fa朵/甜兔.model3.json')
+  assert.equal(imported.name, '示例·小猫A')
+  assert.equal(imported.model.url, '/live2d-models/示例·小猫A/示例模型.model3.json')
 })
 test('the package name can be read before the package is installed', async (t) => {
   const root = temp(t)

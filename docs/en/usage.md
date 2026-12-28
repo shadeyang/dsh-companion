@@ -2,7 +2,7 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. Chinese labels below match 3.7.8.
+Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. The menu labels below match the Chinese interface.
 
 ![Mao beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](../images/mao-chat.gif)
 
@@ -108,12 +108,38 @@ Enable 允许主动问候 under 语音与主动交流. When the owner is idle, t
 
 设置天气城市… is empty by default. If you enter a city, [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives its name and the [weather service](https://open-meteo.com/en/docs) receives the city center coordinates. Only conditions and temperature enter the model request. Device location is unnecessary. Clear the field to disable weather.
 
+## Character management
+
+Open **桌宠与窗口 → 角色管理…** from the menu bar cat icon. Click an installed character’s name to preview it. To use it on the desktop, click **切换** (Switch) in its row and check that the 使用中 (In use) badge moves to it. You can also right-click the pet and choose 切换角色.
+
+![Mao is in use while Haru previews the F02 expression and TapBody motion.](../images/character-manager-3.8.4.png)
+
+*In this example Mao will return after a restart because Haru is only in the preview. Haru © Live2D Inc.*
+
+### Which character returns after a restart?
+
+The app restores the last character you switched to when the app or service restarts or the connection drops. Version 3.8.4 fixes resets for names containing Chinese characters, spaces or middle dots. **If an earlier version already reset your selection, switch once more after upgrading.** If the model is missing or the selection is unreadable, the app picks an available default. Reinstall a missing character before switching back to it.
+
+### Preview expressions and motions
+
+| Control | Result |
+| --- | --- |
+| Character name | Loads the local model without joining a chat or changing the DSH model. For a public character that is missing, choose 下载并安装 first. |
+| 表情 (Expressions) or 动作 (Motions) | Plays the selected expression or motion group. Clicking the model can also trigger a motion. |
+| Scroll and drag | Zoom around the pointer and pan. Use − or ＋ to zoom, then double-click the model or choose 复位 to fit it back into view. |
+
+During chat, the pet uses the character’s own expressions and motion groups. A group can play a sequence of movements. Tags stay out of captions and speech. Placeholder names such as `exp_01` can use the character’s emotion aliases. Without an `Idle` group, the pet looks for idle, 待机, 待機 or 待命 in group names, then tries the first nonempty group.
+
+### Import, export and restore
+
+1. Choose 导入角色包… and select a ZIP. Review the details before confirming. Chinese folder and motion group names are supported. The model filename can differ from its directory name. A public name conflict creates a copy such as `Mao-2`.
+2. Import checks the directory structure, model definition, texture dimensions and referenced files. It skips unrelated files and registers unlisted `.exp3.json` expressions. Import and export correct out-of-range expression weights, motion speeds and targets.
+3. Search by name or sort by source, name, size or file count. Select multiple rows to export or remove them together. Check the model license before sharing a package.
+4. Switch away from the active character before removing it. Private characters require an extra confirmation. Restore items from the recycle bin at the bottom of the window before emptying macOS Trash. An entry alone cannot recover a deleted file.
+
 ## Characters, language and speakers
 
-- **Character.** Open 桌宠与窗口 → 角色管理… in the menu bar. Public characters Mao and Haru can be downloaded and verified there, and installed characters can be switched, exported or removed. The window carries a live preview stage on the right: picking a character in the list performs it in the window, and clicking the model triggers a motion. The stage fills the whole right column and each model is scaled to fill it by its own proportions, so nothing is cut off, and a character that is not installed shows an empty stage. The preview zooms with the wheel around the pointer and pans while dragged; the −, + and 复位 buttons beside the title or a double-click on the model return to the fitted view, so a specific expression or motion can be inspected up close. The preview only reads the model files on this device and never joins the pet session, so it cannot disturb a running conversation. The list is grouped by source — public characters and local characters, with private and imported characters under one heading — and can be searched by name or sorted by name, size, file count or source; tick several characters to delete or export them in one go, with the export going to a folder you pick. The character in use is marked as such, and the mark follows the character that was switched to. Imported packages are checked for layout, model files and textures before they are installed on this device; out-of-range model parameters are corrected into a usable range and texture sizes are checked, and an imported character can be exported again as a package to share. Imports accept non-ASCII folder names, motion group names in any script, and packages whose model file is not named after its folder; they ignore unrelated files such as readme text or website shortcuts and add `.exp3.json` files that model3.json does not list to the expression list. A package whose folder name matches a public character is imported as a copy, for example Mao-2, and leaves the public character alone. Chat expression tags follow the current character: the model prompt and the pet use the expression names the character itself supports (for example 帽子 and 星星眼, or love, shy and cry), and a character whose expression names are placeholders such as exp_01 keeps the emotion aliases it ships with. The character's motion groups (for example `01_待机呼吸`) also work as chat tags that mark one continuous performance; captions and speech drop the tag text. The stage lists the expressions the character supports under the preview; clicking one performs it there. The motion groups of the character are listed below the expressions, and clicking one plays that motion in the preview. When a character has no `Idle` motion group, the idle pet falls back to a group whose name contains idle, 待机, 待機 or 待命, or else the first non-empty group. Cancelling in an import or export dialog only returns to the list and never leaves the window unresponsive. Private characters already on this device can be switched, exported and removed; a removal asks for confirmation first and the character can still be restored from the recycle bin. Character choice controls the appearance and available expressions. The DSH model generates the reply.
-- **Character export.** If the model configuration carries an expression weight, motion speed or motion target outside the accepted range, the export brings it into a usable range first and writes the corrected configuration into the package; a model that was already fine keeps its own file. Private characters on this device can therefore be exported and imported on another machine.
-- **Recycle bin.** Content removed from the character window or the storage window goes to the system Trash and is recorded in the recycle bin at the bottom of that window. A character removed by mistake can be restored there; after the Trash is emptied the entry stays in the list, but restoring reports that the item is gone.
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls in 3.7.8 remain in Chinese. The speech model is independent of the interface language.
+- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls remain in Chinese. The speech model is independent of the interface language.
 - Open 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
 - **Voice enrollment.** Open 语音与主动交流 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.

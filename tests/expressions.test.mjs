@@ -4,7 +4,7 @@ import { personaText } from '../plugin/soul.mjs'
 import { UNKNOWN } from '../plugin/speakers.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventEmitter } from 'node:events'
@@ -262,4 +262,47 @@ test('a saved emotion map reaches the running peer without a reconnect', async (
   for (const ch of '[love]好。') pieces.push(ch)
   pieces.push('', true)
   assert.deepEqual(found, [3])
+})
+
+test('restart restores the last installed character, with a safe fallback for stale records', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'companion-resume-'))
+  mkdirSync(join(root, 'run'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const saved = join(root, 'run/active-pet.json')
+  const names = ['Mao', 'mianyin', '春天·小猫 01']
+  const characters = names.map((name) => ({ name, filename: name + '.yaml', model: { name } }))
+  const open = (pet) => {
+    const ws = Object.assign(new EventEmitter(), { readyState: 1, send() {} })
+    return new Peer(ws, {
+      root,
+      pet,
+      ctx: new EventEmitter(),
+      assets: { characters },
+      choice: { selected: {} },
+      stats: { errors: 0 },
+    })
+  }
+  const check = async (expected, pet) => {
+    const peer = open(pet)
+    try {
+      assert.equal(peer.character.name, expected)
+      assert.equal(JSON.parse(readFileSync(saved)).name, expected)
+    } finally {
+      await peer.dialogue.close()
+    }
+  }
+  await check('mianyin')
+  const peer = open()
+  peer.receive({ type: 'switch-config', file: names[2] + '.yaml' })
+  await peer.dialogue.close()
+  await check(names[2])
+  await check(names[2])
+  await check('Mao', 'Mao')
+  await check('Mao')
+  for (const raw of ['{', '{"name":"deleted"}', '{"name":"../missing"}', '{"name":false}']) {
+    writeFileSync(saved, raw)
+    await check('mianyin')
+  }
+  characters.splice(1)
+  await check('Mao')
 })
