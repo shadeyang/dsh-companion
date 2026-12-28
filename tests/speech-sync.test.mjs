@@ -785,3 +785,17 @@ test('a cue within one clip gets time to show while rapid superseded cues stay s
   assert.equal(actor.update('turn', 1100, undefined, true), 2)
   assert.equal(actor.update('turn', 2200, 3, true), 3)
 })
+
+test('stopped speech displays complete text and ignores queued progress', () => {
+  const { spokenTurn: turn } = load('renderer/src/utils/spoken-turn.ts')
+  turn.begin('id')
+  const progress = turn.bind('id', 0, '你好。')
+  progress(0.2)
+  turn.showText('id', 'stopped')
+  turn.add('id', 1, '完成。')
+  progress(1)
+  assert.equal(turn.snapshot().reply, '你好。完成。')
+  assert.equal(turn.snapshot().subtitle, undefined)
+  turn.begin('new')
+  assert.equal(turn.snapshot().reading, undefined)
+})

@@ -363,33 +363,35 @@ test('old exhausted attempts no longer block, failures back off across restarts 
   assert.equal(s.state.failures, 0)
   assert(!JSON.stringify(s.summary(peer, now)).includes('纸飞机'))
 })
-test('a generated draft only counts once after the matching renderer receipt', async (t) => {
-  const { root, peer } = fixture(t)
-  let now = Date.now(),
-    receipt
-  peer.turn = ({ acknowledge }) => {
-    peer.ackTimer = true
-    receipt = acknowledge
-  }
-  const s = new Schedule(
-    root,
-    { compose: async () => ({ text: '这片叶子像小船。', raw: '这片叶子像小船。' }) },
-    () => now,
-  )
-  await live(s, peer, now)
-  assert.equal(s.state.count, undefined)
-  assert.equal(s.state.context, undefined)
-  receipt('interrupted')
-  assert.equal(s.state.count, undefined)
-  assert.match(s.status, /打断/)
-  peer.ackTimer = false
-  now += 16 * 60000
-  await live(s, peer, now)
-  receipt('played')
-  receipt('played')
-  assert.equal(s.state.count, 1)
-  assert.equal(s.state.context.text, '这片叶子像小船。')
-})
+for (const outcome of ['played', 'displayed']) {
+  test(`a generated draft only counts once after the ${outcome} receipt`, async (t) => {
+    const { root, peer } = fixture(t)
+    let now = Date.now(),
+      receipt
+    peer.turn = ({ acknowledge }) => {
+      peer.ackTimer = true
+      receipt = acknowledge
+    }
+    const s = new Schedule(
+      root,
+      { compose: async () => ({ text: '这片叶子像小船。', raw: '这片叶子像小船。' }) },
+      () => now,
+    )
+    await live(s, peer, now)
+    assert.equal(s.state.count, undefined)
+    assert.equal(s.state.context, undefined)
+    receipt('interrupted')
+    assert.equal(s.state.count, undefined)
+    assert.match(s.status, /打断/)
+    peer.ackTimer = false
+    now += 16 * 60000
+    await live(s, peer, now)
+    receipt(outcome)
+    receipt(outcome)
+    assert.equal(s.state.count, 1)
+    assert.equal(s.state.context.text, '这片叶子像小船。')
+  })
+}
 test('explicit public greetings have no owner data, persona, weather or previous greeting context', async (t) => {
   const { root, soul, peer, sent } = fixture(t)
   const now = Date.now()

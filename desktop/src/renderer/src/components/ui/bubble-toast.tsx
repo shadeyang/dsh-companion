@@ -76,10 +76,11 @@ function publish() {
 
 let sequence = 0;
 let notice: Notice | null = null;
+let disconnected: Notice | null = null;
 let task: Task | null = null;
 
 // 原提示优先。提示显示期间仍接收任务进度，恢复时只显示尚未结束的最新状态。
-const current = () => notice ?? task;
+const current = () => notice ?? disconnected ?? task;
 
 export function showBubbleToast(
   title: string,
@@ -90,6 +91,23 @@ export function showBubbleToast(
   if (!text) return;
   notice = { id: ++sequence, type, title: text, duration };
   publish();
+}
+
+export function showConnectionToast(title: string, state: 'connected' | 'retrying' | 'failed'): void {
+  // Connection events can race with a failed or unconfirmed send.
+  const connected = state === 'connected';
+  disconnected = connected ? null : {
+    id: ++sequence, type: state === 'failed' ? 'error' : 'warning', title, duration: 0,
+  };
+  if (notice && notice.duration > 0 && (notice.type === 'warning' || notice.type === 'error')) {
+    publish();
+    return;
+  }
+  if (connected) showBubbleToast(title, 'success', 2000);
+  else {
+    notice = null;
+    publish();
+  }
 }
 
 let lastVoiceHint = -Infinity;

@@ -161,3 +161,32 @@ test('committed replies fill missing deltas during multi-step calls without dupl
   assert.equal(answer, '开始。中间。结果。')
   assert.equal(sent.join(''), answer)
 })
+
+test('stop reading releases a full playback window without cancelling further captions', async () => {
+  const { pipe, packets, captions, controller } = client({ playback: new PlaybackWindow() })
+  const text = '你好。'.repeat(20)
+  pipe.feed(text)
+  await tick()
+  assert.equal(packets.length, 6)
+  pipe.stopReading()
+  pipe.feed('结果。')
+  await pipe.finish(text + '结果。')
+  assert.equal(controller.signal.aborted, false)
+  assert.equal(joined(captions), text + '结果。')
+  assert.equal(packets.length, 6)
+})
+
+test('interrupting an active request asks the agent to cancel as the user', async () => {
+  const ctl = new AbortController()
+  const ctx = { on: () => () => {}, sessions: { async flush() {} } }
+  let cancelled
+  const agent = {
+    session: { seq: 0 },
+    ctx,
+    async whenIdle() {},
+    followup() { ctl.abort() },
+    cancel(reason) { cancelled = reason },
+  }
+  await assert.rejects(ask(ctx, agent, '测试', ctl.signal), { name: 'AbortError' })
+  assert.deepEqual(cancelled, { kind: 'user' })
+})

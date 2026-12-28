@@ -1,5 +1,33 @@
 # 更新记录
 
+## 3.8.7 · 2026-12-28
+
+- 从 v3.8.5 升级也会获得 v3.8.6 的发送保护。未确认时保留草稿，请先核对会话再重试。
+- 长回复可单独停止本轮朗读，文字与工具任务继续。需要取消任务时使用“中断任务”，已执行的操作不会撤销。
+- 桌宠右键“朗读设置”仅保留停止本轮朗读、仅文字和临时静音。状态栏“语音与主动交流”保留这三项，并按音色与播放、语音输入与声纹、主动问候分组。临时静音重启后仍有效，到期恢复原设置。
+- 修复仅文字模式下单行字幕停在开头的问题。长回复自动滚动，可用滚轮或触控板回看。
+- 语音问候播完、仅文字问候实际显示后才计为送达，每轮只计一次。
+
+### English
+
+- Upgrading from v3.8.5 also includes the v3.8.6 message safeguards. Unconfirmed sends retain the draft. Check the conversation before retrying.
+- Stop reading the current reply while text and tools continue. Interrupt task requests cancellation and cannot undo completed actions.
+- Right-click the pet to stop reading, switch to text only or mute temporarily. The menu bar also groups playback, voice input and greeting settings. The mute survives restarts and expires automatically.
+- Fixed single-line captions getting stuck in text-only mode. Long replies scroll automatically, with mouse wheel and trackpad support for reviewing earlier text.
+- Greetings count once after playback finishes or a text-only reply is displayed.
+
+## 3.8.6 · 2026-12-28
+
+- 悬浮输入框和聊天窗口统一检查连接、模型和消息长度。等待本机服务确认时，连续回车或点击只提交一次，期间新写的内容会保留。
+- 未发送或未收到确认时保留草稿，不自动重发。若提示任务可能已执行，请先核对会话。
+- 隐藏暂不支持的摄像头、屏幕共享、图片参数和连接地址设置。
+
+### English
+
+- Both text inputs validate the connection, model and message length. Repeated submissions are ignored while awaiting local confirmation. New edits stay in the draft.
+- Failed or unconfirmed sends keep the draft without automatic retries. Check the conversation before resending an unconfirmed message.
+- Hid unsupported camera, screen sharing, image and connection settings.
+
 ## 3.8.5 · 2026-12-28
 
 - 主动交流可选择保持安静，参考近期感受、明确的计划和回复节奏。说「我在忙」可暂停两小时，「我忙完了」可恢复。

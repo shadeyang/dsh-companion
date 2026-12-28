@@ -24,7 +24,7 @@ export const useFooter = () => {
 
   const handleInputChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
     handleChange(e);
-    setAiState(AiStateEnum.WAITING);
+    if (aiState !== AiStateEnum.THINKING_SPEAKING) setAiState(AiStateEnum.WAITING);
   };
 
   const handleKeyPress = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -49,5 +49,7 @@ export const useFooter = () => {
     handleInterrupt,
     handleMicToggle,
     micOn,
+    busy: aiState === AiStateEnum.THINKING_SPEAKING,
+    canPrompt: settings.allowButtonTrigger,
   };
 };

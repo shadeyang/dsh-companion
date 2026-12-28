@@ -1,3 +1,4 @@
+import { reading, silent, updateReading, replyVisible } from '@/utils/reading';
 import { spokenTurn } from '@/utils/spoken-turn';
 import {setSpeakers} from '@/components/ui/speaker-picker';
 /* eslint-disable no-sparse-arrays */
@@ -36,6 +37,8 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
   const { setSubtitleText, typeSubtitleText, stopTyping } = useSubtitle();
   const { clearResponse, setForceNewMessage, appendHumanMessage, appendAIMessage, appendOrUpdateToolCallMessage } = useChatHistory();
   const stream = useRef<string>();
+  const preview = useRef<string>();
+  const playback = useRef({ mode: 'voice', played: false, failed: false, acknowledged: false });
   const captionPart = useRef(-1);
   const feeds = useRef(new Map<number, AudioFeed>());
   const { addAudioTask } = useAudioTask();
@@ -46,6 +49,62 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
   const { stopMic, replyStarted, replyEnded } = useVAD();
   const { interrupt } = useInterrupt();
   const { setBrowserViewData } = useBrowser();
+
+  useEffect(() => {
+    const ipc = window.electron?.ipcRenderer;
+    let timer: ReturnType<typeof setTimeout>;
+    const stop = () => {
+      const id = stream.current;
+      if (id && playback.current.mode !== 'voice') return;
+      audioManager.stopCurrentAudioAndLipSync();
+      if (preview.current) {
+        preview.current = undefined;
+        wsService.sendMessage({ type: 'stop-preview' });
+      }
+      if (!id) return;
+      playback.current.mode = 'stopped';
+      feeds.current.clear();
+      audioTaskQueue.clearQueue();
+      spokenTurn.showText(id, 'stopped');
+      wsService.sendMessage({ type: 'stop-reading', stream_id: id });
+      showBubbleToast('已停止本轮朗读，文字和任务继续', 'info', 2300);
+    };
+    const sync = () => {
+      clearTimeout(timer);
+      if (reading.until && reading.until <= Date.now()) updateReading('mute', 0);
+      if (reading.until) timer = setTimeout(sync, reading.until - Date.now());
+      ipc?.send('reading-state', reading);
+      audioManager.configure(reading.volume, reading.speed);
+      if (wsState === 'OPEN') wsService.sendMessage({ type: 'reading-mode', text_only: silent() });
+      if (silent()) stop();
+    };
+    const control = (_: unknown, action: string, value?: number) => {
+      if (action === 'stop') return stop();
+      if (action === 'preview') {
+        if (!silent() && !stream.current) {
+          preview.current = crypto.randomUUID();
+          wsService.sendMessage({ type: 'voice-preview', request_id: preview.current });
+        } else showBubbleToast('请先恢复语音并等待回复结束', 'info', 2000);
+        return;
+      }
+      updateReading(action, value);
+      sync();
+      const label = reading.until ? '临时静音至 ' + new Date(reading.until).toLocaleString('zh-CN')
+        : reading.textOnly ? '仅文字模式' : '已启用朗读';
+      showBubbleToast(action === 'volume' ? '朗读音量 ' + reading.volume + '%'
+        : action === 'speed' ? '下一段语速 ' + reading.speed + '×' : label, 'info', 2400);
+    };
+    sync();
+    ipc?.on('reading-control', control);
+    window.addEventListener('stop-reading', stop);
+    window.addEventListener('focus', sync);
+    return () => {
+      clearTimeout(timer);
+      ipc?.removeAllListeners('reading-control');
+      window.removeEventListener('stop-reading', stop);
+      window.removeEventListener('focus', sync);
+    };
+  }, [wsState]);
 
   useEffect(() => {
     if (pendingModelInfo && confUid) {
@@ -92,11 +151,23 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       case 'speaker-state':
         setSpeakers(message.people || [], message.lastVoice || null);
         break;
+      case 'voice-preview': {
+        if (!preview.current || message.request_id !== preview.current) break;
+        preview.current = undefined;
+        if (stream.current || silent() || !message.clips?.length) break;
+        const feed = new AudioFeed(3);
+        message.clips.slice(1).forEach((clip) => feed.push(clip));
+        feed.push(undefined, true);
+        void audioManager.play(message.clips[0], () => {}, undefined, feed)
+          .catch(() => showBubbleToast('音色试听播放失败', 'error', 2000));
+        break;
+      }
+      case 'interrupt-result':
       case 'voice-notice':
         if (message.text) showBubbleToast(message.text,'info',3000);
         break;
       case 'audio-chunk':
-        if (message.stream_id === stream.current && message.part !== undefined) {
+        if (playback.current.mode === 'voice' && message.stream_id === stream.current && message.part !== undefined) {
           feeds.current.get(message.part)?.push(message.audio,message.done,message.failed);
           if(message.done) feeds.current.delete(message.part);
         }
@@ -125,11 +196,15 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       case 'control':
         if (message.text === 'conversation-chain-start') {
           taskProgress();
+          preview.current = undefined;
           stream.current = message.stream_id;
           captionPart.current = -1;
           audioManager.stopCurrentAudioAndLipSync();
           spokenTurn.begin(message.stream_id);
-          audioManager.prepare();
+          playback.current = { mode: message.text_only ? 'text' : 'voice', played: false, failed: false, acknowledged: false };
+          if (message.text_only && message.stream_id) spokenTurn.showText(message.stream_id, 'text');
+          else if (silent()) window.dispatchEvent(new Event('stop-reading'));
+          else audioManager.prepare();
         }
         if (message.text === 'conversation-chain-end') {
           if (message.stream_id !== stream.current) break;
@@ -148,7 +223,6 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         }
         if (message.conf_uid) {
           setConfUid(message.conf_uid);
-          console.log('confUid', message.conf_uid);
         }
         if (message.client_uid) {
           setSelfUid(message.client_uid);
@@ -195,7 +269,12 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         if (message.stream_id === stream.current) {
           captionPart.current = -1;
           if (message.reason) spokenTurn.interrupt();
-          else if (message.stream_id) spokenTurn.retry(message.stream_id);
+          else if (message.stream_id) {
+            spokenTurn.retry(message.stream_id);
+            const { mode } = playback.current;
+            playback.current = { mode, played: false, failed: false, acknowledged: false };
+            if (mode === 'text' || mode === 'stopped') spokenTurn.showText(message.stream_id, mode);
+          }
           taskProgress();
           feeds.current.clear();
           audioTaskQueue.clearQueue();
@@ -211,20 +290,21 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         if (!message.stream_id || message.stream_id !== stream.current || !line?.text
           || part === undefined || !Number.isSafeInteger(part) || part <= captionPart.current) break;
         spokenTurn.add(message.stream_id, part, line.text);
+        if (playback.current.mode !== 'voice') setSubtitleText(line.text);
         appendAIMessage(line.text, line.name, line.avatar, message.stream_id, captionPart.current < 0 ? 0 : part);
         captionPart.current = part;
         break;
       }
-      case 'audio':
-        if (message.stream_id && message.stream_id !== stream.current) break;
-        if (aiState === 'interrupted' || aiState === 'listening') {
-          console.log('Audio playback intercepted. Sentence:', message.display_text?.text);
-        } else {
-          console.log("actions", message.actions);
+      case 'audio': {
+        const state = playback.current;
+        if (state.mode !== 'voice' || (message.stream_id && message.stream_id !== stream.current)) break;
+        if (message.caption_ms && !message.audio) state.failed = true;
+        if (aiState !== 'interrupted' && aiState !== 'listening') {
           const feed = message.progressive ? new AudioFeed(message.expected_seconds || 1) : undefined;
           if (feed && message.part !== undefined) feeds.current.set(message.part,feed);
           addAudioTask({
             feed,
+            onPlayback: (ok) => { if (ok) state.played = true; else state.failed = true; },
             speed:message.speech_rate,
             streamId: message.stream_id,
             part: message.part,
@@ -251,6 +331,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           });
         }
         break;
+      }
       case 'history-data':
         spokenTurn.begin();
         stopMic();
@@ -300,7 +381,6 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         }
         break;
       case 'user-input-transcription':
-        console.log('user-input-transcription: ', message.text);
         if (message.text) {
           appendHumanMessage(message.text);
         }
@@ -311,7 +391,6 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         showBubbleToast(message.message, 'error', 2000);
         break;
       case 'group-update':
-        console.log('Received group-update:', message.members);
         if (message.members) {
           setGroupMembers(message.members);
         }
@@ -326,15 +405,26 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           2000
         );
         break;
-      case 'backend-synth-complete':
-        // One ordered acknowledgement per utterance, even with multiple mounted audio hooks.
-        if (!message.stream_id || message.stream_id === stream.current) {
+      case 'backend-synth-complete': {
+        const id = message.stream_id;
+        const state = playback.current;
+        if (id !== stream.current || state.acknowledged || state.mode === 'stopped') break;
+        state.acknowledged = true;
+        const acknowledge = (type: string) => {
+          if (id === stream.current && playback.current === state && state.mode !== 'stopped')
+            wsService.sendMessage({ type, stream_id: id });
+        };
+        if (id && state.mode === 'text') {
+          void replyVisible(id).then((visible) => {
+            acknowledge(visible ? 'frontend-text-displayed' : 'frontend-playback-failed');
+          }).catch(() => acknowledge('frontend-playback-failed'));
+        } else {
           audioTaskQueue.addTask(async () => {
-            if (message.stream_id === stream.current)
-              wsService.sendMessage({ type: 'frontend-playback-complete', stream_id: message.stream_id });
+            acknowledge(state.played && !state.failed ? 'frontend-playback-complete' : 'frontend-playback-failed');
           });
         }
         break;
+      }
       case 'conversation-chain-end':
         if (!audioTaskQueue.hasTask()) {
           setAiState((currentState: AiState) => {
@@ -356,7 +446,6 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         if (message.tool_id && message.tool_name && message.status) {
           // If there's browser view data included, store it in the browser context
           if (message.browser_view) {
-            console.log('Browser view data received:', message.browser_view);
             setBrowserViewData(message.browser_view);
           }
 
@@ -372,7 +461,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
             timestamp: message.timestamp || new Date().toISOString(),
           });
         } else {
-          console.warn('Received incomplete tool_call_status message:', message);
+          console.warn('Received incomplete tool_call_status message');
         }
         break;
       default:
@@ -393,6 +482,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         taskProgress();
         stopMic();
         stream.current = undefined;
+        preview.current = undefined;
         feeds.current.clear();
         audioTaskQueue.clearQueue();
         audioManager.stopCurrentAudioAndLipSync();

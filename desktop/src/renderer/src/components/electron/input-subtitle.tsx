@@ -1,3 +1,4 @@
+import { stopReading } from '@/utils/reading';
 import { SpeakerPicker } from '@/components/ui/speaker-picker';
 import { useVAD } from '@/context/vad-context';
 import { ChatModelPicker } from '@/components/ui/chat-model-picker';
@@ -80,6 +81,7 @@ export function InputSubtitle() {
     handleInterrupt,
     handleMicToggle,
     handleSend,
+    noteScroll,
     turn,
     lastAIMessage,
     replyId,
@@ -123,8 +125,8 @@ export function InputSubtitle() {
           ? '已打断'
           : '';
   const hasDraft = !!inputValue.trim();
-  const stopOnly = busy && !hasDraft;
-  const action = stopOnly ? '打断回复' : busy ? '打断并发送' : '发送消息';
+  const stopOnly = busy && !inputValue;
+  const action = stopOnly ? '中断任务' : busy ? '打断并发送' : '发送消息';
   const progressLabel = turn?.interrupted
     ? '已打断'
     : turn?.missed
@@ -132,7 +134,7 @@ export function InputSubtitle() {
         ? '部分无声'
         : '仅字幕'
       : '已播';
-  const canStopFromMeter = busy && hasDraft;
+  const canStopFromMeter = busy && !turn?.reading;
   const progressTitle =
     turn &&
     progressLabel +
@@ -141,7 +143,7 @@ export function InputSubtitle() {
       '/' +
       turn.total +
       ' 字' +
-      (canStopFromMeter ? '，点击或按 Esc 打断并保留草稿' : '');
+      (canStopFromMeter ? '，点击停止本轮朗读，任务继续' : '');
   const origin = turn?.kind === 'voice' ? '语音输入' : '文字输入';
 
   // Reserve the reply row as soon as input arrives. Both rows share one
@@ -245,6 +247,7 @@ export function InputSubtitle() {
                 <div
                   className="pet-copy"
                   data-companion-reply=""
+                  data-reading-id={turn?.id}
                   ref={messageContainerRef}
                   onScroll={({ currentTarget: el }) => {
                     followEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8;
@@ -259,6 +262,7 @@ export function InputSubtitle() {
                         (turn?.interrupted ? '已打断' : '…')
                       }
                       sentence={turn?.subtitle}
+                      onScroll={noteScroll}
                     />
                   ) : (
                     <ReactMarkdown
@@ -336,7 +340,12 @@ export function InputSubtitle() {
               <ChatModelPicker />
               <SpeakerPicker />
             </div>
-            {turn && turn.total > 0 && (
+            {turn?.reading && (
+              <button className="pet-meter" disabled type="button">
+                {turn.reading === 'text' ? '仅文字' : '已停读'}
+              </button>
+            )}
+            {turn && !turn.reading && turn.total > 0 && (
               <button
                 type="button"
                 className="pet-meter"
@@ -345,7 +354,8 @@ export function InputSubtitle() {
                 aria-label={progressTitle}
                 title={progressTitle}
                 disabled={!canStopFromMeter}
-                onClick={handleInterrupt}
+                data-stop-reading=""
+                onClick={stopReading}
               >
                 <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                   <g fill="none" stroke="currentColor" strokeWidth="2">
@@ -453,8 +463,9 @@ export function InputSubtitle() {
               data-companion-send={stopOnly ? undefined : ''}
               aria-label={action}
               title={action}
-              disabled={!busy && !hasDraft}
-              onClick={() => {
+              disabled={!stopOnly && !hasDraft}
+              onClick={(event) => {
+                if (event.detail > 1) return;
                 if (stopOnly) return handleInterrupt();
                 inputRef.current?.focus();
                 void handleSend();

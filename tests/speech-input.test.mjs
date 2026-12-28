@@ -260,3 +260,87 @@ test('automatic greeting delivery uses only its own playback acknowledgement', a
   peer.stop()
   assert.deepEqual(outcomes, ['played', 'interrupted'])
 })
+
+test('text-only delivery needs a matching display receipt and resets to voice next turn', async (t) => {
+  const { peer, sent } = await playing(t)
+  peer.receive({ type: 'stop-reading', stream_id: peer.turnId })
+  assert.equal(peer.ackTimer, undefined)
+  peer.receive({ type: 'reading-mode', text_only: true })
+  const receipts = []
+  const greet = () => peer.turn({ push: true, text: '早上好。', acknowledge: (x) => receipts.push(x) })
+  await greet()
+  assert(sent.some((x) => x.type === 'reply-text'))
+  assert(!sent.some((x) => x.type === 'audio'))
+  const stream_id = peer.turnId
+  peer.receive({ type: 'frontend-playback-complete', stream_id })
+  peer.receive({ type: 'frontend-text-displayed', stream_id: 'stale' })
+  assert.deepEqual(receipts, [])
+  for (let i = 0; i < 2; i++) peer.receive({ type: 'frontend-text-displayed', stream_id })
+  await greet()
+  peer.receive({ type: 'frontend-playback-failed', stream_id: peer.turnId })
+  assert.deepEqual(receipts, ['displayed', 'unconfirmed'])
+  peer.receive({ type: 'reading-mode', text_only: false })
+  peer.natural = { stream: async () => false }
+  peer.acceptsChunks = true
+  await peer.receive({ type: 'voice-preview', request_id: 'listen' })
+  assert.equal(sent.find((x) => x.type === 'voice-preview').request_id, 'listen')
+  peer.natural = undefined
+  assert.deepEqual(sent.find((x) => x.type === 'voice-preview').clips, ['mock'])
+  await greet()
+  assert(sent.some((x) => x.type === 'audio'))
+  peer.receive({ type: 'stop-reading', stream_id })
+  peer.receive({ type: 'frontend-text-displayed', stream_id: peer.turnId })
+  assert.ok(peer.ackTimer)
+  peer.receive({ type: 'frontend-playback-complete', stream_id: peer.turnId })
+  assert.deepEqual(receipts, ['displayed', 'unconfirmed', 'played'])
+})
+
+for (const cancel of [false, true]) {
+  test((cancel ? 'interrupt task' : 'stop reading') + ' during tool work', async (t) => {
+    const { peer, sent } = await playing(t)
+    const started = Promise.withResolvers()
+    const resume = Promise.withResolvers()
+    peer.dialogue.request = async (_, signal, feed, _selection, _name, options) => {
+      feed('正在检查。')
+      options.onProgress('tool', { count: 1 })
+      started.resolve(signal)
+      await resume.promise
+      signal.throwIfAborted()
+      feed('工具完成。')
+      return '正在检查。工具完成。'
+    }
+    const done = peer.turn({ text: '检查一下', proactive: true })
+    const signal = await started.promise
+    peer.receive({ type: cancel ? 'interrupt-signal' : 'stop-reading', stream_id: peer.turnId })
+    assert.equal(signal.aborted, cancel)
+    sent.splice(0, sent.findLastIndex((x) => x.type === 'task-progress') + 1)
+    resume.resolve()
+    await done
+    assert.equal(peer.ackTimer, undefined)
+    assert(!sent.some((x) => x.type === 'audio'))
+    if (cancel) {
+      assert.match(sent.find((x) => x.type === 'interrupt-result').text, /请求取消/)
+      assert(!sent.some((x) => x.type === 'history-saved'))
+    } else {
+      assert(sent.some((x) => x.type === 'reply-text' && x.display_text.text.includes('工具完成')))
+      assert.equal(peer.dialogue.record.messages.at(-1).content, '正在检查。工具完成。')
+    }
+  })
+}
+
+test('stopping a pending preview prevents late clips and fallback synthesis', async (t) => {
+  const { peer, sent } = await playing(t)
+  peer.stop()
+  peer.acceptsChunks = true
+  const resume = Promise.withResolvers()
+  peer.natural = { stream: () => resume.promise }
+  let fallback = false
+  peer.media = { request() { fallback = true } }
+  const pending = peer.receive({ type: 'voice-preview', request_id: 'cancel' })
+  assert.ok(peer.preview)
+  peer.receive({ type: 'stop-preview' })
+  resume.resolve(false)
+  await pending
+  assert.equal(fallback, false)
+  assert.equal(sent.some((x) => x.type === 'voice-preview'), false)
+})

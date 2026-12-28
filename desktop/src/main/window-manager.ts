@@ -368,7 +368,7 @@ export class WindowManager {
   public setIgnoreMouseEvents(ignore: boolean): void {
     if (!this.contentWindow) return;
     if (this.prompts && this.currentMode === 'pet') return;
-    this.contentWindow.setIgnoreMouseEvents(this.currentMode==='pet' && (this.forcedPassthrough||this.disconnectedMode||ignore), { forward: true });
+    this.contentWindow.setIgnoreMouseEvents(this.currentMode==='pet' && this.shouldIgnoreMouse(ignore), { forward: true });
   }
 
   public updateComponentHover(componentId: string, isHovering: boolean): void {
@@ -383,6 +383,12 @@ export class WindowManager {
     this.updateMouseEvents();
   }
 
+  private shouldIgnoreMouse(ignore: boolean): boolean {
+    if (this.forcedPassthrough) return true;
+    if (this.disconnectedMode) return !this.hoveringComponents.has('input-subtitle');
+    return ignore;
+  }
+
   private updateMouseEvents(): void {
     if (!this.contentWindow) return;
 
@@ -391,7 +397,7 @@ export class WindowManager {
       return;
     }
     if (this.prompts) return;
-    const ignore = this.disconnectedMode || this.forcedPassthrough || this.hoveringComponents.size === 0;
+    const ignore = this.shouldIgnoreMouse(this.hoveringComponents.size === 0);
     this.contentWindow.setIgnoreMouseEvents(ignore, { forward: true });
     if (!ignore) this.contentWindow.setFocusable(true);
   }

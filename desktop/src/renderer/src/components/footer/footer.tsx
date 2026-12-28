@@ -1,3 +1,5 @@
+import { stopReading } from '@/utils/reading';
+import { LuVolumeX } from 'react-icons/lu';
 import { SpeakerPicker } from '@/components/ui/speaker-picker';
 import { ChatModelPicker } from '@/components/ui/chat-model-picker';
 /* eslint-disable react/require-default-props */
@@ -26,6 +28,8 @@ interface ToggleButtonProps {
 
 interface ActionButtonsProps {
   micOn: boolean;
+  busy: boolean;
+  canPrompt: boolean;
   onMicToggle: () => void;
   onInterrupt: () => void;
 }
@@ -55,7 +59,7 @@ const ToggleButton = memo(({ isCollapsed, onToggle }: ToggleButtonProps) => (
 
 ToggleButton.displayName = 'ToggleButton';
 
-const ActionButtons = memo(({ micOn, onMicToggle, onInterrupt }: ActionButtonsProps) => (
+const ActionButtons = memo(({ micOn, onMicToggle, onInterrupt, busy, canPrompt }: ActionButtonsProps) => (
   <HStack gap={2}>
     <IconButton
       bg={micOn ? 'green.500' : 'red.500'}
@@ -65,7 +69,18 @@ const ActionButtons = memo(({ micOn, onMicToggle, onInterrupt }: ActionButtonsPr
       {micOn ? <BsMicFill /> : <BsMicMuteFill />}
     </IconButton>
     <IconButton
-      aria-label="Raise hand"
+      aria-label="停止本轮朗读"
+      title="停止本轮朗读，任务继续"
+      data-stop-reading=""
+      {...footerStyles.footer.actionButton}
+      onClick={stopReading}
+    >
+      <LuVolumeX size="22" />
+    </IconButton>
+    <IconButton
+      aria-label={busy || !canPrompt ? '中断任务' : '提示 AI 发言'}
+      title={busy || !canPrompt ? '中断任务' : '提示 AI 发言'}
+      disabled={!busy && !canPrompt}
       bg="yellow.500"
       {...footerStyles.footer.actionButton}
       onClick={onInterrupt}
@@ -137,6 +152,8 @@ function Footer({ isCollapsed = false, onToggle }: FooterProps): JSX.Element {
     handleInterrupt,
     handleMicToggle,
     micOn,
+    busy,
+    canPrompt,
   } = useFooter();
 
   return (
@@ -151,6 +168,8 @@ function Footer({ isCollapsed = false, onToggle }: FooterProps): JSX.Element {
             </Box>
             <ActionButtons
               micOn={micOn}
+              busy={busy}
+              canPrompt={canPrompt}
               onMicToggle={handleMicToggle}
               onInterrupt={handleInterrupt}
             />

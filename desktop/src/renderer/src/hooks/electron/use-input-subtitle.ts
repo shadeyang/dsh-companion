@@ -1,5 +1,14 @@
 import { captionSentences, spokenTurn } from '@/utils/spoken-turn';
-import { ChangeEvent, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
+import {
+  ChangeEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useChatHistory } from '@/context/chat-history-context';
 import { useMicToggle } from '@/hooks/utils/use-mic-toggle';
 import { useTextInput } from '@/hooks/footer/use-text-input';
@@ -13,15 +22,21 @@ const idleMs = 5 * 60 * 1000;
 function useDisplayTimeout(activity: number, compact: boolean) {
   const [edit, setEdit] = useState({ activity: 0, time: 0 });
   const [, refresh] = useReducer((n) => n + 1, 0);
-  const deadline =
-    (!compact && edit.activity === activity ? Math.max(activity, edit.time) : activity) + idleMs;
-  const expired = Date.now() >= deadline;
+  // Native scrolling can outlast the original five-minute timeout. Read the
+  // latest motion at timeout instead of triggering a React render every frame.
+  const scroll = useRef({ activity: 0, time: 0 });
+  const lastEdit = !compact && edit.activity === activity ? edit.time : 0;
+  const deadline = useCallback(() => {
+    const lastScroll = compact && scroll.current.activity === activity ? scroll.current.time : 0;
+    return Math.max(activity, lastEdit, lastScroll) + idleMs;
+  }, [activity, compact, lastEdit]);
+  const expired = Date.now() >= deadline();
   useEffect(() => {
     if (expired) return;
     let timer: number;
     const check = () => {
       window.clearTimeout(timer);
-      const remaining = deadline - Date.now();
+      const remaining = deadline() - Date.now();
       if (remaining <= 0) refresh();
       else timer = window.setTimeout(check, remaining);
     };
@@ -36,9 +51,12 @@ function useDisplayTimeout(activity: number, compact: boolean) {
   }, [deadline, expired]);
   return {
     expired,
+    noteScroll: () => {
+      scroll.current = { activity, time: Date.now() };
+    },
     noteEdit: () => {
       const time = Date.now();
-      if (!compact && time < deadline) setEdit({ activity, time });
+      if (!compact && time < deadline()) setEdit({ activity, time });
     },
   };
 }
@@ -73,7 +91,7 @@ export function useInputSubtitle(compact = false) {
     return Number.isFinite(stamp) ? stamp : Date.now();
   }, [lastReply]);
   const activity = compact ? turn?.captionAt : turn?.updatedAt;
-  const { expired, noteEdit } = useDisplayTimeout(activity ?? historyTime, compact);
+  const { expired, noteEdit, noteScroll } = useDisplayTimeout(activity ?? historyTime, compact);
   const previousText = useMemo(() => {
     const text = lastReply?.content;
     if (!compact || turn || !text) return text;
@@ -99,6 +117,7 @@ export function useInputSubtitle(compact = false) {
     handleCompositionEnd,
     handleInterrupt,
     handleMicToggle,
+    noteScroll,
     turn: expired ? undefined : turn,
     lastAIMessage: expired ? undefined : turn ? turn.reply : previousText,
     replyId: turn?.id ?? lastReply?.id,

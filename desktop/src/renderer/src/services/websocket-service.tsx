@@ -1,10 +1,12 @@
+import { silent } from '@/utils/reading';
 /* eslint-disable no-use-before-define */
+import { TextSubmission } from './text-submission';
 import { Subject } from 'rxjs';
 import { ModelInfo } from '@/context/live2d-config-context';
 import { HistoryInfo } from '@/context/websocket-context';
 import { ConfigFile } from '@/context/character-config-context';
 import { toaster } from '@/components/ui/toaster';
-import { showBubbleToast } from '@/components/ui/bubble-toast';
+import { showBubbleToast, showConnectionToast } from '@/components/ui/bubble-toast';
 import i18n from '@/i18n';
 
 export interface DisplayText {
@@ -52,6 +54,9 @@ export interface Actions {
 }
 
 export interface MessageEvent {
+  text_only?: boolean;
+  clips?: string[];
+  request_id?: string;
   people?: {id:string;name:string;alias:string}[];
   lastVoice?: string|null;
   stage?: string;
@@ -128,6 +133,11 @@ class WebSocketService {
 
   private ws: WebSocket | null = null;
 
+  readonly textSubmission = new TextSubmission(
+    () => this.currentState === 'OPEN' ? this.ws : null,
+    () => window.api.chatModels(),
+  );
+
   private messageSubject = new Subject<MessageEvent>();
 
   private stateSubject = new Subject<'CONNECTING' | 'OPEN' | 'CLOSING' | 'CLOSED'>();
@@ -170,11 +180,7 @@ class WebSocketService {
   private scheduleReconnect() {
     if (!this.shouldReconnect || this.reconnectAttempts >= this.maxReconnectAttempts) {
       if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-        showBubbleToast(
-          getTranslation()('error.maxReconnectAttemptsReached'),
-          'error',
-          3000
-        );
+        showConnectionToast(getTranslation()('error.maxReconnectAttemptsReached'), 'failed');
       }
       this.isReconnecting = false;
       this.hasShownDisconnectedToast = false;
@@ -183,11 +189,7 @@ class WebSocketService {
 
     if (!this.hasShownDisconnectedToast) {
       console.log('[WebSocket] Showing disconnected toast');
-      showBubbleToast(
-        getTranslation()('error.networkDisconnected'),
-        'warning',
-        0  // 不自动消失，直到连接恢复
-      );
+      showConnectionToast(getTranslation()('error.networkDisconnected'), 'retrying');
       this.hasShownDisconnectedToast = true;
     }
 
@@ -214,7 +216,7 @@ class WebSocketService {
   }
 
   private initializeConnection() {
-    this.sendMessage({ type: 'playback-window', chunks: true });
+    this.sendMessage({ type: 'playback-window', chunks: true, text_only: silent() });
     this.sendMessage({
       type: 'fetch-backgrounds',
     });
@@ -250,11 +252,13 @@ class WebSocketService {
       console.log('[WebSocketService] Creating new WebSocket connection...');
       if (url !== 'ws://127.0.0.1:12493/client-ws') throw new Error('DSH Companion 仅连接本机服务');
       // The service restores the last installed character, including imported Unicode names.
-      this.ws = new WebSocket(url + '?resume=1', window.api!.companionProtocol);
+      const socket = new WebSocket(url + '?resume=1', window.api!.companionProtocol);
+      this.ws = socket;
       this.currentState = 'CONNECTING';
       this.stateSubject.next('CONNECTING');
 
-      this.ws.onopen = () => {
+      socket.onopen = () => {
+        if (this.ws !== socket) return;
         this.currentState = 'OPEN';
         this.stateSubject.next('OPEN');
         this.reconnectAttempts = 0;
@@ -265,24 +269,25 @@ class WebSocketService {
         if (window.api?.setDisconnectedMode) {
           window.api.setDisconnectedMode(false);
         }
-        showBubbleToast(
-          getTranslation()('error.networkConnected'),
-          'success',
-          2000
-        );
+        showConnectionToast(getTranslation()('error.networkConnected'), 'connected');
       };
 
-      this.ws.onmessage = (event) => {
+      socket.onmessage = (event) => {
+        if (this.ws !== socket) return;
         try {
           const message = JSON.parse(event.data);
+          if (message.type === 'text-receipt') {
+            this.textSubmission.receive(socket, message.request_id, message.status);
+            return;
+          }
           if (message.type === 'new-history-created') sessionStorage.removeItem('companion-active');
           if (message.type === 'history-data' || message.type === 'history-saved') {
             sessionStorage.setItem('companion-active', message.history_uid);
           }
           if (message.type === 'history-saved') return;
           this.messageSubject.next(message);
-        } catch (error) {
-          console.error('Failed to parse WebSocket message:', error);
+        } catch {
+          console.error('Failed to parse WebSocket message');
           showBubbleToast(
             getTranslation()('error.failedParseWebSocket'),
             'error',
@@ -291,14 +296,18 @@ class WebSocketService {
         }
       };
 
-      this.ws.onclose = () => {
+      socket.onclose = () => {
+        this.textSubmission.disconnected(socket);
+        if (this.ws !== socket) return;
         window.api?.setDisconnectedMode(true);
         this.currentState = 'CLOSED';
         this.stateSubject.next('CLOSED');
         this.scheduleReconnect();
       };
 
-      this.ws.onerror = () => {
+      socket.onerror = () => {
+        this.textSubmission.disconnected(socket);
+        if (this.ws !== socket) return;
         this.currentState = 'CLOSED';
         this.stateSubject.next('CLOSED');
         this.scheduleReconnect();
@@ -320,7 +329,7 @@ class WebSocketService {
     if (this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify(message));
     } else {
-      console.warn('WebSocket is not open. Unable to send message:', message);
+      console.warn('WebSocket is not open. Unable to send message');
       showBubbleToast(
         getTranslation()('error.websocketNotOpen'),
         'error',
@@ -340,6 +349,7 @@ class WebSocketService {
   disconnect() {
     this.cancelReconnect();
     this.reconnectAttempts = 0;
+    if (this.ws) this.textSubmission.disconnected(this.ws);
     this.ws?.close();
     this.ws = null;
   }

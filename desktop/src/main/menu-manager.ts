@@ -42,6 +42,52 @@ export class MenuManager {
   private duplex = true;
   private proactive = false;
   private publicGreetings = false;
+  private reading = { textOnly: false, until: 0, volume: 100, speed: 1 };
+
+  private readingAction(key: string, value?: number) {
+    return () => petWindows().forEach((win) => win.webContents.send('reading-control', key, value));
+  }
+
+  private readingShortcuts(): MenuItemConstructorOptions[] {
+    const { textOnly, until } = this.reading;
+    const muted = until > Date.now();
+    const end = new Date(until).toLocaleString('zh-CN', {
+      month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    return [
+      { label: '停止本轮朗读', click: this.readingAction('stop') },
+      { label: '仅文字', type: 'checkbox', checked: textOnly, click: this.readingAction('textOnly') },
+      {
+        label: muted ? '临时静音至 ' + end : '临时静音',
+        submenu: [
+          { label: '30 分钟', click: this.readingAction('mute', 30) },
+          { label: '1 小时', click: this.readingAction('mute', 60) },
+          { label: '直到明天 00:00', click: this.readingAction('mute', -1) },
+          ...(muted ? [{ label: '解除临时静音', click: this.readingAction('mute', 0) }] : []),
+        ],
+      },
+    ];
+  }
+
+  private playbackItems(voices: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
+    const { textOnly, until, volume, speed } = this.reading;
+    const choice = (key: string, values: number[], selected: number, unit: string) =>
+      values.map((n): MenuItemConstructorOptions => ({
+        label: n + unit, type: 'radio', checked: n === selected, click: this.readingAction(key, n),
+      }));
+    return [
+      ...voices,
+      {
+        label: '试听当前音色',
+        enabled: until <= Date.now() && !textOnly,
+        click: this.readingAction('preview'),
+      },
+      { type: 'separator' },
+      { label: '朗读音量', submenu: choice('volume', [20, 40, 60, 80, 100], volume, '%') },
+      { label: '朗读语速', submenu: choice('speed', [0.8, 0.9, 1, 1.1, 1.2], speed, '×') },
+    ];
+  }
+
   private optionsMenu(voices: MenuItemConstructorOptions[]): MenuItemConstructorOptions {
     const feature = (key: string, label: string, checked: boolean): MenuItemConstructorOptions => ({
       label,
@@ -53,17 +99,30 @@ export class MenuManager {
     return {
       label: '语音与主动交流',
       submenu: [
-        ...voices,
-        { label: '声纹与称呼…', click: () => void openSpeakers() },
-        feature('duplex', '全双工语音打断', this.duplex),
-        this.management.microphoneItem(),
+        ...this.readingShortcuts(),
         { type: 'separator' },
-        feature('proactive', '允许主动问候', this.proactive),
-        feature('publicGreetings', '也向成员和访客问候（仅公共话题）', this.publicGreetings),
-        this.management.greetingItem(),
-        { label: '设置天气城市…', click: () => void editCity() },
-        { label: '问候使用所选模型，可能产生费用', enabled: false },
-        { label: '问候时间可在窗口模式的设置中调整', enabled: false },
+        { label: '音色与播放', submenu: this.playbackItems(voices) },
+        {
+          label: '语音输入与声纹',
+          submenu: [
+            feature('duplex', '全双工语音打断', this.duplex),
+            { label: '声纹与称呼…', click: () => void openSpeakers() },
+            this.management.microphoneItem(),
+          ],
+        },
+        {
+          label: '主动问候',
+          submenu: [
+            feature('proactive', '允许主动问候', this.proactive),
+            feature('publicGreetings', '也向成员和访客问候（仅公共话题）', this.publicGreetings),
+            { type: 'separator' },
+            this.management.greetingItem(),
+            { label: '设置天气城市…', click: () => void editCity() },
+            { type: 'separator' },
+            { label: '问候使用所选模型，可能产生费用', enabled: false },
+            { label: '问候时间可在窗口模式的设置中调整', enabled: false },
+          ],
+        },
       ],
     };
   }
@@ -204,7 +263,8 @@ export class MenuManager {
     const send = (channel: string) => () => event.sender.send(channel);
     const items: MenuItemConstructorOptions[] = [
       { label: '麦克风开关', click: send('mic-toggle') },
-      { label: '打断', click: send('interrupt') },
+      { label: '中断任务', click: send('interrupt') },
+      { label: '朗读设置', submenu: this.readingShortcuts() },
       this.models.menu(),
     ];
     if (this.currentMode === 'pet') {
@@ -233,6 +293,14 @@ export class MenuManager {
   }
 
   private setupContextMenu(): void {
+    ipcMain.on('reading-state', (event, state) => {
+      if (!petWindows().some((w) => w.webContents === event.sender)) return;
+      this.reading = state;
+      this.updateTrayMenu();
+    });
+    ipcMain.handle('reading-visible', (event) =>
+      petWindows().some((w) => w.webContents === event.sender && w.isVisible() && !w.isMinimized()),
+    );
     ipcMain.handle('companion-activity', (event) => {
       if (!petWindows().some((w) => w.webContents === event.sender)) return 'unknown';
       if (powerMonitor.getSystemIdleState(1) === 'locked') return 'locked';

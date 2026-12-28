@@ -4,7 +4,13 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
-## 当前任务（2026-12-28）
+## 3.8.6 / 3.8.7 记录（2026-12-28）
+
+v3.8.6 已通过用户验收，两个输入框共用发送校验、提交锁与接收回执。v3.8.7 分离停读和任务中断，增加全局朗读偏好、临时静音和按模式确认问候送达，精简桌宠右键菜单并重组状态栏。仅文字长字幕支持自动滚动和手动回看。两轮改动按用户指示合并提交并推送到 main，发布状态以 GitHub Actions 为准。
+
+v3.8.7 已备份并签名部署到本机，服务正常且配置未变。261 项自动测试通过，语音、菜单和字幕的分轮验证及未实测范围见[验收记录](docs/zh-CN/roadmap.md#evidence)。下一项为 [v3.8.8 Live2D 自然表现](docs/zh-CN/roadmap.md#v388)，外形切换不改变人格、记忆或语音偏好。后续每轮仍须先自检、安装和说明验收范围，收到用户验收与明确提交指令后才可提交。
+
+## 3.8.5 记录（2026-12-28）
 
 3.8.5 已在本机签名安装，推送到 `main` 后由 GitHub Actions 自动构建发布。主动问候在收到对应轮次的客户端播放完成事件后计次，取消旧版每日六轮尝试上限。生成错误退避、安静决定、每日一小时窗口、空闲等待和回复节奏见 `plugin/schedule.mjs`。计划跟进和话题选择见 `plugin/initiative.mjs`。成员与访客的公共问候默认关闭。状态栏「语音与主动交流 → 问候记录」显示等待原因及最近六条结果。
 
@@ -127,6 +133,8 @@ Used by Codex, WorkBuddy or another coding agent to resume the same task after a
 - 公开仓库已同步到 3.7.1。
 
 ## 下一步 / Next action
+
+功能开发按[版本迭代路线图](docs/zh-CN/roadmap.md)接续。先处理 v3.8.7 的验收反馈，下一项为 v3.8.8 Live2D 自然表现。全局只保留一套人格，Live2D 仅定义外形，换装不改变记忆、会话、语音或陪伴设置。
 
 0. 3.8.4 的发布验收以 GitHub Actions 的 Release 结果为准。核对版本标签、arm64 压缩包和校验文件，并分别检查 npm 与 Homebrew 的版本。
 1. **后续发版时同步 npm 与 tap**：版本号与 `CHANGELOG.md` 更新后推送到 `main` 即自动构建并发布；`publish-npm` 会在 Release 之后自动发 npm 包（走 OIDC，仓库无凭据），`Update the Homebrew tap` 会用部署密钥直接推 cask，两者都无需人工操作。若只想补发 npm（例如改了 `npm/` 目录），在 Actions 的 Release 页手动运行并勾选 `npm_only`，不需要 macOS 构建机。若 npm 网页上的 Trusted Publisher 登记被误删，npm 发布会失败；重建入口是包设置页的 Trusted Publisher 区域，填 `shadeyang` / `dsh-companion` / `release.yml`。

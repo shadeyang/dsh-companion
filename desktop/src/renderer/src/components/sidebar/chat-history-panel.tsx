@@ -99,6 +99,7 @@ function ChatHistoryPanel(): JSX.Element {
                 return (
                   <ChatMessage
                     key={msg.id}
+                    data-reading-id={msg.id?.startsWith('voice-') ? msg.id.slice(6) : undefined}
                     model={{
                       message: msg.content,
                       sentTime: msg.timestamp,

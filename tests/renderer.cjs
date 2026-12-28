@@ -211,8 +211,42 @@ app
       const changes = await run('new Set(window.seenExpressions).size')
       if (changes < 3) throw Error('Too few live reactions: ' + changes)
       console.log('PASS multiple Live2D reactions with one initial tag, MeloTTS', changes)
+      await run(`(() => {
+        window.probe = []
+        const start = AudioBufferSourceNode.prototype.start
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          window.probe.push(this.playbackRate.value)
+          return start.apply(this, args)
+        }
+      })()`)
+      page.send('reading-control', 'speed', 1.2)
+      page.send('reading-control', 'preview')
+      await until('window.probe.some(rate => Math.abs(rate - 1.2) < 0.001)')
+      page.send('reading-control', 'stop')
+      page.send('reading-control', 'speed', 1)
+      await run('window.sentTypes.length=0')
+      const say = async (text) => {
+        const response = await fetch(base + '/say', {
+          method: 'POST', headers, body: JSON.stringify({ text }),
+        })
+        if (response.status !== 202) throw Error('Melo playback test failed')
+      }
+      await say('先停一下朗读。第二句不应继续播报。第三句也应该保留。')
+      await until("sentTypes.includes('audio-play-start')")
+      await run('document.querySelector("[data-stop-reading]").click()')
+      await until("sentTypes.includes('stop-reading')")
+      await until(`document.querySelector('[data-companion-reply]')?.textContent.includes('第三句')`)
+      if (await run("sentTypes.includes('frontend-playback-complete')")) throw Error('false receipt')
+      await say('下一轮恢复朗读。')
+      await until("sentTypes.includes('frontend-playback-complete')", 160)
+      console.log('PASS MeloTTS speed preview, stop during playback and next reply recovery')
     }
     await require('./caption-line.cjs')(page, run, until)
+    await require('./text-submission.cjs')(page, run, until)
+    await win.loadFile(index)
+    ipcMain.handle('reading-visible', () => true)
+    await require('./reading.cjs')(win, index, run, until)
+    ipcMain.removeHandler('reading-visible')
     await require('./approval-card.cjs')(win)
     await require('./storage-window.cjs')(home, resources)
     await require('./characters-window.cjs')(home, resources, port)

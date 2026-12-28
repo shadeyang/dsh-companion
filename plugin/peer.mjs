@@ -11,11 +11,14 @@ import {
   registered,
   publicPeople,
 } from './speakers.mjs'
+import { sameModel } from './models.mjs'
 import { watchTurn } from './turn-timeout.mjs'
 import { activeCharacter, rememberCharacter } from './expressions.mjs'
 import { randomUUID } from 'node:crypto'
 import { Dialogue, presentation } from './agent.mjs'
 import { join } from 'node:path'
+
+const validText = (text) => typeof text === 'string' && !!text.trim() && text.length <= 4096
 
 const labels = {
   ACCESS_UNAVAILABLE:
@@ -231,12 +234,38 @@ export class Peer {
     this.schedule?.cancel?.(this)
     this.generation++
     this.cancelVoice()
+    this.preview?.abort()
     this.controller?.abort()
     this.busy = false
     if (this.streaming && this.turnId)
       this.send('stream-reset', { stream_id: this.turnId, reason: 'interrupted' })
     if (notify) this.send('interrupt-signal')
     this.end('interrupted')
+  }
+  async previewVoice(requestId) {
+    if (this.busy || this.ackTimer || this.preview) {
+      return this.send('voice-notice', { text: '请等当前回复或试听结束后再试听' })
+    }
+    const preview = (this.preview = new AbortController())
+    const signal = AbortSignal.any([preview.signal, AbortSignal.timeout(20000)])
+    try {
+      const text = '你好，我是暖暖。今天过得怎么样？'
+      const clips = []
+      if (this.acceptsChunks && this.natural) {
+        await this.natural.stream(text, signal, ({ audio }) => clips.push(audio))
+      }
+      signal.throwIfAborted()
+      if (!clips.length) {
+        clips.push((await this.media.request({ op: 'tts', text }, signal)).audio)
+      }
+      signal.throwIfAborted()
+      if (!clips.length || clips.some((clip) => !clip)) throw new Error('EMPTY_PREVIEW')
+      this.send('voice-preview', { clips, request_id: requestId })
+    } catch {
+      if (!preview.signal.aborted) this.send('voice-notice', { text: '音色试听失败，请检查语音服务' })
+    } finally {
+      this.preview = undefined
+    }
   }
   receive(m) {
     switch (m.type) {
@@ -281,10 +310,33 @@ export class Peer {
         this.configure()
         return this.send('config-switched')
       }
-      case 'interrupt-signal':
+      case 'voice-preview':
+        return this.previewVoice(m.request_id)
+      case 'stop-preview':
+        this.preview?.abort()
+        return
+      case 'interrupt-signal': {
+        if (m.stream_id && m.stream_id !== this.turnId)
+          return this.send('interrupt-result', { text: '该任务已结束' })
+        const text = this.busy && !this.generated
+          ? '已请求取消任务，已执行的操作不会撤销'
+          : this.turnId ? '任务已完成，已停止朗读' : '没有正在执行的任务'
         this.stats.interrupts++
-        return this.stop()
+        this.stop()
+        return this.send('interrupt-result', { text })
+      }
+      case 'stop-reading':
+        if (this.turnId && m.stream_id === this.turnId) {
+          this.readingStopped = true
+          this.voiceStream?.stopReading()
+          if (this.ackTimer) this.end('interrupted')
+        }
+        return
+      case 'reading-mode':
+        this.textOnly = this.streaming && m.text_only === true
+        return
       case 'playback-window':
+        this.textOnly = this.streaming && m.text_only === true
         this.paced = this.streaming
         this.acceptsChunks = this.streaming && m.chunks === true
         return
@@ -294,8 +346,14 @@ export class Peer {
       case 'audio-play-start':
         this.stats.playStarts++
         return
+      case 'frontend-text-displayed':
+        if (this.ackTimer && this.turnTextOnly && m.stream_id === this.turnId) this.end('displayed')
+        return
+      case 'frontend-playback-failed':
+        if (this.ackTimer && m.stream_id === this.turnId) this.end()
+        return
       case 'frontend-playback-complete':
-        if (this.ackTimer && (!this.streaming || m.stream_id === this.turnId)) {
+        if (this.ackTimer && !this.turnTextOnly && (!this.streaming || m.stream_id === this.turnId)) {
           this.stats.played++
           this.ctx.emit('companion/played', { client: this.id, session: this.dialogue.record.uid })
           this.end('played')
@@ -328,13 +386,29 @@ export class Peer {
       }
       case 'ai-speak-signal':
         return this.turn({ text: '请主动和我打个招呼，聊一个轻松的话题。', proactive: true })
-      case 'text-input':
-        return this.turn({ text: m.text, person: m.person })
+      case 'text-input': {
+        // turn() cancels the current work synchronously. Reject before entering it.
+        const id = m.request_id
+        if (id === undefined) {
+          if (!validText(m.text)) return this.send('error', { message: labels.BAD_INPUT })
+          return this.turn({ text: m.text, person: m.person })
+        }
+        if (typeof id !== 'string' || !id || id.length > 64)
+          return this.send('error', { message: labels.BAD_INPUT })
+        const receipt = (status) => this.send('text-receipt', { request_id: id, status })
+        if (!validText(m.text)) return receipt('invalid')
+        const selection = this.choice.selected
+        if (!sameModel(selection, m.selection)) return receipt('model-changed')
+        const queued = this.turn({ text: m.text, person: m.person, selection })
+        receipt('accepted')
+        return queued
+      }
       case 'ping':
         return this.send('pong')
     }
   }
   turn(input) {
+    this.preview?.abort()
     this.refreshCharacter()
     const submitted = new Date().toISOString()
     this.cancelVoice()
@@ -343,6 +417,7 @@ export class Peer {
     // Capture at submission so a change during transcription or speech applies to the next turn.
     const selection = input.selection ?? this.choice.selected
     const ticket = ++this.generation
+    this.generated = false
     this.busy = true
     return this.enqueue(async () => {
       if (ticket !== this.generation) return
@@ -354,7 +429,9 @@ export class Peer {
       this.greetingReceipt = input.acknowledge
       this.turnId = randomUUID()
       const stream_id = this.turnId
-      this.send('control', { text: 'conversation-chain-start', stream_id })
+      this.turnTextOnly = !!this.textOnly
+      this.readingStopped = false
+      this.send('control', { text: 'conversation-chain-start', stream_id, text_only: this.turnTextOnly })
       let awaiting = false
       try {
         const { text, match } = input
@@ -381,7 +458,7 @@ export class Peer {
           target = person.id
           speakerInfo = speakerSnapshot(person, input, this.lastVoice)
         }
-        if (typeof text !== 'string' || !text.trim() || text.length > 4096) throw Error('BAD_INPUT')
+        if (!validText(text)) throw Error('BAD_INPUT')
         if (!input.push && !input.proactive) {
           await this.switchSpeaker(target, !!match, match ? undefined : text)
           signal.throwIfAborted()
@@ -402,7 +479,7 @@ export class Peer {
           previous: this.dialogue.record.messages.slice(-4),
           proactive: !!input.proactive,
         }
-        if (this.acceptsChunks) this.natural?.wake()
+        if (this.acceptsChunks && !this.turnTextOnly && !this.readingStopped) this.natural?.wake()
         const pipe = this.streaming
           ? new VoiceStream({
               model,
@@ -418,6 +495,8 @@ export class Peer {
               playback: this.playback,
             })
           : null
+        this.voiceStream = pipe
+        if (this.turnTextOnly || this.readingStopped) pipe?.stopReading()
         if (pipe) this.send('force-new-message')
         if (!input.push) deadline = watchTurn(ctl)
         let toolCount = 0
@@ -458,6 +537,7 @@ export class Peer {
             )
         deadline?.stop()
         signal.throwIfAborted()
+        this.generated = true
         if (this.streaming) this.send('task-progress', { stream_id, stage: 'done' })
         const reply = presentation(answer, model)
         if (!reply.text) throw new Error('EMPTY_ANSWER')
@@ -497,7 +577,8 @@ export class Peer {
           duration = payload.volumes.length * payload.slice_length
         }
         this.send('backend-synth-complete', { stream_id })
-        this.ackTimer = setTimeout(() => this.end(), Math.max(10000, duration + 10000))
+        if (this.readingStopped) return
+        this.ackTimer = setTimeout(() => this.end(), Math.max(10000, duration / 0.8 + 10000))
         awaiting = true
       } catch (err) {
         if (ticket === this.generation) {
@@ -508,9 +589,10 @@ export class Peer {
       } finally {
         deadline?.stop()
         this.controller = undefined
+        this.voiceStream = undefined
         this.playback = undefined
         this.busy = false
-        if (!awaiting && ticket === this.generation) this.end()
+        if (!awaiting && ticket === this.generation) this.end(this.readingStopped ? 'interrupted' : 'unconfirmed')
       }
     })
   }

@@ -33,7 +33,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 3. The first launch downloads Mao and a background. Look for the cat in the menu bar, then ask the character to introduce itself. Speech resources download in the background.
 4. Open the **DSH Companion** workspace in DSH and look for that conversation. If DSH hasn't picked up the plugin yet, quit and reopen DSH.
 
-On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choose Serena, Vivian or lightweight MeloTTS in the 播报音色 menu. Speech synthesis runs locally.
+On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choose Serena, Vivian or lightweight MeloTTS under 语音与主动交流 → 音色与播放 → 播报音色. Speech synthesis runs locally.
 
 **Optional local signing.** Builds use an ad hoc signature by default. For repeated builds on one Mac, follow the [installation guide](docs/en/install.md) and run `npm run signing:setup` once to reuse your own code signing certificate. Never import another contributor’s certificate. Development builds are not notarized by Apple.
 
@@ -50,8 +50,8 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Switch characters | Download or import a character under 桌宠与窗口 → 角色管理…, then choose 切换. The pet remembers your selection across restarts. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
-| Identify speakers | Enroll a speaker in 声纹与称呼. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
-| Start a conversation | Enable greetings under 语音与主动交流. The selected model can draw on recent conversation. Weather is optional and off by default. |
+| Identify speakers | Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… to enroll a speaker. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
+| Start a conversation | Enable greetings under 语音与主动交流 → 主动问候. The selected model can draw on recent conversation. Weather is optional and off by default. |
 | Inspect learned habits | Open 分身与记忆 → 查看和管理记忆… to review habits, feelings and learning notes or schedule reviews. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
 
@@ -66,6 +66,8 @@ The 使用中 badge identifies the active pet. Here, you can try Haru’s expres
 ![The session browser shows a manual speaker selection, a voice match and a typed follow-up using the last voice.](docs/images/history-3.7.8.png)
 
 *This preview uses sample dialogue. Drag the slider at the bottom right to change the font size from 10 to 20px. The default is 13px. See the [search example and speaker labels](docs/en/usage.md#menu-bar-and-conversation-history).*
+
+See the [iteration roadmap](docs/zh-CN/roadmap.md) (in Chinese) for upcoming work and acceptance criteria.
 
 The [user guide](docs/en/usage.md) covers shortcuts, approvals, memory, troubleshooting and the other character animation. The [architecture guide](docs/en/architecture.md) traces a turn through DSH, explains local caption and pronunciation handling, and describes why the model list can change when DSH desktop quits.
 

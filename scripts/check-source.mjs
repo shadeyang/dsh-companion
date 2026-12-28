@@ -30,6 +30,7 @@ for (const path of paths) {
     ![
       'README.md',
       'README.en.md',
+      'docs/zh-CN/roadmap.md',
       'CHANGELOG.md',
       'HANDOFF.md',
       'LICENSE',

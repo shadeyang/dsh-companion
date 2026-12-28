@@ -162,6 +162,7 @@ test('right click is interaction only, management stays on the tray', () => {
   const menu = Object.create(out.MenuManager.prototype)
   Object.assign(menu, {
     models: { menu: () => ({ label: '对话模型' }) },
+    reading: { textOnly: false, until: 0, volume: 100, speed: 1 },
     currentMode: 'pet',
     configFiles: [{ name: 'Mao', filename: 'Mao.yaml' }],
   })
@@ -169,12 +170,19 @@ test('right click is interaction only, management stays on the tray', () => {
   const items = menu.getContextMenuItems({ sender: { send: (...args) => sent.push(args) } })
   assert.deepEqual(items.map((i) => i.label).filter(Boolean), [
     '麦克风开关',
-    '打断',
+    '中断任务',
+    '朗读设置',
     '对话模型',
     '显示或隐藏对话框',
     '切换角色',
     '窗口模式 · 查看历史',
     '隐藏桌宠',
+  ])
+  const shortcuts = items.find((item) => item.label === '朗读设置').submenu
+  assert.deepEqual(shortcuts.map((item) => item.label), ['停止本轮朗读', '仅文字', '临时静音'])
+  assert.equal(shortcuts[1].type, 'checkbox')
+  assert.deepEqual(shortcuts[2].submenu.map((item) => item.label), [
+    '30 分钟', '1 小时', '直到明天 00:00',
   ])
   items[0].click()
   items[1].click()

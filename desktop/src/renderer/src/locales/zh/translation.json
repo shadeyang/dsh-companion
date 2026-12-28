@@ -117,11 +117,11 @@
     "cannotDeleteCurrentHistory": "无法删除当前聊天记录",
     "failedCapture": "无法截取{{source}}画面",
     "failedParseWebSocket": "消息解析失败",
-    "websocketNotOpen": "连接已断开",
+    "websocketNotOpen": "本机服务连接已断开",
     "vadMisfire": "语音检测过于简短，请提高音量或说得更久",
-    "networkDisconnected": "网络连接中断，正在重连...",
-    "networkConnected": "已连接到服务器",
-    "maxReconnectAttemptsReached": "连接重试失败，请点击重试"
+    "networkDisconnected": "本机服务连接中断，正在重连…",
+    "networkConnected": "已连接到本机服务",
+    "maxReconnectAttemptsReached": "无法连接本机服务，请重新打开 DSH Companion"
   },
   "aiState": {
     "idle": "空闲",

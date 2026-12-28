@@ -122,7 +122,6 @@ export function useMediaCapture() {
       }
     }
 
-    console.log("images: ", images);
 
     return images;
   }, [cameraStream, screenStream, captureFrame]);

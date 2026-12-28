@@ -32,6 +32,7 @@ type Snapshot = {
   input: string;
   kind: 'voice' | 'text';
   reply: string;
+  reading?: 'text' | 'stopped';
   subtitle?: PlayingSentence;
   played: number;
   total: number;
@@ -94,7 +95,8 @@ export class SpokenTurn {
       !next ||
       prev.id !== next.id ||
       prev.input !== next.input ||
-      prev.subtitle !== next.subtitle;
+      prev.subtitle !== next.subtitle ||
+      (!!next.reading && prev.reply !== next.reply);
     this.value = next && { ...next, updatedAt: now, captionAt: changed ? now : prev.captionAt };
     this.listeners.forEach((notify) => notify());
   }
@@ -133,7 +135,19 @@ export class SpokenTurn {
     if (!this.open || this.value?.id !== id || this.rows.has(part)) return;
     const row = caption(text);
     this.rows.set(part, row);
-    this.publish({ ...this.value, total: this.value.total + row.starts.length });
+    this.publish({
+      ...this.value,
+      total: this.value.total + row.starts.length,
+      reply: this.value.reading ? this.value.reply + text : this.value.reply,
+    });
+  }
+
+  showText(id: string, reading: 'text' | 'stopped') {
+    if (!this.open || this.value?.id !== id) return;
+    this.publish({
+      ...this.value, reading, subtitle: undefined,
+      reply: Array.from(this.rows.values(), (row) => row.text).join(''),
+    });
   }
 
   // Bind when enqueued. A retry may reuse both stream ID and part number.
@@ -144,7 +158,7 @@ export class SpokenTurn {
     if (!row) return;
     return (ratio, silent = false, preview = ratio) => {
       const prev = this.value;
-      if (!this.open || prev?.id !== id || row !== this.rows.get(part) || row.done) return;
+      if (!this.open || prev?.id !== id || prev.reading || row !== this.rows.get(part) || row.done) return;
       const length = row.starts.length;
       const done = ratio >= 1 && to === 1;
       // The meter follows the speaker. Only the text may look ahead, never
@@ -207,7 +221,7 @@ export class SpokenTurn {
     if (!this.open || !id || this.value?.id !== id) return;
     // If the server finished without delivering audio, retain readable text.
     for (const [part, row] of this.rows) {
-      if (!row.done) this.bind(id, part)?.(1, true);
+      if (!this.value.reading && !row.done) this.bind(id, part)?.(1, true);
     }
     this.rows.clear();
     this.open = false;

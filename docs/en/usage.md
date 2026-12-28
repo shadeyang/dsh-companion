@@ -33,7 +33,9 @@ Expressions can change several times within a reply as the tone changes, using t
 1. Choose **显示或隐藏对话框** (toggle chat) if the panel is hidden. Pick a model on the left of the toolbar. The menu's 对话模型 selector uses the same choice for your next message.
 2. Choose 本人 (myself) as the speaker. Try “Plan a Saturday afternoon with a walk and some reading.” Press Enter to send or Shift + Enter for a newline. The panel shows the received message above the reply.
 3. Choose **窗口模式 · 查看历史** (window mode and history) or open the matching session in the **DSH Companion** workspace in DSH. Ask “Can we swap reading for music?” in that session to check continuity.
-4. Choose 桌宠模式 to return to the floating character. The current exchange clears from the panel after about five minutes of inactivity. You can still find it in history.
+4. Choose 桌宠模式 to return to the floating character. When the panel hides the current exchange, you can still find it in history.
+
+Both text inputs clear the sent draft once the local service accepts it. Pressing Enter again while waiting won’t send duplicates. New edits stay in the input. If the message was rejected, fix the problem and retry. If the connection drops after sending or five seconds pass without confirmation, the task may already have started. Check the conversation before retrying. Companion never resends automatically.
 
 ### Controls during a reply
 
@@ -45,7 +47,11 @@ Expressions can change several times within a reply as the tone changes, using t
 | Playback counter | Shows characters spoken / characters received so far. The total grows as more text arrives. Captions can lead the audio slightly. Silent captions do not advance the spoken count. |
 | Drag and resize | Drag a blank part of the panel or drag the character. Enable 滚轮缩放开关 to zoom with the scroll wheel. The app remembers position and panel visibility. |
 
-Under 语音与主动交流, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. You can also set the daily limit and minimum interval there.
+Right-click the pet and open 朗读设置 to stop reading the current reply, switch to text only or mute temporarily. Text replies and tool tasks continue when you stop reading. Choose 中断任务 in the right-click menu to request cancellation. Completed actions cannot be undone.
+
+Mute for 30 minutes, one hour or until midnight. The mute survives restarts. When it expires or you end it early, the previous settings return. To adjust the volume, change the speed or preview a voice, open 语音与主动交流 → 音色与播放 in the menu bar.
+
+Under 语音与主动交流 → 语音输入与声纹, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. You can also set the daily limit and minimum interval there.
 
 ### When speech is unclear
 
@@ -61,7 +67,7 @@ Hints affect speech only. Captions, history and model input retain the original 
 
 ### English speech
 
-Choose 语音与主动交流 → 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
+Choose 语音与主动交流 → 音色与播放 → 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
 
 | Example | Reading |
 | --- | --- |
@@ -74,7 +80,9 @@ Unfamiliar words may get a pronunciation estimated from spelling. Brands, names 
 
 ## Single-line captions
 
-Click the captions icon next to Close to show one sentence at a time. Each sentence starts at the left edge and stays still if it fits. Only an overflowing sentence scrolls left as it plays. The position is estimated from playback progress. Turn captions off to see the full reply.
+Click the captions icon next to Close to enable single-line captions. During playback, captions display one sentence at a time. Each sentence starts at the left edge and stays still if it fits. Only an overflowing sentence scrolls left as it plays. The position is estimated from playback progress. Turn captions off to see the full reply.
+
+In text-only mode, while temporarily muted or after you stop reading aloud, long replies scroll left automatically. Short replies stay still. Place the pointer over the reply and use the mouse wheel or trackpad to scroll back and forth. Scrolling back pauses automatic movement. Return to the end to follow new text.
 
 ![A single caption scrolls left with playback; the eye icon hides and restores both rows.](../images/caption-3.7.5.gif)
 
@@ -82,7 +90,7 @@ Click the captions icon next to Close to show one sentence at a time. Each sente
 
 Click the eye icon to hide or show the question and reply together. Reopening follows the current playback position. Both the caption setting and manual visibility persist across restarts.
 
-Both rows hide automatically five minutes after the question appears or the caption last advances. Editing a draft and receiving queued text leave this timer unchanged. The input box, microphone, unsent draft and chat history remain available. Sending a new message or starting playback of a delayed reply brings the rows back. If you hid them manually, use the eye icon to show them again.
+Both rows hide five minutes after the question appears. Caption updates and scrolling, whether automatic or manual, reset the timer. Editing a draft and receiving queued text leave this timer unchanged. The input box, microphone, unsent draft and chat history remain available. Sending a new message or starting playback of a delayed reply brings the rows back. If you hid them manually, use the eye icon to show them again.
 
 ## Manage storage
 
@@ -104,12 +112,12 @@ Removed speech recognition and lightweight speech packages stay removed during s
 
 ## Let the pet start a conversation
 
-Enable 允许主动问候 under 语音与主动交流 in the menu bar. 问候记录 shows the daily delivery count, the current wait reason and the last six results. The menu only shows timestamps and reasons.
+Enable 允许主动问候 under 语音与主动交流 → 主动问候 in the menu bar. 问候记录 shows the daily delivery count, the current wait reason and the last six results. The menu only shows timestamps and reasons.
 
 - **Timing**. Window mode settings control the idle delay (at least 30 seconds), daily time, quiet hours, daily limit (1–8, default 3) and minimum interval (10–240 minutes, default 30). The daily window lasts one hour and ends at midnight at the latest. Unlocking at 09:20 can still qualify for a 09:00 greeting. Locking, typing, playback, quiet hours and 15 minutes away pause greetings. The pet waits 15 seconds after you return.
 - **Conversation**. The selected model can use time, screened recent dialogue, style and earlier feelings. It may follow up on an afternoon plan in the evening without assuming it happened. It can also choose silence. Only coarse inactivity signals are used. No screen content or keystrokes are read.
 - **Pacing**. With no reply, idle greetings stop for the day. Daily greetings remain eligible. A late response slows the pace. The owner can say 我在忙 or 别打扰我 to pause for two hours and 我忙完了 to resume early.
-- **Usage**. Only client-confirmed playback counts. Failures use increasing retry delays. A decision to stay quiet defers the next check by 45 minutes. Each evaluation can call the model up to twice and may incur charges even when the pet stays quiet.
+- **Usage**. Spoken greetings count after playback finishes. Text-only greetings count when displayed. Each greeting counts once. Failures use increasing retry delays. A decision to stay quiet defers the next check by 45 minutes. Each evaluation can call the model up to twice and may incur charges even when the pet stays quiet.
 - **Speakers**. Greetings are owner-only by default. Enable 也向成员和访客问候（仅公共话题） for generic greetings without owner memory, persona, greeting history or weather. Everyone shares one daily limit.
 
 设置天气城市… is empty by default. If you enter a city, [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives its name and the [weather service](https://open-meteo.com/en/docs) receives the city center coordinates. Only conditions and temperature enter the model request. Device location is unnecessary. Clear the field to disable weather.
@@ -146,8 +154,8 @@ During chat, the pet uses the character’s own expressions and motion groups. A
 ## Characters, language and speakers
 
 - **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls remain in Chinese. The speech model is independent of the interface language.
-- Open 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
-- **Voice enrollment.** Open 语音与主动交流 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
+- Open 语音与主动交流 → 音色与播放 → 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
+- **Voice enrollment.** Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
 

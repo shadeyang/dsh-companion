@@ -129,6 +129,14 @@ class AudioManager {
     frame?: () => { position: number; open: number; rms: number };
   };
   private reset = false;
+  private gain?: GainNode;
+  private volume = 1;
+  private speed = 1;
+  configure(volume: number, speed: number) {
+    this.volume = volume / 100;
+    this.speed = speed;
+    if (this.gain) this.gain.gain.value = this.volume;
+  }
 
   // Called at the end of the Cubism update, after expressions, motion and physics.
   mouthFrame() {
@@ -160,7 +168,7 @@ class AudioManager {
     speed = 1,
   ): Promise<boolean> {
     this.stopCurrentAudioAndLipSync();
-    const rate = Math.max(0.93, Math.min(1.07, speed));
+    const rate = Math.max(0.93, Math.min(1.07, speed)) * this.speed;
     return new Promise((resolve, reject) => {
       const pieces: {
         source: AudioBufferSourceNode;
@@ -245,7 +253,12 @@ class AudioManager {
           const source = ctx.createBufferSource();
           source.buffer = buffer;
           if (source.playbackRate) source.playbackRate.value = rate;
-          source.connect(ctx.destination);
+          if (!this.gain && ctx.createGain) {
+            this.gain = ctx.createGain();
+            this.gain.gain.value = this.volume;
+            this.gain.connect(ctx.destination);
+          }
+          source.connect(this.gain ?? ctx.destination);
           // Schedule on the output clock, without waiting for onended or
           // inserting silence between consecutive chunks of a sentence.
           const start = Math.max(

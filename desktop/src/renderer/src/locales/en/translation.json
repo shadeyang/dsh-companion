@@ -120,11 +120,11 @@
     "cannotDeleteCurrentHistory": "Cannot delete current history",
     "failedCapture": "Failed to capture {{source}}",
     "failedParseWebSocket": "Failed to parse message",
-    "websocketNotOpen": "Connection lost",
+    "websocketNotOpen": "Local service disconnected",
     "vadMisfire": "Voice too brief, please speak louder or longer",
-    "networkDisconnected": "Network disconnected, reconnecting...",
-    "networkConnected": "Connected to server",
-    "maxReconnectAttemptsReached": "Connection failed, click to retry"
+    "networkDisconnected": "Local service disconnected, reconnecting...",
+    "networkConnected": "Connected to local service",
+    "maxReconnectAttemptsReached": "Cannot reach the local service. Reopen DSH Companion."
   },
   "aiState": {
     "idle": "idle",

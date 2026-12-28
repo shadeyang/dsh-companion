@@ -2,10 +2,73 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { captionTrack, captionShift } from '@/utils/caption-track';
 import { spokenTurn, type PlayingSentence } from '@/utils/spoken-turn';
 
-export function CaptionLine({ text, sentence }: { text: string; sentence?: PlayingSentence }) {
+// Without a playback clock, move at a reading pace. Observe the strip so
+// streamed chunks extend the destination without restarting the scroll.
+function scrollText(frame: HTMLElement, content: HTMLElement) {
+  let position = 0;
+  let limit = 0;
+  let manual = false;
+  let animation = 0;
+  let last = 0;
+  const speed = parseFloat(getComputedStyle(frame).fontSize) * 5;
+  const tick = (now: number) => {
+    if (now > last) {
+      position = Math.min(limit, position + (speed * Math.min(now - last, 100)) / 1000);
+      frame.scrollLeft = position;
+      last = now;
+    }
+    animation = position < limit ? requestAnimationFrame(tick) : 0;
+  };
+  const resize = () => {
+    limit = Math.max(0, frame.scrollWidth - frame.clientWidth);
+    position = Math.min(position, limit);
+    if (!limit) manual = false;
+    if (!manual && !animation && position < limit) {
+      last = performance.now() + (position ? 0 : 900);
+      animation = requestAnimationFrame(tick);
+    }
+  };
+  const wheel = (event: WheelEvent) => {
+    if (!limit || event.ctrlKey) return;
+    const { deltaX, deltaY, deltaMode } = event;
+    const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY;
+    if (!delta) return;
+    event.preventDefault();
+    cancelAnimationFrame(animation);
+    animation = 0;
+    const unit = deltaMode === 1 ? frame.clientHeight : deltaMode === 2 ? frame.clientWidth : 1;
+    position = Math.max(0, Math.min(limit, position + delta * unit));
+    frame.scrollLeft = position;
+    manual = position < limit;
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(frame);
+  observer.observe(content);
+  frame.addEventListener('wheel', wheel, { passive: false });
+  return () => {
+    observer.disconnect();
+    frame.removeEventListener('wheel', wheel);
+    cancelAnimationFrame(animation);
+  };
+}
+
+export function CaptionLine({
+  text,
+  sentence,
+  onScroll,
+}: {
+  text: string;
+  sentence?: PlayingSentence;
+  onScroll: () => void;
+}) {
   const line = useRef<HTMLSpanElement>(null);
   const strip = useRef<HTMLSpanElement>(null);
   const track = useMemo(() => captionTrack(text), [text]);
+  const textOnly = !sentence;
+
+  useLayoutEffect(() => {
+    if (textOnly) return scrollText(line.current!, strip.current!);
+  }, [textOnly]);
 
   useLayoutEffect(() => {
     const frame = line.current!,
@@ -55,7 +118,13 @@ export function CaptionLine({ text, sentence }: { text: string; sentence?: Playi
     };
   }, [track, sentence]);
   return (
-    <span ref={line} className="pet-caption-line" data-caption-line="">
+    <span
+      ref={line}
+      className="pet-caption-line"
+      data-caption-line=""
+      data-text-only={textOnly || undefined}
+      onScroll={textOnly ? onScroll : undefined}
+    >
       <span ref={strip} className="pet-caption-strip">
         {track.text}
       </span>

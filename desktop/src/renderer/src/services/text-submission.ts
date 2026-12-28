@@ -1,0 +1,66 @@
+import type { ModelState } from '../../../preload/chat-models';
+
+type Receipt = 'accepted' | 'invalid' | 'model-changed';
+type Result = Receipt | 'pending' | 'offline' | 'model-busy' | 'unavailable' | 'unknown';
+
+// A receipt confirms queue admission only. Never carry a pending send across connections.
+export class TextSubmission {
+  private submitting = false;
+  private pending?: { socket: WebSocket; id: string; finish: (status: Result) => void };
+
+  constructor(
+    private socket: () => WebSocket | null,
+    private models: () => Promise<ModelState>,
+  ) {}
+
+  receive(socket: WebSocket, id: string, status: string) {
+    const pending = this.pending;
+    if (!pending || pending.socket !== socket || pending.id !== id) return;
+    if (status === 'accepted' || status === 'invalid' || status === 'model-changed') {
+      pending.finish(status);
+    }
+  }
+
+  disconnected(socket: WebSocket) {
+    if (this.pending?.socket === socket) this.pending.finish('unknown');
+  }
+
+  async submit(draft: string, person: string): Promise<Result> {
+    if (this.submitting) return 'pending';
+    const text = draft.trim();
+    if (!text || draft.length > 4096) return 'invalid';
+    const socket = this.socket();
+    if (socket?.readyState !== WebSocket.OPEN) return 'offline';
+    this.submitting = true;
+    try {
+      const { selected, models, busy, error } = await this.models();
+      if (busy) return 'model-busy';
+      if (error || !selected || !models.some(
+        (m) => m.provider === selected.provider && m.model === selected.model,
+      )) return 'unavailable';
+      if (this.socket() !== socket || socket.readyState !== WebSocket.OPEN) return 'offline';
+
+      const id = crypto.randomUUID();
+      return await new Promise<Result>((resolve) => {
+        const finish = (status: Result) => {
+          clearTimeout(timer);
+          this.pending = undefined;
+          resolve(status);
+        };
+        const timer = setTimeout(() => finish('unknown'), 5000);
+        this.pending = { socket, id, finish };
+        try {
+          socket.send(JSON.stringify({
+            type: 'text-input', request_id: id, selection: selected, person, text,
+          }));
+        } catch {
+          finish('offline');
+        }
+      });
+    } catch {
+      return 'unavailable';
+    } finally {
+      this.submitting = false;
+    }
+  }
+}

@@ -284,15 +284,15 @@ export class Schedule {
       if (result.silent) return defer('当前更适合安静陪伴', 45)
       const { text, raw, topic, subjects, followUp, tone } = result
       p.idleSince = 0
-      this.status = '等待播报确认'
+      this.status = '等待送达确认'
       // Commit only on the matching renderer receipt, never on a generated draft.
       let settled = false
       const acknowledge = (outcome) => {
         if (settled) return
         settled = true
         const delivered = time()
-        if (outcome !== 'played')
-          return defer(outcome === 'interrupted' ? '播报被打断' : '未收到播放确认', 15)
+        if (outcome !== 'played' && outcome !== 'displayed')
+          return defer(outcome === 'interrupted' ? '播报被打断' : '未收到送达确认', 15)
         const { daily, ...counts } = next
         if (other)
           this.publicRecent = [...recent, { text, topic, subjects, time: delivered }].slice(-5)

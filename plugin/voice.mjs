@@ -321,7 +321,10 @@ export class VoiceStream {
     playback,
     context,
     natural,
+    reading = new AbortController(),
   }) {
+    this.reading = reading
+    this.audioSignal = AbortSignal.any([signal, reading.signal])
     Object.assign(this, {
       model,
       speaker,
@@ -417,6 +420,9 @@ export class VoiceStream {
       startMotions = []
     } while (rest)
   }
+  stopReading() {
+    this.reading.abort()
+  }
   async naturalSpeech(spoken, packet) {
     if (!this.natural || !/[\p{L}\p{N}]/u.test(spoken) || spoken.length > 105) return false
     let started = false,
@@ -425,7 +431,7 @@ export class VoiceStream {
     const count = spoken.match(/[\p{L}\p{N}]/gu)?.length || 1
     const estimate = Math.max(0.9, count * (this.continuous ? 0.225 : 0.23) + 0.35)
     const emit = ({ audio, seconds }) => {
-      if (this.signal.aborted || this.stale) return
+      if (this.audioSignal.aborted || this.stale) return
       this.elapsed += (seconds * 1000) / packet.speech_rate
       if (!started) {
         this.send('audio', {
@@ -442,18 +448,18 @@ export class VoiceStream {
     }
     const buffer = this.continuous ? speechBuffer(estimate, emit) : null
     try {
-      await this.natural.stream(pronounce(spoken, 'natural'), this.signal, buffer?.push ?? emit)
+      await this.natural.stream(pronounce(spoken, 'natural'), this.audioSignal, buffer?.push ?? emit)
       buffer?.drain()
     } catch {
       failed = true
-      if (!this.signal.aborted && !this.stale && !this.warnedNatural) {
+      if (!this.audioSignal.aborted && !this.stale && !this.warnedNatural) {
         this.send('voice-notice', {
           text: started ? '这句语音中断，已保留字幕' : '自然语音暂不可用，已切换轻量播报',
         })
         this.warnedNatural = true
       }
     }
-    if (this.signal.aborted || this.stale) return true
+    if (this.audioSignal.aborted || this.stale) return true
     if (started) this.send('audio-chunk', { ...key, done: true, failed })
     return started
   }
@@ -463,9 +469,9 @@ export class VoiceStream {
     if (text) this.onCaption?.({ stream_id: this.turn, part, display_text })
     this.tail = this.tail
       .then(async () => {
-        if (this.signal.aborted || this.stale) return
-        if (this.playback) await this.playback.wait(this.signal)
-        if (this.signal.aborted || this.stale) return
+        if (this.audioSignal.aborted || this.stale) return
+        if (this.playback) await this.playback.wait(this.audioSignal)
+        if (this.audioSignal.aborted || this.stale) return
         const packet = {
           ...span,
           stream_id: this.turn,
@@ -496,16 +502,16 @@ export class VoiceStream {
         let data = { audio: null, volumes: [], slice_length: 20 }
         if (/[\p{L}\p{N}]/u.test(spoken)) {
           try {
-            data = await this.media.request({ op: 'tts', text: pronounce(spoken) }, this.signal)
+            data = await this.media.request({ op: 'tts', text: pronounce(spoken) }, this.audioSignal)
             this.stats.synth++
           } catch {
-            if (this.signal.aborted || this.stale) return
+            if (this.audioSignal.aborted || this.stale) return
             this.stats.errors++
             if (!this.warned) this.send('error', { message: '部分语音合成失败，已保留字幕' })
             this.warned = true
           }
         }
-        if (this.signal.aborted || this.stale) return
+        if (this.audioSignal.aborted || this.stale) return
         // If synthesis fails, give each readable subtitle actual screen time.
         const caption_ms =
           !data.audio && /[\p{L}\p{N}]/u.test(text || spoken)

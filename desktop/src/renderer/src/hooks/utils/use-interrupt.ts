@@ -10,7 +10,7 @@ import { useAudioTask } from './use-audio-task';
 export const useInterrupt = () => {
   const { aiState, setAiState } = useAiState();
   const { sendMessage } = useWebSocket();
-  const { fullResponse, clearResponse } = useChatHistory();
+  const { clearResponse } = useChatHistory();
   // const { currentModel } = useLive2DModel();
   const { subtitleText, setSubtitleText } = useSubtitle();
   const { stopCurrentAudioAndLipSync } = useAudioTask();
@@ -30,7 +30,7 @@ export const useInterrupt = () => {
     if (sendSignal) {
       sendMessage({
         type: 'interrupt-signal',
-        text: fullResponse,
+        stream_id: spokenTurn.snapshot()?.id,
       });
     }
 

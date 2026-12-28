@@ -92,6 +92,51 @@ module.exports = async function (page, run, until) {
   const frozen = await run(shift)
   await pause(300)
   assert(Math.abs((await run(shift)) - frozen) < 1)
+  // Text-only replies have no audio clock. Keep the same line as chunks arrive.
+  const part = (index, text) =>
+    frame({ type: 'reply-text', part: index, display_text: { text, name: '暖暖' } })
+  await frame({ type: 'control', text: 'conversation-chain-start', text_only: true })
+  await input()
+  await part(0, '可以。')
+  await until(line + '?.textContent==="可以。"')
+  assert(Math.abs(await run(shift)) < 1)
+  await part(1, next)
+  await until(line + '.textContent.includes("水鸟")')
+  await until(shift + '>30', 30)
+  const at = await run(shift)
+  await part(2, '最后一段。')
+  await frame({ type: 'control', text: 'conversation-chain-end' })
+  await until(line + '.textContent.endsWith("最后一段。")')
+  assert((await run(shift)) >= at - 1)
+  await until(shift + '>' + (at + 15))
+  assert.equal(await run(group + '.offsetHeight'), height)
+  const endGap = strip + '.getBoundingClientRect().right-' + line + '.getBoundingClientRect().right'
+  const wheel = (deltaX, deltaY) =>
+    run(line + '.dispatchEvent(new WheelEvent("wheel",{bubbles:true,cancelable:true,deltaX:' +
+      deltaX + ',deltaY:' + deltaY + '}))')
+  await wheel(0, -5000)
+  await pause(350)
+  assert(Math.abs(await run(shift)) < 1)
+  await click('.pet-caption-visibility')
+  await until('!' + group)
+  await click('.pet-caption-visibility')
+  await until(line + ' && Math.abs(' + endGap + ')<1')
+  await wheel(0, -5000)
+  await run('window.realNow=Date.now; window.captionNow=Date.now()+290000; Date.now=()=>window.captionNow; void 0')
+  try {
+    await wheel(5000, 0)
+    assert(Math.abs(await run(endGap)) < 1)
+    await pause(120)
+    await run('window.captionNow+=11000; window.dispatchEvent(new Event("focus"))')
+    await pause(100)
+    assert(await run('!!' + group))
+    await run('window.captionNow+=289000; window.dispatchEvent(new Event("focus"))')
+    await until('!' + group)
+  } finally {
+    await run('Date.now=window.realNow; void 0')
+  }
+  console.log('PASS text-only caption autoplay, streaming continuity, wheel, trackpad and idle timeout')
+
   // Exercise the actual timeout hook without sleeping or changing the host clock.
   const advance = async (ms) => {
     await run('window.captionNow+=' + ms + '; window.dispatchEvent(new Event("focus"))')

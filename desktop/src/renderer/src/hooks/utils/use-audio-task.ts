@@ -21,6 +21,7 @@ interface AudioTaskOptions {
   part?: number;
   alreadyDisplayed?: boolean;
   progress?: PlaybackProgress;
+  onPlayback?: (ok: boolean) => void;
   captionMs?: number;
   feed?: AudioFeed;
   speed?: number;
@@ -187,10 +188,12 @@ export const useAudioTask = () => {
           options.speed,
         )
         .then((played) => {
+          options.onPlayback?.(!!played && !options.feed?.failed);
           if (played) progress(1, 1, options.feed?.failed);
           if (played) window.dispatchEvent(new Event('companion-played'));
         })
         .catch((error) => {
+          options.onPlayback?.(false);
           progress(1, 1, true);
           console.error('Audio playback error', error);
           showBubbleToast(t('error.audioPlayback'), 'error', 2000);
