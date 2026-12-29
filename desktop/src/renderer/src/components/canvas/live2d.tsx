@@ -1,6 +1,7 @@
 /* eslint-disable no-shadow */
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable @typescript-eslint/ban-ts-comment */
+import { presence } from '@/utils/live2d-presence';
 import { memo, useRef, useEffect } from "react";
 import { useLive2DConfig } from "@/context/live2d-config-context";
 import { useIpcHandlers } from "@/hooks/utils/use-ipc-handlers";
@@ -20,6 +21,21 @@ interface Live2DProps {
 
 export const Live2D = memo(
   ({ showSidebar }: Live2DProps): JSX.Element => {
+    useEffect(() => {
+      const wake = () => presence.wake();
+      const input = (event: Event) => {
+        if (event.target instanceof HTMLTextAreaElement) presence.input();
+      };
+      document.addEventListener('input', input, true);
+      document.addEventListener('keydown', wake);
+      document.addEventListener('pointerdown', wake);
+      return () => {
+        document.removeEventListener('input', input, true);
+        document.removeEventListener('keydown', wake);
+        document.removeEventListener('pointerdown', wake);
+      };
+    }, []);
+
     const { forceIgnoreMouse } = useForceIgnoreMouse();
     const { modelInfo } = useLive2DConfig();
     const { mode } = useMode();

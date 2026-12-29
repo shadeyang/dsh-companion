@@ -220,34 +220,92 @@ export function emotionMapFor(model, expressions) {
   }
   return map
 }
-function modelExpressions(root, model) {
-  try {
-    const spec = JSON.parse(readFileSync(join(root, 'assets', model.url), 'utf8'))
-    const list = expressionsOf(spec)
-    return list.length ? list : null
-  } catch {
-    return null
-  }
+const intents = {
+  NodYes: /^(nodyes|nod|点头|点头确认)$/i,
+  ShakeNo: /^(shakeno|shakehead|摇头)$/i,
+  HeadTilt: /^(headtilt|tilthead|歪头)$/i,
+  BowThanks: /^(bowthanks|bow|鞠躬)$/i,
+  WaveHello: /^(wavehello|wave|挥手打招呼|招手)$/i,
+  WaveGoodbye: /^(wavegoodbye|挥手再见|挥手告别)$/i,
 }
-function modelMotions(root, model) {
-  try {
-    const spec = JSON.parse(readFileSync(join(root, 'assets', model.url), 'utf8'))
-    const groups = motionGroupsOf(spec)
-      .map((name) => ({ raw: name, tag: name.trim().toLowerCase() }))
-      .filter((item) => tagPattern.test(item.tag))
-    return groups.length ? [...new Set(groups.map((item) => item.raw))] : null
-  } catch {
-    return null
+const parts = ['head', 'cheek', 'body', 'hand', 'ear', 'tail', 'accessory']
+
+function resources(root, model) {
+  const raw = readFileSync(join(root, 'assets', model.url), 'utf8')
+  const spec = JSON.parse(raw)
+  const version = createHash('sha256').update(JSON.stringify([model.name, model.url, raw])).digest('hex')
+  const file = join(root, 'interactions', version + '.json')
+  const choices = []
+  for (const group of motionGroupsOf(spec)) {
+    spec.FileReferences.Motions[group].forEach((item, index) => {
+      if (typeof item?.File === 'string' && item.File) choices.push({ group, index })
+    })
   }
+  return { spec, version, file, choices }
 }
-function describeModel(root, model) {
-  const expressions = modelExpressions(root, model)
-  const motions = modelMotions(root, model)
+
+function validated({ version, choices }, data) {
+  if (version !== data?.version) throw Error('外形资源已变化，请重新标注。')
+  const zones = []
+  const bindings = {}
+  for (const { part, x, y, w, h } of data.zones) {
+    if (!parts.includes(part) || zones.some((z) => z.part === part) ||
+        ![x, y, w, h].every((v) => Number.isFinite(v) && Math.abs(v) <= 100) || w <= 0 || h <= 0)
+      throw Error('无效的点击区域。')
+    zones.push({ part, x, y, w, h })
+  }
+  for (const [key, { group, index }] of Object.entries(data.bindings)) {
+    if (!(parts.includes(key) || Object.hasOwn(intents, key)) ||
+        !choices.some((c) => c.group === group && c.index === index))
+      throw Error('指定动作已不可用。')
+    bindings[key] = { group, index }
+  }
+  return { version, zones, bindings }
+}
+
+export async function saveInteraction(root, model, data) {
+  const info = resources(root, model)
+  const settings = validated(info, data)
+  await mkdir(dirname(info.file), { recursive: true })
+  const tmp = info.file + '.' + randomUUID()
+  await writeFile(tmp, JSON.stringify(settings), { mode: 0o600 })
+  await rename(tmp, info.file)
+}
+
+export function describeModel(root, model) {
+  const { interaction: previous, ...base } = model
+  let info
+  try {
+    info = resources(root, model)
+  } catch {
+    return { ...base, emotionMap: emotionMapFor(model, null) }
+  }
+  const { version, file, choices, spec } = info
+  const expressions = expressionsOf(spec)
+  const emotionMap = emotionMapFor(model, expressions.length ? expressions : null)
+  const motions = motionGroupsOf(spec).filter((name) => tagPattern.test(name.trim().toLowerCase()))
+  let settings = { version, zones: [], bindings: {} }
+  if (existsSync(file)) {
+    try {
+      settings = validated(info, JSON.parse(readFileSync(file, 'utf8')))
+    } catch { /* Invalid local annotations must not block loading the model. */ }
+  }
+  const actions = {}
+  for (const [kind, pattern] of Object.entries(intents)) {
+    const bound = settings.bindings[kind]
+    const entries = bound ? [bound] : choices.filter(({ group }) =>
+      pattern.test(group.replace(/^\d+[_-]/, '')))
+    if (!entries.length && kind.startsWith('Wave')) continue
+    let tag = kind
+    while (Object.hasOwn(emotionMap, tag.toLowerCase())) tag = 'Act_' + tag
+    actions[tag] = { kind, entries }
+  }
   return {
-    ...model,
-    ...(expressions ? { expressions: expressions.map((item) => item.name) } : {}),
-    ...(motions ? { motions } : {}),
-    emotionMap: emotionMapFor(model, expressions),
+    ...base,
+    ...(expressions.length ? { expressions: expressions.map((item) => item.name) } : {}),
+    ...(motions.length ? { motions } : {}),
+    emotionMap,
+    interaction: { ...settings, choices, actions },
   }
 }
 export async function writeModelDict(root, payload) {
@@ -265,6 +323,14 @@ export async function writeModelDict(root, payload) {
   await rename(tmp, manifest)
   return manifest
 }
+export async function syncModelDict(root, payload) {
+  const manifest = await writeModelDict(root, payload)
+  const run = join(root, 'run/model_dict.json')
+  if (!existsSync(run)) return
+  const temp = run + '.' + randomUUID()
+  await copyFile(manifest, temp)
+  await rename(temp, run)
+}
 export async function prepareCharacters(options) {
   const { root, payload } = options
   const dir = join(root, 'assets'),
@@ -272,7 +338,6 @@ export async function prepareCharacters(options) {
   for (const sub of ['backgrounds', 'avatars', 'live2d-models'])
     await mkdir(join(dir, sub), { recursive: true })
   await copyFile(join(payload, 'assets/avatars/companion.png'), join(dir, 'avatars/companion.png'))
-  await writeModelDict(root, payload)
   const custom = localCustom(root)
   const installed = models.filter(
     (x) =>
@@ -308,6 +373,7 @@ export async function prepareCharacters(options) {
     }
   }
   if (!available) throw problem || Error('未能准备角色')
+  await writeModelDict(root, payload)
   return retained
 }
 export async function ensureBackground(options) {

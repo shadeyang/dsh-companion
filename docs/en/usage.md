@@ -130,6 +130,14 @@ Open **桌宠与窗口 → 角色管理…** from the menu bar cat icon. Click a
 
 *In this example Mao will return after a restart because Haru is only in the preview. Haru © Live2D Inc.*
 
+### Idle motions and interaction
+
+Switching appearances changes the visible model and its available motions. Personality, memory and voice settings stay shared. Idle motions, gaze and poses run locally without calling the chat model.
+
+- When multiple idle motions are available, the pet avoids consecutive repeats. If there is no idle group, it uses another playable group. Models can also appear without motion files.
+- The pet follows the pointer, then looks back to center when it leaves or stays still for about 1.6 seconds. Repeated approaches have a cooldown. After three minutes without interaction, the pet lowers its head to rest. Move the pointer over the pet or start typing to wake it. Rest leaves proactive greetings unchanged.
+- Subtle head movements follow typing, listening, thinking, tool use and speech. The pet nods briefly on completion and settles after interruption. Explicit reply motions take priority. The effect depends on the model’s head and eye parameters.
+
 ### Which character returns after a restart?
 
 The app restores the last character you switched to when the app or service restarts or the connection drops. Version 3.8.4 fixes resets for names containing Chinese characters, spaces or middle dots. **If an earlier version already reset your selection, switch once more after upgrading.** If the model is missing or the selection is unreadable, the app picks an available default. Reinstall a missing character before switching back to it.
@@ -142,7 +150,17 @@ The app restores the last character you switched to when the app or service rest
 | 表情 (Expressions) or 动作 (Motions) | Plays the selected expression or motion group. Clicking the model can also trigger a motion. |
 | Scroll and drag | Zoom around the pointer and pan. Use − or ＋ to zoom, then double-click the model or choose 复位 to fit it back into view. |
 
-During chat, the pet uses the character’s own expressions and motion groups. A group can play a sequence of movements. Tags stay out of captions and speech. Placeholder names such as `exp_01` can use the character’s emotion aliases. Without an `Idle` group, the pet looks for idle, 待机, 待機 or 待命 in group names, then tries the first nonempty group.
+Chat can pair expressions with gestures at each phrase, with no per-reply limit. Spoken replies follow playback. Text-only replies play cues in order. Tags stay out of captions and speech. Placeholder names such as `exp_01` can use the character’s emotion aliases. Without an `Idle` group, the pet looks for idle, 待机, 待機 or 待命 in group names, then tries the first nonempty group.
+
+### Customize click responses and chat gestures
+
+Select an installed appearance in the character window. Enable 显示区域 to see where to click. Hover over a region to see its source, then click to try the response without switching pets. The app estimates head and body regions when needed.
+
+Open 区域与动作, select a body part, click 框选 and drag a rectangle. Choose a motion, try it with 试播 and click the region to check the result. Select a chat intent to assign a gesture to it. Click 保存 to apply. To reset, clear the marking, select 自动匹配 and save. Only regions and motion bindings belong to the appearance. Personality, memory and voice are shared.
+
+- **If clicks seem to do nothing**, wait for listening, thinking or playback to finish. Click a visible part of the model and allow at least 0.8 seconds between clicks on the same region. Clicks stay local and never send a message or write to memory.
+- **If a gesture clashes with an expression**, try another motion in the preview. Some motions include facial changes such as closing the eyes. Nods, head shakes, tilts and bows can use model parameters. Waves require a motion file.
+- **After replacing a character pack**, check the regions and bindings again if the name, model path or model definition changed. Custom rectangles follow zoom and pan but do not bend with the joints.
 
 ### Import, export and restore
 

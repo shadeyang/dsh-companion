@@ -5,6 +5,7 @@ import {
   prepareCharacters,
   ensureBackground,
   installCharacter,
+  syncModelDict,
   rememberActive,
 } from '../../../portable/characters.mjs';
 import { openStorage } from './storage';
@@ -373,6 +374,7 @@ async function chooseRole(name: string): Promise<{ ok: boolean; error?: string }
   retryAction = () => void chooseRole(name);
   try {
     await installCharacter({ ...assets, signal: task.signal, progress }, name);
+    await syncModelDict(portableRoot, payload);
     switchRole(name);
     refreshCharacters();
     present({

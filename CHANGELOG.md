@@ -1,5 +1,21 @@
 # 更新记录
 
+## 3.8.8 · 2026-12-29
+
+- 聊天按短语组合表情与动作，每轮不限次数。朗读时跟随语音进度，仅文字模式按分段依次播放。
+- 桌宠和角色预览支持分区点击。在「角色管理…」中勾选「显示区域」即可尝试。打开「区域与动作」可框选部位、试播并保存点击反馈与聊天动作。
+- 桌宠有多个可用待机动作时会避开上一次动作。三分钟没有互动后逐渐低头休息，靠近桌宠或开始输入即可唤醒。视线平滑跟随鼠标，停留或移开后回正。
+- 输入、倾听、思考、执行、朗读和完成时增加轻微姿态变化。反馈由本地事件驱动，优先播放回复指定的动作。切换外形仍共用人格、记忆和语音设置。
+- 修复首次安装或下载新外形后动作映射未及时生效，以及最后一个动作文件加载失败时外形可能无法显示的问题。缺少待机组时沿用可用动作，没有动作时保留基础姿态。
+
+### English
+
+- Chat pairs expressions and gestures with phrases, with no per-reply limit. Gestures follow audio playback or appear in sequence in text-only mode.
+- Click body regions on the pet or enable 显示区域 in the character preview. Open 区域与动作 to draw regions, try motions and save bindings for clicks and chat gestures.
+- Pets with multiple idle motions avoid immediate repeats. After three minutes without interaction, the pet gradually lowers its head to rest. Move over the pet or start typing to wake it. Its gaze settles back to center when the pointer stops or leaves.
+- Subtle poses follow typing, listening, thinking, tool use, playback and completion. These local cues yield to explicit reply motions. Switching appearances preserves personality, memory and voice settings.
+- Fixed missing motion mappings on first install and after character downloads. Fixed a loading stall when the last motion file fails. Models without an idle group use available motions or keep their base pose.
+
 ## 3.8.7 · 2026-12-28
 
 - 从 v3.8.5 升级也会获得 v3.8.6 的发送保护。未确认时保留草稿，请先核对会话再重试。

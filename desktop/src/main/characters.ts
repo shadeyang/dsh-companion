@@ -1,17 +1,19 @@
 import { BrowserWindow, dialog, shell, app } from 'electron';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  describeModel,
+  saveInteraction,
   characterInstallDir,
   characterRoot,
   forgetImported,
   listCharacters,
   rememberImported,
   reservedNames,
-  writeModelDict,
+  syncModelDict,
 } from '../../../portable/characters.mjs';
 import {
   exportCharacter,
@@ -73,7 +75,8 @@ function details(root: string, row: { model: CharacterModel; installed: boolean 
   if (!row.installed) return empty;
   try {
     const spec = JSON.parse(readFileSync(join(root, 'assets', row.model.url), 'utf8'));
-    return { expressions: expressionsOf(spec), motions: motionGroupsOf(spec) };
+    const model = describeModel(root, row.model);
+    return { expressions: expressionsOf(spec), motions: motionGroupsOf(spec), model };
   } catch {
     return empty;
   }
@@ -115,12 +118,6 @@ async function inventory(root: string, payload: string): Promise<Row[]> {
       };
     }),
   );
-}
-
-async function syncModelDict(root: string, payload: string): Promise<void> {
-  await writeModelDict(root, payload);
-  const run = join(root, 'run/model_dict.json');
-  if (existsSync(run)) writeFileSync(run, readFileSync(join(root, 'assets/model_dict.json')));
 }
 
 export async function openCharacters(root: string, payload: string, options: Options) {
@@ -195,7 +192,17 @@ export async function openCharacters(root: string, payload: string, options: Opt
         if (lastExport) shell.showItemInFolder(lastExport);
         return refresh();
       }
-      if (op === 'install') {
+      if (op === 'interaction') {
+        if (!row?.installed || !options.available()) throw Error('请等待角色资源准备完成。');
+        await saveInteraction(root, row.model, JSON.parse(url.searchParams.get('data') || '{}'));
+        await syncModelDict(root, payload);
+        const { interaction } = describeModel(root, row.model);
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed() && win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html'))
+            win.webContents.send('companion-interaction', name, interaction);
+        }
+        notice = '已保存点击区域和动作映射。';
+      } else if (op === 'install') {
         if (!row) throw Error('角色已变化，请刷新后重试。');
         if (!options.available()) throw Error('角色资源正在更新，请稍后再试。');
         progress('正在下载并安装 ' + name + '…');
@@ -413,7 +420,7 @@ export async function openCharacters(root: string, payload: string, options: Opt
   page.setWindowOpenHandler(({ url }) => {
     if (
       page.getURL().split(/[?#]/)[0] === pathToFileURL(file).href &&
-      /^companion:\/\/(install|switch|export|import|remove|reveal|recover|forget|batch-remove|batch-export)\b/.test(
+      /^companion:\/\/(interaction|install|switch|export|import|remove|reveal|recover|forget|batch-remove|batch-export)\b/.test(
         url,
       )
     ) {

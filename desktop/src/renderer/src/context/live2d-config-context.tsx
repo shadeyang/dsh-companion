@@ -1,5 +1,5 @@
 import {
-  createContext, useContext, useState, useMemo,
+  useEffect, createContext, useContext, useState, useMemo,
 } from 'react';
 import { useLocalStorage } from '@/hooks/utils/use-local-storage';
 import { modelPrefs, saveModel } from '@/utils/pet-settings';
@@ -34,6 +34,7 @@ export interface TapMotionMap {
  * @interface ModelInfo
  */
 export interface ModelInfo {
+  interaction?: import('@/utils/live2d-interaction').Interaction;
   /** Model name */
   name?: string;
 
@@ -117,6 +118,12 @@ export function Live2DConfigProvider({ children }: { children: React.ReactNode }
       filter: (value) => (value ? { ...value, url: "" } : value),
     },
   );
+
+  useEffect(() => window.api?.onPetInteraction?.((name, data) => {
+    const interaction = data as ModelInfo['interaction'];
+    if (interaction && modelInfo?.name === name && modelInfo.interaction?.version === interaction.version)
+      setModelInfoState({ ...modelInfo, interaction });
+  }), [modelInfo, setModelInfoState]);
 
   // const [modelInfo, setModelInfoState] = useState<ModelInfo | undefined>(DEFAULT_CONFIG.modelInfo);
 

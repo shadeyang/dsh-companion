@@ -4,6 +4,7 @@ import {
   prepareCharacters,
   ensureBackground,
   installCharacter,
+  syncModelDict,
   catalog,
 } from '../portable/characters.mjs'
 import {
@@ -81,7 +82,9 @@ try {
     const [data] = await once(ws, 'message', { signal: AbortSignal.timeout(8000) })
     assert.equal(JSON.parse(data).conf_name, 'Mao')
     await ensureBackground(options)
+    assert(JSON.parse(data).model_info.interaction.actions.NodYes)
     await installCharacter(options, 'Haru')
+    await syncModelDict(root, payload)
     const events = once(ws, 'message', { signal: AbortSignal.timeout(8000) })
     ws.send(JSON.stringify({ type: 'fetch-configs' }))
     let [raw] = await events

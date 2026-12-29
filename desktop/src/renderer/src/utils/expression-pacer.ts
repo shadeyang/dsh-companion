@@ -6,7 +6,7 @@ export class ExpressionPacer {
   private shown?: number | string;
   private pending?: number | string;
 
-  update(stream: string | undefined, now: number, candidate?: number | string, timed = false) {
+  update(stream: string | undefined, now: number, candidate?: number | string, timed = false, paired = false) {
     if (stream === undefined) return candidate;
     if (stream !== this.stream) {
       this.stream = stream;
@@ -17,7 +17,7 @@ export class ExpressionPacer {
     if (candidate !== undefined) this.pending = candidate === this.shown ? undefined : candidate;
     // A cue aligned to a spoken phrase gets a shorter hold than a new packet.
     // Coalesce quick reactions so adjacent words never flicker.
-    const hold = timed ? 1100 : 1800;
+    const hold = paired ? 0 : timed ? 1100 : 1800;
     if (this.pending === undefined || now - this.since < hold) return;
     this.since = now;
     this.shown = this.pending;

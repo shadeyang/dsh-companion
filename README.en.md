@@ -48,6 +48,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
 | Manage storage | Open 资源与更新 → 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
 | Switch characters | Download or import a character under 桌宠与窗口 → 角色管理…, then choose 切换. The pet remembers your selection across restarts. |
+| Customize click responses | Select an installed appearance, enable 显示区域 and click the preview. Open [区域与动作](docs/en/usage.md#customize-click-responses-and-chat-gestures) to draw regions, try motions and save. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
 | Identify speakers | Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… to enroll a speaker. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |

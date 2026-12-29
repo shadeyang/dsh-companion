@@ -233,7 +233,7 @@ export class LAppView {
       if (LAppDefine.DebugTouchLogEnable) {
         LAppPal.printMessage(`[APP]touchesEnded x: ${x} y: ${y}`);
       }
-      live2DManager.onTap(x, y);
+      // Clicks are resolved by the host after drag and double-click detection.
 
       // 歯車にタップしたか
       // if (

@@ -24,6 +24,11 @@ const chat: ModelAPI = {
 
 const api = {
   ...chat,
+  onPetInteraction: (callback: (name: string, data: unknown) => void) => {
+    const handler = (_: Electron.IpcRendererEvent, name: string, data: unknown) => callback(name, data);
+    ipcRenderer.on('companion-interaction', handler);
+    return () => { ipcRenderer.removeListener('companion-interaction', handler); };
+  },
   getPetMouse: () => ipcRenderer.sendSync('get-pet-mouse'),
   petDialogSettings: (settings?: { visible: boolean; position?: { x: number; y: number; width: number; height: number } }) =>
     ipcRenderer.sendSync('pet-dialog-settings', settings),

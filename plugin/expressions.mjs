@@ -95,7 +95,7 @@ function guideExample(groups) {
 }
 
 export function motionTags(model) {
-  const names = Array.isArray(model?.motions) ? model.motions : []
+  const names = model?.interaction ? Object.keys(model.interaction.actions) : Array.isArray(model?.motions) ? model.motions : []
   const out = []
   const seen = new Set()
   for (const raw of names) {
@@ -115,22 +115,26 @@ export function expressionGuide(model) {
   const labels = [...groups.values()]
     .map((tags) => tags.map((tag) => '[' + tag + ']').join('/'))
     .join('、')
+  const purposes = { NodYes: '确认', ShakeNo: '否认', HeadTilt: '疑惑', BowThanks: '致谢', WaveHello: '问候', WaveGoodbye: '告别' }
+  const nod = motions.find(tag => model.interaction?.actions[tag]?.kind === 'NodYes')
+  const smile = [...groups.values()].flat().find(tag => /^(joy|smile|happy|微笑|开心)$/i.test(tag))
+  const example = nod && smile ? '例如「[' + smile + '][' + nod + ']好，就这么定。」' : ''
   const intro =
     (groups.size
       ? '当前角色可用表情为 ' + labels + '。斜线分隔的是同一表情的别名。'
       : '') +
     (motions.length
       ? '角色动作有 ' +
-        motions.map((tag) => '[' + tag + ']').join('、') +
-        '。动作标签表示一整段连续表演，放在段落或句子开头触发一次；一次回复最多用一两个动作，不要每句话都插动作，也不要与表情标签叠在同一位置。'
+        motions.map((tag) => '[' + tag + ']' + (purposes[model.interaction?.actions[tag]?.kind] || '')).join('、') +
+        '。动作标签紧贴对应短语前，可和表情标签相邻同时使用，顺序不限。根据说话意图自然选择，不限制次数，不按句数安排。同一意思让动作自然完成，后面再次表达时可以重复。普通叙述、引用和讨论动作名称时无需动作。' + example
       : '')
   return (
     intro +
     (groups.size
-      ? '同一时刻用一个标签，一轮回复的标签数量没有上限。忽略旧角色的标签和个性设定里的固定表情。不使用文字表情符号的偏好不影响角色动作。' +
+      ? '同一位置最多一个表情和一个动作，一轮回复的标签数量没有上限。忽略旧角色的标签和个性设定里的固定表情。不使用文字表情符号的偏好不影响角色动作。' +
         '这些标签就是角色自带的表情名，按当前语气和场景选贴切的。先辨认每个意思的情绪，每次情绪转折都在对应短语前插入标签，不能只在开头标一次就沿用整段。比如先担忧、再意外、最后释然，应分别在这三处选贴切的标签。由安慰转到分析时可回到平静，解决问题后再随语境表达欣慰。标签可以放在句首、句中或结尾处，紧靠要表达的那几个字之前。有真实的情绪转折时，等前面的意思说完整，再在新感受开始的地方换表情。语气相近的几句保持同一情绪，不为了展示表情制造反转。安慰时给对方留点余地，不急着转为欢快。' +
         guideExample(groups) +
-        '短句和语气稳定的内容自然延续，平静办事用中性表情。配饰或趣味类表情只在语境自然时点缀，不要硬塞。不堆叠、不按句数轮换、不逐句重复。不在代码、网址、引用原文中插入标签。不要念标签或写舞台说明。不要编造标签。'
+        '短句和语气稳定的内容自然延续，平静办事用中性表情。配饰或趣味类表情只在语境自然时点缀，不要硬塞。不按句数轮换、不逐句重复。不在代码、网址、引用原文中插入标签。不要念标签或写舞台说明。不要编造标签。'
       : '不在代码、网址、引用原文中插入标签。不要念标签或写舞台说明。不要编造标签。')
   )
 }

@@ -143,6 +143,7 @@ export const useLive2DModel = ({
   }, [getCanvasScale]);
 
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     const adapter = (window as any).getLAppAdapter?.();
     if (!adapter || !canvasRef.current) return;
 
@@ -166,7 +167,9 @@ export const useLive2DModel = ({
     const isHitOnModel = model.isHitOnModel(modelX, modelY);
     // --- End Check ---
 
-    if (hitAreaName !== null || isHitOnModel) {
+    if (hitAreaName !== null || isHitOnModel || (model.getModel() && model.interactionView.hit(
+      model, model.interactionView.areas(model, modelInfo?.interaction),
+      model.interactionView.point(canvas, e.clientX, e.clientY)))) {
       // Record potential tap/drag start
       mouseDownTimeRef.current = Date.now();
       mouseDownPosRef.current = { x: e.clientX, y: e.clientY }; // Use clientX/Y for distance check
@@ -322,19 +325,8 @@ export const useLive2DModel = ({
       if (timeElapsed < TAP_DURATION_THRESHOLD_MS && distanceMoved < DRAG_DISTANCE_THRESHOLD_PX) {
         const allowTapMotion = modelInfo?.pointerInteractive !== false;
 
-        if (allowTapMotion && modelInfo?.tapMotions) {
-          // Use mouse down position for hit testing
-          const canvas = canvasRef.current;
-          const rect = canvas.getBoundingClientRect();
-          const scale = canvas.width / canvas.clientWidth;
-          const downX = (mouseDownPosRef.current.x - rect.left) * scale;
-          const downY = (mouseDownPosRef.current.y - rect.top) * scale;
-          const modelX = view._deviceToScreen.transformX(downX);
-          const modelY = view._deviceToScreen.transformY(downY);
-
-          const hitAreaName = model.anyhitTest(modelX, modelY);
-          // Trigger tap motion using the specific hit area name or null for general body tap
-          model.startTapMotion(hitAreaName, modelInfo.tapMotions);
+        if (allowTapMotion && e.button === 0 && modelInfo) {
+          model.interactionView.tap(model, canvasRef.current, e.clientX, e.clientY, modelInfo);
         }
       }
       // --- End Tap Motion Logic ---

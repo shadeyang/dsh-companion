@@ -1,3 +1,4 @@
+import { presence } from '@/utils/live2d-presence';
 import { spokenTurn } from '@/utils/spoken-turn';
 import { taskProgress } from '@/components/ui/bubble-toast';
 import { useAiState } from '@/context/ai-state-context';
@@ -19,6 +20,7 @@ export const useInterrupt = () => {
     if (!confirmedVoice && aiState !== 'thinking-speaking') return;
     console.log('Interrupting conversation chain');
 
+    presence.cancel();
     spokenTurn.interrupt();
     taskProgress();
     stopCurrentAudioAndLipSync();

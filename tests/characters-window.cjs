@@ -247,6 +247,41 @@ module.exports = async (home, resources, port) => {
     )
     console.log('PASS choosing a motion plays it on the preview stage')
 
+    await run('document.getElementById("edit-areas").click()')
+    await pause(400)
+    const count = await run('document.querySelectorAll("#areas div").length')
+    assert(count > 0, 'preview highlights native or estimated regions')
+    await run(`(()=>{
+      const get=id=>document.getElementById(id), c=get('canvas'), r=c.getBoundingClientRect()
+      get('target').value='hand'
+      get('target').onchange()
+      get('entry').selectedIndex=1
+      get('entry').onchange()
+      get('try-entry').click()
+      window.tapSample=(type,u,v)=>c.dispatchEvent(new MouseEvent(type,{button:0,
+        clientX:r.left+r.width*u,clientY:r.top+r.height*v,bubbles:true,cancelable:true}))
+    })()`)
+    const readNote = () => run('document.getElementById("stage-note").textContent')
+    assert.match(await readNote(), /正在试播/)
+    await run(`document.getElementById('mark').click()
+      tapSample('mousedown',.32,.22);tapSample('mousemove',.68,.72);tapSample('mouseup',.68,.72)`)
+    assert.match(await readNote(), /已标注手部/)
+    assert.equal(await run('window.CompanionPreview.view().panX'), 0)
+    await run("tapSample('mousedown',.5,.45);tapSample('mouseup',.5,.45)")
+    await pause(650)
+    assert.match(await readNote(), /手部（手工标注）.*#1/)
+    await run("tapSample('mousedown',.01,.01);tapSample('mouseup',.01,.01)")
+    await pause(650)
+    assert.match(await readNote(), /未命中/)
+    await run('document.getElementById("save-areas").click()')
+    await pause(500)
+    const notice = await run('document.getElementById("info").textContent')
+    assert.match(notice, /已保存点击区域/)
+    const saved = JSON.parse(readFileSync(join(root,'assets/model_dict.json'),'utf8')).find(m=>m.name==='Mao')
+    assert.equal(saved.interaction.zones[0].part,'hand')
+    assert.equal(saved.interaction.bindings.hand.index,0)
+    console.log('PASS preview highlights, marks, tries, hits and saves a region and ignores transparency')
+
     const switched = await run(
       '(()=>{for(const row of document.querySelectorAll(".row")){if(!row.querySelector(".name").textContent.startsWith("Haru"))continue;for(const b of row.querySelectorAll("button"))if(b.textContent==="切换"){b.click();return true}}return false})()',
     )

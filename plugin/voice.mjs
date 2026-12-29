@@ -21,7 +21,7 @@ const token =
   /[`]{3}[\s\S]*?(?:[`]{3}|$)|`[^`\n]*(?:`|$)|\[[^\]\n]*\]\([^\n)]*\)|[\[【［][ \t]*([\p{L}\p{N}_][\p{L}\p{N}_.-]{0,62})[ \t]*[\]】］](?!\()[ \t]*/gu
 function motionLookup(model) {
   const map = new Map()
-  const list = Array.isArray(model?.motions) ? model.motions : []
+  const list = model?.interaction ? Object.keys(model.interaction.actions) : Array.isArray(model?.motions) ? model.motions : []
   for (const group of list) {
     if (typeof group !== 'string' || !group) continue
     const key = group.toLowerCase()
@@ -208,6 +208,7 @@ export class Segments {
   constructor(model, emit) {
     this.map = model.emotionMap || {}
     this.lookup = motionLookup(model)
+    this.actions = Object.entries(model.interaction?.actions || {})
     this.emit = emit
     this.buffer = ''
     this.first = true
@@ -221,8 +222,8 @@ export class Segments {
       if (tag?.at === 0) {
         // A closing bracket may still become a Markdown link in the next delta.
         if (!final && tag.end === this.buffer.length) break
-        if (tag.kind === 'motion') this.motions.push(tag.value)
-        else if (tag.value !== undefined) this.expressions.push(tag.value)
+        if (tag.kind === 'motion') this.motions = [tag.value]
+        else if (tag.value !== undefined) this.expressions = [tag.value]
         this.buffer = this.buffer.slice(tag.end)
         continue
       }
@@ -235,6 +236,16 @@ export class Segments {
       if (!part.trim() && this.first) continue
       const emitted = { text: part, expressions: this.expressions.splice(0) }
       if (this.motions.length) emitted.motions = this.motions.splice(0)
+      // Only infer a self-contained opening. A later clause could be quoted or negated.
+      if (this.first && !emitted.motions && this.actions.length) {
+        const line = part.trim().replace(/[。！!]+$/u, '')
+        const kind = /^(欢迎回来|你好呀|早上好)$/.test(line) ? 'WaveHello'
+          : /^(好呀|好的|好，就这么定|没问题)$/.test(line) ? 'NodYes'
+          : /^(谢谢你|非常感谢|谢谢)$/.test(line) ? 'BowThanks'
+          : /^(再见|下次见|拜拜)$/.test(line) ? 'WaveGoodbye' : ''
+        const action = this.actions.find(([, value]) => value.kind === kind)
+        if (action) emitted.motions = [action[0]]
+      }
       this.emit(emitted)
       if (/[\p{L}\p{N}]/u.test(part)) this.first = false
     }
@@ -345,7 +356,7 @@ export class VoiceStream {
     this.react = director(model, context)
     this.continuous = !!natural?.continuous
     this.split = new Segments(model, (part) => {
-      if (!this.natural) return this.queue(part)
+      if (!this.natural || this.reading.signal.aborted) return this.queue(part)
       clearTimeout(this.joinTimer)
       if (this.continuous) {
         // A Live2D cue is a point in the audio, not a request to restart the speaker.
@@ -466,7 +477,16 @@ export class VoiceStream {
   enqueue(text, expressions, spoken, span, timings, motions = [], motionTimings = []) {
     const part = this.index++
     const display_text = { ...this.speaker, text }
-    if (text) this.onCaption?.({ stream_id: this.turn, part, display_text })
+    const actions = {
+      expressions,
+      ...(timings.length ? { expression_cues: timings } : {}),
+      ...(motions.length ? { motions } : {}),
+      ...(motionTimings.length ? { motion_cues: motionTimings } : {}),
+    }
+    if (text) this.onCaption?.({
+      stream_id: this.turn, part, display_text,
+      ...(this.reading.signal.aborted ? { actions } : {}),
+    })
     this.tail = this.tail
       .then(async () => {
         if (this.audioSignal.aborted || this.stale) return
@@ -477,12 +497,7 @@ export class VoiceStream {
           stream_id: this.turn,
           part,
           display_text,
-          actions: {
-            expressions,
-            ...(timings.length ? { expression_cues: timings } : {}),
-            ...(motions.length ? { motions } : {}),
-            ...(motionTimings.length ? { motion_cues: motionTimings } : {}),
-          },
+          actions,
         }
         const emotion = Object.entries(this.model?.emotionMap || {}).find(
           ([, index]) => index === expressions.at(-1),

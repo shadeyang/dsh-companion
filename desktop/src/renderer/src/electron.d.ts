@@ -24,6 +24,7 @@ declare global {
       updateComponentHover: (componentId: string, isHovering: boolean) => void
       onToggleInputSubtitle: (callback: () => void) => void
       onToggleScrollToResize: (callback: () => void) => void
+      onPetInteraction: (callback: (name: string, data: unknown) => void) => () => void
       onSwitchCharacter: (callback: (filename: string) => void) => void
       setMode: (mode: 'window' | 'pet') => void
       getConfigFiles: () => Promise<any>

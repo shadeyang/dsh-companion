@@ -106,6 +106,8 @@ export class LAppDelegate {
 
     // Global hover tracking for eye follow (always fires, even without drag)
     document.addEventListener('mousemove', onHoverMoved, { passive: true });
+    document.addEventListener('mouseleave', onHoverLeave);
+    window.addEventListener('blur', onHoverLeave);
 
     // AppViewの初期化
     this._view!.initialize();
@@ -151,6 +153,9 @@ export class LAppDelegate {
    * 解放する。
    */
   public release(): void {
+    document.removeEventListener('mousemove', onHoverMoved);
+    document.removeEventListener('mouseleave', onHoverLeave);
+    window.removeEventListener('blur', onHoverLeave);
     this._textureManager!.release();
     this._textureManager = null;
 
@@ -399,6 +404,10 @@ function onMouseMoved(e: MouseEvent): void {
  * マウスポインタが動いたら呼ばれる（ドラッグ不要の眼神追踪用）。
  * Always tracks mouse position for eye following.
  */
+function onHoverLeave(): void {
+  LAppLive2DManager.getInstance().getModel(0)?.pose.leave();
+}
+
 function onHoverMoved(e: MouseEvent): void {
   if (!LAppDelegate.getInstance()._view) {
     return;
@@ -409,6 +418,10 @@ function onHoverMoved(e: MouseEvent): void {
   const posX: number = e.clientX - rect.left;
   const posY: number = e.clientY - rect.top;
 
+  if (posX < 0 || posX > rect.width || posY < 0 || posY > rect.height) {
+    onHoverLeave();
+    return;
+  }
   LAppDelegate.getInstance()._view!.onHover(posX, posY);
 }
 

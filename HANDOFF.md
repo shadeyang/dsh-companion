@@ -4,6 +4,14 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
+## 3.8.8 记录（2026-12-29）
+
+v3.8.8 增补[回复表演与分区点击](design/live2d-interaction.md)，支持语义动作与表情叠加、每轮不限次数、桌宠和预览分区点击、手工框选、试播与保存。修复首次安装和新外形下载后映射未及时生成的问题。增补版已备份并签名部署，270 项自动测试和 39 项隔离桌面检查、类型与源码检查通过。安装内容、服务与当前外形映射核对正常。隔离测试使用模拟回复与音频。真实模型选词与第三方外形的视觉效果需人工判断。
+
+首轮 v3.8.8 增加 Live2D 待机动作去重、休息唤醒、视线回正和对话阶段姿态反馈，修复末个动作加载失败时的显示问题。外形仍共用人格、记忆与语音设置。已备份旧版并签名安装，服务与配置核对正常。265 项自动测试、37 项隔离桌面检查、类型与源码检查通过。另用本机第三方外形的副本验证缺失资源和实际三分钟休息唤醒，详见[验收记录](docs/zh-CN/roadmap.md#evidence)。
+
+用户已授权提交并发布 v3.8.8。推送到 main 后由 [Release 工作流](https://github.com/shadeyang/dsh-companion/actions/workflows/release.yml) 构建安装包、发布 npm 安装器和更新 Homebrew。下一项为 [v3.8.9 历史会话增强](docs/zh-CN/roadmap.md#v389)。
+
 ## 3.8.6 / 3.8.7 记录（2026-12-28）
 
 v3.8.6 已通过用户验收，两个输入框共用发送校验、提交锁与接收回执。v3.8.7 分离停读和任务中断，增加全局朗读偏好、临时静音和按模式确认问候送达，精简桌宠右键菜单并重组状态栏。仅文字长字幕支持自动滚动和手动回看。两轮改动按用户指示合并提交并推送到 main，发布状态以 GitHub Actions 为准。

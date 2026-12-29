@@ -1,4 +1,5 @@
 /* eslint-disable no-use-before-define */
+import { presence } from '@/utils/live2d-presence';
 import {
   createContext,
   useContext,
@@ -192,6 +193,7 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
   // before emitting stream-reset/start. Until then leave playback and UI alone.
   const segment = useRef(new SpeechSegment());
   const handleSpeechStart = useCallback(() => {
+    presence.listen(true);
     isProcessingRef.current = true;
   }, []);
 
@@ -206,6 +208,7 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resetDetection = useCallback(() => {
+    presence.listen(false);
     segment.current = new SpeechSegment();
     isProcessingRef.current = false;
     setPreviousTriggeredProbability(0);

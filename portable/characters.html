@@ -54,6 +54,17 @@ canvas:active{cursor:grabbing}
 .stage-empty{display:none;position:absolute;margin:0;padding:0 26px;color:#79818e;font-size:12px;line-height:1.9;text-align:center}
 .stage.empty canvas{visibility:hidden}
 .stage.empty .stage-empty{display:block}
+#areas{position:absolute;inset:0;pointer-events:none}
+#areas div{position:absolute;border:1px dashed #98dbffb0;white-space:nowrap;font-size:11px}
+#areas span{background:#183449dc;padding:2px 5px;border-radius:3px;color:#cef2ff}
+#areas .active{z-index:1;border:1px solid #7ce1b6;background:#73ffc521}
+#areas .active span{background:#11543e}
+#interaction-tools,#interaction-editor>div{display:flex;align-items:center;gap:6px;font-size:12px}
+#interaction-tools label,#interaction-editor select{flex:1;min-width:0}
+#interaction-editor>div+div{margin-top:6px}
+#interaction-editor select{color:inherit;background:#30363f;border:1px solid #ffffff26;border-radius:5px;padding:4px}
+#interaction-editor button,#interaction-tools button{font-size:12px;padding:4px 8px}
+#interaction-tools[hidden]{display:none}
 .stage-note{margin:0;color:#8d95a1;font-size:12px;line-height:1.6}
 .stage-parts{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto;flex-shrink:0;border-top:1px solid #ffffff12;padding-top:8px}
 .part-row{display:flex;gap:8px;align-items:flex-start}
@@ -86,7 +97,15 @@ canvas:active{cursor:grabbing}
  <main id="list"></main>
  <aside class="stage" id="stage">
   <div class="stage-head"><span class="stage-name" id="stage-name">未选择角色</span><span id="stage-tag" class="tag"></span><span class="stage-tools" id="stage-tools"><button id="viewOut" title="缩小预览">−</button><button id="viewIn" title="放大预览">＋</button><button id="viewReset" title="复位缩放与位置">复位</button></span></div>
-  <div class="stage-canvas"><canvas id="canvas"></canvas><p class="stage-empty" id="stage-empty">这个角色还没装到本机。<br>装好之后就会在这里实时演出。</p></div>
+  <div class="stage-canvas"><canvas id="canvas"></canvas><div id="areas"></div><p class="stage-empty" id="stage-empty">这个角色还没装到本机。<br>装好之后就会在这里实时演出。</p></div>
+  <div id="interaction-tools" hidden>
+   <label><input id="show-areas" type="checkbox"> 显示区域</label>
+   <button id="edit-areas">区域与动作</button>
+  </div>
+  <div id="interaction-editor" hidden>
+   <div><select id="target" aria-label="点击部位或聊天动作"></select><button id="mark">框选</button><button id="unmark">清除标注</button></div>
+   <div><select id="entry" aria-label="动作条目"></select><button id="try-entry">试播</button><button id="cancel-areas">取消</button><button id="save-areas">保存</button></div>
+  </div>
   <div class="stage-parts">
    <div class="part-row" id="expr-row"><span class="part-label">表情</span><div class="chips" id="stage-expr"></div></div>
    <div class="part-row" id="motion-row"><span class="part-label">动作</span><div class="chips" id="stage-motions"></div></div>
@@ -273,7 +292,68 @@ function loadPreview(){
  coreScript.onerror=()=>{previewBroken=true;stage('预览组件加载失败，列表功能不受影响。')}
  document.head.appendChild(coreScript)
 }
+let draft=null
+const target=get('target'),entry=get('entry')
+for(const [title,parts] of [
+ ['点击',{head:'头部',cheek:'脸颊',body:'身体',hand:'手部',ear:'耳朵',tail:'尾巴',accessory:'配饰'}],
+ ['聊天',{NodYes:'点头',ShakeNo:'摇头',HeadTilt:'歪头',BowThanks:'鞠躬',WaveHello:'招手',WaveGoodbye:'挥手告别'}]
+]){
+ for(const [key,label] of Object.entries(parts))target.add(new Option(title+' · '+label,key))
+}
+function updateTarget(){
+ viewCommand('markPart')
+ const binding=draft.bindings[target.value]
+ entry.selectedIndex=1+draft.choices.findIndex(c=>c.group===binding?.group&&c.index===binding.index)
+ get('try-entry').disabled=!entry.selectedIndex
+ get('mark').disabled=target.selectedIndex>=7
+ get('unmark').disabled=!draft.zones.some(z=>z.part===target.value)
+}
+function setupInteraction(row,editing=false){
+ draft=row?.installed&&row.model.interaction?structuredClone(row.model.interaction):null
+ get('interaction-tools').hidden=!draft
+ get('edit-areas').hidden=editing
+ get('interaction-editor').hidden=!editing
+ document.querySelector('.stage-parts').style.display=editing?'none':''
+ viewCommand('configure',draft?{interaction:draft,emotionMap:row.model.emotionMap}:undefined)
+ if(!editing)return
+ get('show-areas').checked=true
+ entry.replaceChildren(new Option('自动匹配'))
+ for(const c of draft.choices)entry.add(new Option(c.group+' #'+(c.index+1)))
+ updateTarget()
+ stage('选择部位后框选，或为点击和聊天指定动作')
+}
+get('edit-areas').onclick=()=>setupInteraction(focus,true)
+get('cancel-areas').onclick=()=>{setupInteraction(focus);stage('已放弃未保存的标注和动作设置')}
+target.onchange=updateTarget
+entry.onchange=()=>{
+ if(entry.selectedIndex)draft.bindings[target.value]=draft.choices[entry.selectedIndex-1]
+ else delete draft.bindings[target.value]
+ updateTarget()
+}
+get('try-entry').onclick=()=>{
+ const c=draft.bindings[target.value]
+ stage(window.CompanionPreview.tryEntry(c.group,c.index)?'正在试播 '+entry.selectedOptions[0].text:'动作尚未加载或不可用')
+}
+get('mark').onclick=()=>{
+ get('show-areas').checked=true
+ viewCommand('markPart',target.value)
+ stage('在角色上拖出矩形，替换该部位的标注')
+}
+get('unmark').onclick=()=>{
+ draft.zones=draft.zones.filter(z=>z.part!==target.value)
+ updateTarget()
+ stage('已清除该部位标注，保存后生效')
+}
+get('save-areas').onclick=()=>{
+ const {version,zones,bindings}=draft
+ send('interaction',{name:focus.name,data:JSON.stringify({version,zones,bindings})})
+}
+window.addEventListener('preview-feedback',event=>{
+ stage(event.detail)
+ if(draft)get('unmark').disabled=!draft.zones.some(z=>z.part===target.value)
+})
 function showPreview(row){
+ setupInteraction(row)
  const url=row&&row.installed&&row.model&&row.model.url?assetBase+row.model.url:''
  get('stage').classList.toggle('empty',!!row&&!row.installed)
  if(watchTimer){clearTimeout(watchTimer);watchTimer=null}
@@ -305,7 +385,7 @@ function showPreview(row){
     watchTimer=setTimeout(watch,200)
     return
    }
-   stage('正在实时预览 · 滚轮缩放、拖动平移、双击复位；点下方表情或动作即可演出。')
+   stage('单击看反馈 · 滚轮缩放 · 拖动平移 · 双击复位')
    return
   }
   if(Date.now()-started>10000){stage('模型没有加载出来，请确认桌宠服务正在运行。');return}
@@ -319,7 +399,7 @@ function focusRow(row){
  const tag=get('stage-tag')
  tag.textContent=row?(row.active?'使用中':sourceLabels[row.source]||row.source):''
  tag.className='tag'+(row?(row.active?' live':row.source==='local'?' private':''):'')
- if(row)showPreview(row)
+ showPreview(row)
  renderParts(row)
 }
 function draw(message=''){

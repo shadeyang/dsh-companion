@@ -8,6 +8,7 @@ import { useAiState } from '@/context/ai-state-context';
 import { useSubtitle } from '@/context/subtitle-context';
 import { useChatHistory } from '@/context/chat-history-context';
 import { audioTaskQueue } from '@/utils/task-queue';
+import { presence } from '@/utils/live2d-presence';
 import { ExpressionPacer } from '@/utils/expression-pacer';
 import { audioManager, type AudioFeed } from '@/utils/audio-manager';
 import { showBubbleToast } from '@/components/ui/bubble-toast';
@@ -16,7 +17,12 @@ import type { Actions, DisplayText } from '@/services/websocket-service';
 import { useLive2DExpression } from '@/hooks/canvas/use-live2d-expression';
 import * as LAppDefine from '../../../WebSDK/src/lappdefine';
 
+export interface PerformanceTarget {
+  model: any;
+  interaction?: import('@/utils/live2d-interaction').Interaction;
+}
 interface AudioTaskOptions {
+  target?: PerformanceTarget;
   streamId?: string;
   part?: number;
   alreadyDisplayed?: boolean;
@@ -113,14 +119,20 @@ export const useAudioTask = () => {
 
       const model = (window as any).getLive2DManager?.()?.getModel(0);
       const adapter = (window as any).getLAppAdapter?.();
-      const advance = (candidate?: number | string, timed = false) => {
-        if (!adapter) return;
-        const expression = pacing.current.update(options.streamId, performance.now(), candidate, timed);
+      const currentModel = () => model && (!options.target || options.target.model === model)
+        && model === (window as any).getLive2DManager?.()?.getModel(0);
+      const advance = (candidate?: number | string, timed = false, paired = false) => {
+        if (!adapter || !currentModel()) return;
+        const expression = pacing.current.update(options.streamId, performance.now(), candidate, timed, paired);
         if (expression !== undefined)
           setExpression(expression, adapter, 'Speech expression: ' + expression);
       };
       const playMotion = (group?: string) => {
-        if (!model || !group) return;
+        if (!group || !currentModel()) return;
+        if (options.target?.interaction) {
+          model.feedback.reply(model, options.target.interaction, group, presence.generation);
+          return;
+        }
         try {
           if ((model._modelSetting?.getMotionCount?.(group) || 0) <= 0) return;
           model.startRandomMotion(group, LAppDefine.PriorityForce);
@@ -128,7 +140,7 @@ export const useAudioTask = () => {
           console.warn('Motion playback failed', error);
         }
       };
-      const applyExpression = () => advance(expressions?.at(-1));
+      const applyExpression = () => advance(expressions?.at(-1), false, !!motions?.length);
       const applyMotion = () => playMotion(motions?.at(-1));
       const cues = options.expressionCues || [];
       const motionCueList = options.motionCues || [];
@@ -141,9 +153,9 @@ export const useAudioTask = () => {
         if (!silent) {
           let current;
           while (cue < cues.length && ratio >= cues[cue].at) current = cues[cue++].expression;
-          advance(current, cue > 0);
           while (motionCue < motionCueList.length && ratio >= motionCueList[motionCue].at)
             pendingMotion = motionCueList[motionCue++].motion;
+          advance(current, cue > 0, !!pendingMotion);
           if (pendingMotion) {
             playMotion(pendingMotion);
             pendingMotion = undefined;
@@ -163,7 +175,7 @@ export const useAudioTask = () => {
         else resolve();
         return;
       }
-      if (model?._modelSetting?.getMotionCount('Talk') > 0) {
+      if (currentModel() && !motions?.length && !motionCueList.length && model._modelSetting?.getMotionCount('Talk') > 0) {
         model.startRandomMotion('Talk', LAppDefine.PriorityNormal);
       }
 

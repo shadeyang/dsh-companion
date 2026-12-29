@@ -6,6 +6,8 @@
  * that can be found at https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html.
  */
 
+import { Feedback, InteractionView } from "../../src/utils/live2d-interaction";
+import { presence, LivePose, IdleMotions } from "../../src/utils/live2d-presence";
 import { audioManager } from "../../src/utils/audio-manager";
 import { CubismDefaultParameterId } from "@framework/cubismdefaultparameterid";
 import { CubismModelSettingJson } from "@framework/cubismmodelsettingjson";
@@ -88,6 +90,7 @@ export class LAppModel extends CubismUserModel {
     fetch(`${this._modelHomeDir}${fileName}`)
       .then((response) => response.arrayBuffer())
       .then((arrayBuffer) => {
+        if (this.disposed) return;
         const setting: ICubismModelSetting = new CubismModelSettingJson(
           arrayBuffer,
           arrayBuffer.byteLength
@@ -137,6 +140,7 @@ export class LAppModel extends CubismUserModel {
           }
         })
         .then((arrayBuffer) => {
+          if (this.disposed) return;
           this.loadModel(arrayBuffer, this._mocConsistency, LAppDefine.CurrentKScale);
           this._state = LoadStep.LoadExpression;
 
@@ -172,6 +176,7 @@ export class LAppModel extends CubismUserModel {
               }
             })
             .then((arrayBuffer) => {
+              if (this.disposed) return;
               const motion: ACubismMotion = this.loadExpression(
                 arrayBuffer,
                 arrayBuffer.byteLength,
@@ -223,6 +228,7 @@ export class LAppModel extends CubismUserModel {
             }
           })
           .then((arrayBuffer) => {
+            if (this.disposed) return;
             this.loadPhysics(arrayBuffer, arrayBuffer.byteLength);
 
             this._state = LoadStep.LoadPose;
@@ -256,6 +262,7 @@ export class LAppModel extends CubismUserModel {
             }
           })
           .then((arrayBuffer) => {
+            if (this.disposed) return;
             this.loadPose(arrayBuffer, arrayBuffer.byteLength);
 
             this._state = LoadStep.SetupEyeBlink;
@@ -336,6 +343,7 @@ export class LAppModel extends CubismUserModel {
             }
           })
           .then((arrayBuffer) => {
+            if (this.disposed) return;
             this.loadUserData(arrayBuffer, arrayBuffer.byteLength);
 
             this._state = LoadStep.SetupEyeBlinkIds;
@@ -436,41 +444,8 @@ export class LAppModel extends CubismUserModel {
         this._allMotionCount += this._modelSetting.getMotionCount(group[i]);
       }
 
-      // Check if there are no actual motions to load, even if groups exist
-      if (this._allMotionCount == 0) {
-        this._state = LoadStep.LoadTexture;
-
-        // 全てのモーションを停止する
-        this._motionManager.stopAllMotions();
-
-        this._updating = false;
-        this._initialized = true;
-
-        this.createRenderer();
-        this.setupTextures();
-        this.getRenderer().startUp(gl);
-        return;
-      }
-
-      // モーションの読み込み
-      for (let i = 0; i < motionGroupCount; i++) {
-        this.preLoadMotionGroup(group[i]);
-      }
-
-      // モーションがない場合 (Original check, now might be redundant but kept for safety)
-      if (motionGroupCount == 0) {
-        this._state = LoadStep.LoadTexture;
-
-        // 全てのモーションを停止する
-        this._motionManager.stopAllMotions();
-
-        this._updating = false;
-        this._initialized = true;
-
-        this.createRenderer();
-        this.setupTextures();
-        this.getRenderer().startUp(gl);
-      }
+      if (!this._allMotionCount) this.finishMotionLoad();
+      for (const name of group) this.preLoadMotionGroup(name);
     };
   }
 
@@ -505,6 +480,7 @@ export class LAppModel extends CubismUserModel {
 
         // ロード完了時に呼び出すコールバック関数
         const onLoad = (textureInfo: TextureInfo): void => {
+          if (this.disposed) return;
           this.getRenderer().bindTexture(modelTextureNumber, textureInfo.id);
 
           this._textureCount++;
@@ -553,9 +529,19 @@ export class LAppModel extends CubismUserModel {
 
     //--------------------------------------------------------------------------
     this._model.loadParameters(); // 前回セーブされた状態をロード
-    if (this._motionManager.isFinished()) {
-      // モーションの再生がない場合、待機モーションの中からランダムで再生する
-      this.startRandomMotion(this.idleGroup(), LAppDefine.PriorityIdle);
+    const now = performance.now();
+    const speech = this._lipsync ? audioManager.mouthFrame() : null;
+    const phase = presence.phase(now, !!speech && speech.position >= 0);
+    const gesture = this.feedback.update(this, now,
+      ['thinking', 'executing', 'speaking', 'listening'].includes(phase), presence.generation);
+    const finished = this._motionManager.isFinished();
+    const occupied = !finished && this._motionManager.getCurrentPriority() > LAppDefine.PriorityIdle;
+    this.pose.update(phase, now, deltaTimeSeconds, occupied);
+    if (finished) {
+      if (phase === 'idle') {
+        const idle = this.idleMotions.next();
+        if (idle) this.startMotion(idle.group, idle.index, LAppDefine.PriorityIdle);
+      }
     } else {
       motionUpdated = this._motionManager.updateMotion(
         this._model,
@@ -579,26 +565,27 @@ export class LAppModel extends CubismUserModel {
 
     // ドラッグによる変化
     // ドラッグによる顔の向きの調整
-    this._model.addParameterValueById(this._idParamAngleX, this._dragX * 30); // -30から30の値を加える
-    this._model.addParameterValueById(this._idParamAngleY, this._dragY * 30);
+    this._model.addParameterValueById(this._idParamAngleX, this._dragX * 30 + gesture.yaw); // -30から30の値を加える
+    this._model.addParameterValueById(this._idParamAngleY, this._dragY * 30 + this.pose.pitch + gesture.pitch);
     this._model.addParameterValueById(
       this._idParamAngleZ,
-      this._dragX * this._dragY * -30
+      this._dragX * this._dragY * -30 + this.pose.roll + gesture.roll
     );
 
     // ドラッグによる体の向きの調整
     this._model.addParameterValueById(
       this._idParamBodyAngleX,
-      this._dragX * 10
+      this._dragX * 10 + gesture.body
     ); // -10から10の値を加える
 
     // 眼神追踪：hover目标 + drag偏移
-    const eyeX = this._eyeTargetX + this._dragX;
-    const eyeY = this._eyeTargetY + this._dragY;
-    this._model.setParameterValueById(this._idParamEyeBallX, Math.max(-1, Math.min(1, eyeX)));
-    this._model.setParameterValueById(this._idParamEyeBallY, Math.max(-1, Math.min(1, eyeY)));
+    const eyeX = this.pose.x + this._dragX + gesture.x;
+    const eyeY = this.pose.y + this._dragY + gesture.y;
+    if (!occupied || gesture.gaze) {
+      this._model.setParameterValueById(this._idParamEyeBallX, Math.max(-1, Math.min(1, eyeX)));
+      this._model.setParameterValueById(this._idParamEyeBallY, Math.max(-1, Math.min(1, eyeY)));
+    }
 
-    // 呼吸など
     if (this._breath != null) {
       this._breath.updateParameters(this._model, deltaTimeSeconds);
     }
@@ -613,7 +600,6 @@ export class LAppModel extends CubismUserModel {
       this._pose.updateParameters(this._model, deltaTimeSeconds);
     }
 
-    const speech = this._lipsync ? audioManager.mouthFrame() : null;
     this.speechFrame = speech;
     if (speech) {
       for (let i = 0; i < this._lipSyncIds.getSize(); i++) {
@@ -676,6 +662,7 @@ export class LAppModel extends CubismUserModel {
           }
         })
         .then((arrayBuffer) => {
+          if (this.disposed) return;
           motion = this.loadMotion(
             arrayBuffer,
             arrayBuffer.byteLength,
@@ -776,6 +763,7 @@ export class LAppModel extends CubismUserModel {
    * @param expressionId 表情モーションのID
    */
   public setExpression(expressionId: string): void {
+    this.feedback.expressionChanged();
     const motion: ACubismMotion = this._expressions.getValue(expressionId);
 
     if (this._debugMode) {
@@ -814,17 +802,24 @@ export class LAppModel extends CubismUserModel {
     }
   }
 
-  private _eyeTargetX: number = 0.0;
-  private _eyeTargetY: number = 0.0;
+  readonly interactionView = new InteractionView();
+  // A fast preview switch can release this model while its assets are in flight.
+  private disposed = false;
+  public release(): void {
+    this.disposed = true;
+    super.release();
+  }
 
-  /**
-   * Set eye tracking target for mouse hover tracking.
-   * @param x Eye target X (-1.0 to 1.0)
-   * @param y Eye target Y (-1.0 to 1.0)
-   */
+  readonly feedback = new Feedback();
+  gestureFinished() { return this._motionManager.isFinished(); }
+  stopGesture() { this._motionManager.stopAllMotions(); }
+  stopTouchExpression() { this._expressionManager.stopAllMotions(); }
+  readonly pose = new LivePose();
+
   public setEyeTarget(x: number, y: number): void {
-    this._eyeTargetX = Math.max(-1, Math.min(1, x));
-    this._eyeTargetY = Math.max(-1, Math.min(1, y));
+    const now = performance.now();
+    presence.wake(now);
+    this.pose.hover(x, y, now);
   }
 
   /**
@@ -928,12 +923,8 @@ export class LAppModel extends CubismUserModel {
           }
         })
         .then((arrayBuffer) => {
-          // Add null check before loading motion
-          if (!arrayBuffer) {
-            // If buffer is null, reduce motion count and return
-            this._allMotionCount--;
-            return;
-          }
+          if (this.disposed) return;
+          if (!arrayBuffer) return;
 
           const tmpMotion: CubismMotion = this.loadMotion(
             arrayBuffer,
@@ -962,29 +953,14 @@ export class LAppModel extends CubismUserModel {
 
             this._motions.setValue(name, tmpMotion);
 
-            this._motionCount++;
-            if (this._motionCount >= this._allMotionCount) {
-              this._state = LoadStep.LoadTexture;
-
-              // 全てのモーションを停止する
-              this._motionManager.stopAllMotions();
-
-              this._updating = false;
-              this._initialized = true;
-
-              this.createRenderer();
-              this.setupTextures();
-              this.getRenderer().startUp(gl);
-            }
-          } else {
-            // loadMotionできなかった場合はモーションの総数がずれるので1つ減らす
-            this._allMotionCount--;
           }
         })
         .catch((error) => {
-          // Add error handling
           CubismLogError(`Failed to load motion: ${error}`);
-          this._allMotionCount--;
+        })
+        .finally(() => {
+          // A failed file still ends one request, even if it was the last request.
+          if (++this._motionCount === this._allMotionCount) this.finishMotionLoad();
         });
     }
   }
@@ -1031,6 +1007,7 @@ export class LAppModel extends CubismUserModel {
       this.getRenderer().setMvpMatrix(matrix);
 
       this.doDraw();
+      this.interactionView.frame(matrix.getArray(), gl);
     }
   }
 
@@ -1157,103 +1134,6 @@ export class LAppModel extends CubismUserModel {
   }
 
   /**
-   * Starts a tap motion based on the hit area and configuration.
-   * @param hitAreaName The name of the hit area that was tapped, or null if no specific area was hit
-   * @param tapMotionsConfig The tap motion configuration from modelInfo
-   */
-  public startTapMotion(hitAreaName: string | null, tapMotionsConfig: any): void {
-    if (LAppDefine.DebugLogEnable) {
-      console.log(`[APP] startTapMotion called. Hit area: ${hitAreaName}`);
-    }
-
-    if (!tapMotionsConfig || Object.keys(tapMotionsConfig).length === 0) {
-      if (LAppDefine.DebugLogEnable) {
-        console.log('[APP] No tap motions configured.');
-      }
-      return;
-    }
-
-    let motionsToConsider: { [key: string]: number } = {};
-    let areaSpecificHit = false;
-
-    // 1. Check if a specific, configured hit area was tapped
-    if (hitAreaName && tapMotionsConfig[hitAreaName]) {
-      motionsToConsider = tapMotionsConfig[hitAreaName];
-      areaSpecificHit = true;
-      if (LAppDefine.DebugLogEnable) {
-        console.log(`[APP] startTapMotion: Using motions for specific area: ${hitAreaName}`, motionsToConsider);
-      }
-    }
-
-    // 2. If no specific area hit OR the hit area has no config, combine all motions with weight summation
-    if (!areaSpecificHit) {
-      motionsToConsider = {};
-      Object.values(tapMotionsConfig).forEach((areaMotions: any) => {
-        for (const [motionName, weight] of Object.entries(areaMotions)) {
-          if (motionsToConsider[motionName]) {
-            motionsToConsider[motionName] += Number(weight);
-          } else {
-            motionsToConsider[motionName] = Number(weight);
-          }
-        }
-      });
-      if (LAppDefine.DebugLogEnable) {
-        console.log('[APP] startTapMotion: Using combined motions:', motionsToConsider);
-      }
-    }
-
-    // 3. Check if there are any motions to play
-    if (Object.keys(motionsToConsider).length === 0) {
-      if (LAppDefine.DebugLogEnable) {
-        console.log('[APP] startTapMotion: No motions found to consider.');
-      }
-      return;
-    }
-
-    // 4. Weighted random selection
-    const motionGroups = Object.keys(motionsToConsider);
-    const weights = Object.values(motionsToConsider).map(Number);
-    const totalWeight = weights.reduce((sum, w) => sum + (isNaN(w) ? 0 : w), 0);
-
-    if (LAppDefine.DebugLogEnable) {
-      console.log(`[APP] startTapMotion: Motion groups: ${motionGroups}, Weights: ${weights}, Total weight: ${totalWeight}`);
-    }
-
-    if (totalWeight <= 0) {
-      if (LAppDefine.DebugLogEnable) {
-        console.log('[APP] startTapMotion: Total weight is zero or invalid.');
-      }
-      return;
-    }
-
-    let random = Math.random() * totalWeight;
-    let selectedGroupName: string | null = null;
-
-    for (let i = 0; i < motionGroups.length; i++) {
-      const weight = isNaN(weights[i]) ? 0 : weights[i];
-      if (random < weight) {
-        selectedGroupName = motionGroups[i];
-        break;
-      }
-      random -= weight;
-    }
-
-    if (LAppDefine.DebugLogEnable) {
-      console.log(`[APP] startTapMotion: Selected group: ${selectedGroupName}`);
-    }
-
-    // 5. Play the selected motion group
-    if (selectedGroupName !== null) {
-      // Use PriorityForce (3) to ensure the motion plays
-      this.startRandomMotion(selectedGroupName, 3);
-    } else {
-      if (LAppDefine.DebugLogEnable) {
-        console.log('[APP] startTapMotion: Could not select a motion group.');
-      }
-    }
-  }
-
-  /**
    * コンストラクタ
    */
   public constructor() {
@@ -1321,18 +1201,26 @@ export class LAppModel extends CubismUserModel {
 
   // Third-party models rarely name an idle group "Idle"; fall back to a group
   // whose name mentions idling, otherwise the first loaded group.
-  public idleGroup(): string {
-    if (this._modelSetting.getMotionCount(LAppDefine.MotionGroupIdle) > 0)
-      return LAppDefine.MotionGroupIdle;
-    const count = this._modelSetting.getMotionGroupCount();
-    let first = '';
-    for (let i = 0; i < count; i++) {
-      const name = this._modelSetting.getMotionGroupName(i);
-      if (!name || this._modelSetting.getMotionCount(name) <= 0) continue;
-      if (/idle|待机|待機|待命/i.test(name)) return name;
-      if (!first) first = name;
+  private idleMotions = new IdleMotions(new Map());
+
+  private finishMotionLoad(): void {
+    const groups = new Map<string, number[]>();
+    for (let i = 0; i < this._modelSetting.getMotionGroupCount(); i++) {
+      const group = this._modelSetting.getMotionGroupName(i);
+      const loaded: number[] = [];
+      for (let j = 0; j < this._modelSetting.getMotionCount(group); j++) {
+        if (this._motions.getValue(`${group}_${j}`)) loaded.push(j);
+      }
+      groups.set(group, loaded);
     }
-    return first;
+    this.idleMotions = new IdleMotions(groups);
+    this._state = LoadStep.LoadTexture;
+    this._motionManager.stopAllMotions();
+    this._updating = false;
+    this._initialized = true;
+    this.createRenderer();
+    this.setupTextures();
+    this.getRenderer().startUp(gl);
   }
 
   _modelSetting: ICubismModelSetting; // モデルセッティング情報

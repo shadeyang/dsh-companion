@@ -1,3 +1,4 @@
+import { presence } from '@/utils/live2d-presence';
 import { reading, silent, updateReading, replyVisible } from '@/utils/reading';
 import { spokenTurn } from '@/utils/spoken-turn';
 import {setSpeakers} from '@/components/ui/speaker-picker';
@@ -33,7 +34,9 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
   const [wsUrl, setWsUrl] = useLocalStorage<string>('wsUrl', defaultWsUrl);
   const [baseUrl, setBaseUrl] = useLocalStorage<string>('baseUrl', defaultBaseUrl);
   const { aiState, setAiState, backendSynthComplete, setBackendSynthComplete } = useAiState();
-  const { setModelInfo } = useLive2DConfig();
+  const { setModelInfo, modelInfo } = useLive2DConfig();
+  const target = useRef<import('@/hooks/utils/use-audio-task').PerformanceTarget>();
+  const currentLive = () => (window as any).getLive2DManager?.()?.getModel(0);
   const { setSubtitleText, typeSubtitleText, stopTyping } = useSubtitle();
   const { clearResponse, setForceNewMessage, appendHumanMessage, appendAIMessage, appendOrUpdateToolCallMessage } = useChatHistory();
   const stream = useRef<string>();
@@ -190,16 +193,20 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         setSubtitleText('');
         break;
       case 'task-progress':
-        if (message.stream_id && message.stream_id === stream.current)
+        if (message.stream_id && message.stream_id === stream.current) {
+          presence.progress(message.stream_id, message.stage);
           taskProgress(message.stream_id, message);
+        }
         break;
       case 'control':
         if (message.text === 'conversation-chain-start') {
           taskProgress();
           preview.current = undefined;
           stream.current = message.stream_id;
+          target.current = { model: currentLive(), interaction: modelInfo?.interaction };
           captionPart.current = -1;
           audioManager.stopCurrentAudioAndLipSync();
+          presence.begin(message.stream_id);
           spokenTurn.begin(message.stream_id);
           playback.current = { mode: message.text_only ? 'text' : 'voice', played: false, failed: false, acknowledged: false };
           if (message.text_only && message.stream_id) spokenTurn.showText(message.stream_id, 'text');
@@ -209,7 +216,10 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         if (message.text === 'conversation-chain-end') {
           if (message.stream_id !== stream.current) break;
           taskProgress();
-          audioTaskQueue.addTask(async () => spokenTurn.finish(message.stream_id));
+          audioTaskQueue.addTask(async () => {
+            spokenTurn.finish(message.stream_id);
+            presence.finish(message.stream_id);
+          });
           stream.current = undefined;
         }
         if (message.text) {
@@ -268,8 +278,11 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       case 'stream-reset':
         if (message.stream_id === stream.current) {
           captionPart.current = -1;
-          if (message.reason) spokenTurn.interrupt();
-          else if (message.stream_id) {
+          if (message.reason) {
+            presence.cancel();
+            spokenTurn.interrupt();
+          } else if (message.stream_id) {
+            presence.begin(message.stream_id);
             spokenTurn.retry(message.stream_id);
             const { mode } = playback.current;
             playback.current = { mode, played: false, failed: false, acknowledged: false };
@@ -291,6 +304,11 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           || part === undefined || !Number.isSafeInteger(part) || part <= captionPart.current) break;
         spokenTurn.add(message.stream_id, part, line.text);
         if (playback.current.mode !== 'voice') setSubtitleText(line.text);
+        const live = currentLive();
+        if (playback.current.mode === 'text' && live && target.current?.model === live && message.actions) {
+          live.feedback.caption(live, presence.generation, target.current.interaction,
+            message.actions.expressions?.at(-1), message.actions.motions?.at(-1));
+        }
         appendAIMessage(line.text, line.name, line.avatar, message.stream_id, captionPart.current < 0 ? 0 : part);
         captionPart.current = part;
         break;
@@ -303,6 +321,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           const feed = message.progressive ? new AudioFeed(message.expected_seconds || 1) : undefined;
           if (feed && message.part !== undefined) feeds.current.set(message.part,feed);
           addAudioTask({
+            target: message.stream_id ? target.current : undefined,
             feed,
             onPlayback: (ok) => { if (ok) state.played = true; else state.failed = true; },
             speed:message.speech_rate,
@@ -467,7 +486,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       default:
         console.warn('Unknown message type:', message.type);
     }
-  }, [aiState, addAudioTask, appendHumanMessage, appendAIMessage, baseUrl, bgUrlContext, setAiState, setConfName, setConfUid, setConfigFiles, setCurrentHistoryUid, setHistoryList, setMessages, setModelInfo, setSubtitleText, typeSubtitleText, stopTyping, replyStarted, replyEnded, stopMic, setSelfUid, setGroupMembers, setIsOwner, backendSynthComplete, setBackendSynthComplete, clearResponse, handleControlMessage, appendOrUpdateToolCallMessage, interrupt, setBrowserViewData, t]);
+  }, [modelInfo, aiState, addAudioTask, appendHumanMessage, appendAIMessage, baseUrl, bgUrlContext, setAiState, setConfName, setConfUid, setConfigFiles, setCurrentHistoryUid, setHistoryList, setMessages, setModelInfo, setSubtitleText, typeSubtitleText, stopTyping, replyStarted, replyEnded, stopMic, setSelfUid, setGroupMembers, setIsOwner, backendSynthComplete, setBackendSynthComplete, clearResponse, handleControlMessage, appendOrUpdateToolCallMessage, interrupt, setBrowserViewData, t]);
 
   useEffect(() => {
     console.log('[WebSocketHandler] Connecting to:', wsUrl);
@@ -478,6 +497,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
     const stateSubscription = wsService.onStateChange((next) => {
       setWsState(next);
       if (next === 'CLOSED') {
+        presence.cancel();
         spokenTurn.interrupt();
         taskProgress();
         stopMic();

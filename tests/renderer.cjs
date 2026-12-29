@@ -88,14 +88,79 @@ app
       throw Error('Timed out: ' + expr + '; loaded: ' + [...loaded].join(','))
     }
     for (const role of ['Mao', 'Haru']) {
-      if (role === 'Haru') page.send('switch-character', 'Haru.yaml')
+      if (role === 'Haru') {
+        // Only this page sees a sparse manifest. Reload below restores stock Haru.
+        await run(`(() => {
+          const original = window.fetch
+          window.fetch = async (...args) => {
+            const url = String(args[0])
+            if (url.endsWith('missing.motion3.json')) {
+              await new Promise(resolve => setTimeout(resolve, 300))
+              return new Response(null, {status:404})
+            }
+            const response = await original(...args)
+            if (!url.endsWith('Haru.model3.json')) return response
+            const data = await response.json()
+            const refs = data.FileReferences
+            delete refs.Expressions
+            refs.Motions = { Sample: [refs.Motions.Idle[0], { File: 'missing.motion3.json' }] }
+            return Response.json(data)
+          }
+        })()`)
+        page.send('switch-character', 'Haru.yaml')
+      }
       await until(
         `(()=>{const m=window.getLive2DManager?.()?.getModel(0);return m?._modelSetting?.getModelFileName()==='${role}.moc3'&&m?._userTimeSeconds>0.6})()`,
       )
+      await until('window.getLAppAdapter().getModel().pose.phase==="idle"')
+      await run(`(()=>{
+        const model = window.getLAppAdapter().getModel()
+        if (model.pose === window.lastPose) throw Error('Previous pose reused')
+        window.lastPose = model.pose
+        const rect = document.querySelector('canvas').getBoundingClientRect()
+        document.dispatchEvent(new MouseEvent('mousemove', {
+          clientX: rect.left + rect.width * .8, clientY: rect.top + rect.height * .25
+        }))
+      })()`)
+      await until('window.lastPose.x > .05 && window.lastPose.y > .05')
+      await run("document.dispatchEvent(new MouseEvent('mouseleave'))")
+      await until('Math.abs(window.lastPose.x) + Math.abs(window.lastPose.y) < .02')
       if (role === 'Mao') {
+        await run(`(()=>{
+          const c = document.getElementById('canvas'), r = c.getBoundingClientRect()
+          window.testTap = (u,v,button) => {
+            for(const type of ['mousedown','mouseup']) c.dispatchEvent(new MouseEvent(type, {
+              bubbles:true,button,clientX:r.left+r.width*u,clientY:r.top+r.height*v
+            }))
+          }
+          window.petFeedback = window.getLAppAdapter().getModel().feedback
+          // The isolated window uses a desktop offset. Center a real hit area
+          // before testing input on the visible model.
+          const live = window.getLAppAdapter().getModel()
+          const a = live.interactionView.areas(live).find(area=>area.part==='head')
+          const m = live._modelMatrix.getArray()
+          m[12] = -(a.x+a.w/2)*m[0]
+          m[13] = -(a.y+a.h/2)*m[5]
+        })()`)
+        await pause(300)
+        await run('testTap(.5,.5,2);testTap(.01,.01,0)')
+        await pause(200)
+        if (await run('petFeedback.last.size')) throw Error('False pet hit')
+        await run('testTap(.5,.5,0)')
+        await until('petFeedback.last.size===1', 15)
+        console.log('PASS pet left click, right click and transparent canvas')
         const saved = join(home, '.dsh-companion/run/active-pet.json')
         if (JSON.parse(readFileSync(saved)).name !== '演示·小猫 01')
           throw Error('Renderer replaced the saved Unicode character on startup')
+      }
+      if (role === 'Haru') {
+        await run(`(() => {
+          const model = window.getLAppAdapter().getModel()
+          const idle = model.idleMotions.next()
+          if (model._modelSetting.getExpressionCount() || idle?.group !== 'Sample' || idle.index !== 0 ||
+              model._motionManager.getCurrentPriority() !== 1) throw Error('Sparse motion fallback failed')
+        })()`)
+        console.log('PASS one playable motion, missing file, no Idle group or expressions')
       }
       console.log('PASS renderer', role)
     }

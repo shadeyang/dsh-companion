@@ -4,6 +4,75 @@ import { LAppGlManager, canvas } from '@cubismsdksamples/lappglmanager';
 import { LAppLive2DManager } from '@cubismsdksamples/lapplive2dmanager';
 import { parseModelUrl } from '@/utils/model-url';
 
+import { labels, type Info } from '@/utils/live2d-interaction';
+
+let info: Info | undefined;
+let marking = '';
+let clickTimer: ReturnType<typeof setTimeout> | undefined;
+let pointer: MouseEvent | null = null;
+let selection: { x: number; y: number; w: number; h: number } | null = null;
+let lastDraw = 0;
+
+function note(detail: string) {
+  window.dispatchEvent(new CustomEvent('preview-feedback', { detail }));
+}
+
+export function markPart(part = '') {
+  clearTimeout(clickTimer);
+  marking = part;
+  selection = null;
+  if (canvas) canvas.style.cursor = part ? 'crosshair' : '';
+}
+
+export function configure(next?: Info) {
+  info = next;
+  markPart();
+  document.getElementById('areas')?.replaceChildren();
+}
+
+export function tryEntry(group: string, index: number) {
+  const live = started && LAppLive2DManager.getInstance().getModel(0);
+  if (!live || !live.isComplete() || !live._motions.getValue(group + '_' + index)) return false;
+  live.startMotion(group, index, PriorityForce);
+  currentMotion = group;
+  return true;
+}
+
+function drawAreas() {
+  const now = performance.now();
+  if (now - lastDraw < (selection ? 16 : 80)) return;
+  lastDraw = now;
+  const overlay = document.getElementById('areas');
+  if (!overlay || !canvas || !info) return;
+  const live = LAppLive2DManager.getInstance().getModel(0);
+  if (!live?.isComplete() || !(document.getElementById('show-areas') as HTMLInputElement)?.checked) {
+    if (overlay.childElementCount) overlay.replaceChildren();
+    return;
+  }
+  const view = live.interactionView;
+  const m = view.matrix;
+  const areas = view.areas(live, info.interaction);
+  const active = pointer && view.hit(live, areas, view.point(canvas, pointer.clientX, pointer.clientY));
+  const r = canvas.getBoundingClientRect(), parent = overlay.getBoundingClientRect();
+  const boxes = areas.map(a => ({
+    x: r.left + (1 + a.x * m[0] + m[12]) * r.width / 2,
+    y: r.top + (1 - (a.y + a.h) * m[5] - m[13]) * r.height / 2,
+    w: a.w * m[0] * r.width / 2, h: a.h * m[5] * r.height / 2,
+    title: labels[a.part] + ' · ' + a.source, active: a === active,
+  }));
+  if (selection) boxes.push({ ...selection, title: labels[marking], active: true });
+  overlay.replaceChildren(...boxes.map(b => {
+    const box = document.createElement('div');
+    box.classList.toggle('active', b.active);
+    box.style.cssText = 'left:' + (b.x-parent.left) + 'px;top:' + (b.y-parent.top) +
+      'px;width:' + b.w + 'px;height:' + b.h + 'px';
+    const title = document.createElement('span');
+    title.textContent = b.title;
+    box.append(title);
+    return box;
+  }));
+}
+
 const MAX_ZOOM = 6;
 type MatrixBase = { aspect: number; tx: number; ty: number };
 
@@ -82,7 +151,7 @@ export function view() {
 // single expression or motion can be inspected up close.
 function attachViewControls() {
   if (!canvas) return;
-  let drag: { x: number; y: number; moved: boolean } | null = null;
+  let drag: { x: number; y: number; time: number; moved: boolean } | null = null;
   canvas.addEventListener(
     'wheel',
     (event) => {
@@ -95,19 +164,22 @@ function attachViewControls() {
   );
   canvas.addEventListener('dblclick', (event) => {
     event.preventDefault();
-    resetView();
+    clearTimeout(clickTimer);
+    if (!marking) resetView();
   });
   window.addEventListener(
     'mousedown',
     (event) => {
       if (event.button !== 0 || event.target !== canvas) return;
-      drag = { x: event.clientX, y: event.clientY, moved: false };
+      clearTimeout(clickTimer);
+      drag = { x: event.clientX, y: event.clientY, time: performance.now(), moved: false };
     },
     true,
   );
   window.addEventListener(
     'mousemove',
     (event) => {
+      pointer = event.target === canvas ? event : null;
       if (!drag) return;
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
@@ -116,9 +188,14 @@ function attachViewControls() {
         drag.moved = true;
         LAppLive2DManager.getInstance().onDrag(0, 0);
       }
-      drag.x = event.clientX;
-      drag.y = event.clientY;
-      panBy(dx, dy);
+      if (marking) {
+        selection = { x: Math.min(drag.x, event.clientX), y: Math.min(drag.y, event.clientY),
+          w: Math.abs(dx), h: Math.abs(dy) };
+      } else {
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        panBy(dx, dy);
+      }
       event.stopPropagation();
       event.preventDefault();
     },
@@ -128,9 +205,33 @@ function attachViewControls() {
     'mouseup',
     (event) => {
       if (!drag) return;
-      const moved = drag.moved;
+      const down = drag;
       drag = null;
-      if (!moved) return;
+      const live = LAppLive2DManager.getInstance().getModel(0);
+      const { clientX: x, clientY: y } = event;
+      if (marking && info?.interaction && live?.isComplete()) {
+        selection = null;
+        if (Math.min(Math.abs(down.x-x), Math.abs(down.y-y)) < 4 || event.target !== canvas) {
+          note('请在画布内拖出一个矩形');
+        } else {
+          const a = live.interactionView.point(canvas, down.x, down.y);
+          const b = live.interactionView.point(canvas, x, y);
+          const data = info.interaction;
+          data.zones = data.zones.filter(z => z.part !== marking);
+          data.zones.push({ part: marking, x: Math.min(a.x,b.x), y: Math.min(a.y,b.y),
+            w: Math.abs(a.x-b.x), h: Math.abs(a.y-b.y) });
+          note('已标注' + labels[marking] + '，单击区域可试用，保存后生效');
+          markPart();
+        }
+      } else if (!down.moved && performance.now() - down.time < 200 && event.button === 0 && event.target === canvas && info && live?.isComplete()) {
+        const config = info;
+        clickTimer = setTimeout(() => {
+          live.interactionView.tap(live, canvas, x, y, config, message => {
+            if (config === info) note(message || '未命中角色区域');
+          });
+        }, 260);
+      }
+      if (!down.moved) return;
       event.stopPropagation();
       event.preventDefault();
       // The SDK's own mouseup never saw this release; clear its capture flag.
@@ -143,6 +244,7 @@ function attachViewControls() {
 // Models differ in aspect ratio and in how much of the texture they fill, so
 // the stage scales each one to fit the canvas instead of using one size.
 function fit() {
+  drawAreas();
   const model = started ? LAppLive2DManager.getInstance().getModel(0) : null;
   const cubism = model?.getModel();
   if (model && cubism && canvas) {
