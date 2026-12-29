@@ -226,7 +226,10 @@ export class Feedback {
     const t = Math.min(1, (now - this.since) / (this.kind === 'BowThanks' ? 1150 : 850));
     const s = Math.sin(t * Math.PI) ** 2;
     const gaze = Math.max(0, 1 - (now - this.look.since) / 700);
+    // Ease out only the temporary touch expression during its last 320 ms.
+    const remaining = this.expressionUntil ? Math.min(1, (this.expressionUntil - now) / 320) : 1;
     return {
+      expressionWeight: remaining * remaining * (3 - 2 * remaining),
       pitch: this.kind === 'BowThanks' ? -18*s : this.kind === 'NodYes' ? -11*s : 0,
       yaw: this.kind === 'ShakeNo' ? 14*Math.sin(t * 4*Math.PI)*s : 0,
       roll: this.kind === 'HeadTilt' ? 12*s : 0, body: this.kind === 'body' ? 8*s : 0,

@@ -85,6 +85,28 @@ test('model-space hit testing accounts for pan, zoom, transparent pixels and tri
   view.frame(m, { readPixels() {} })
   assert.equal(note, '')
 })
+test('touch expression fades before expiry and leaves a replacement expression alone', () => {
+  const feedback = new Feedback()
+  let stops = 0
+  const live = { _motions: { getValue: () => false }, _expressions: { getValue: () => true },
+    _modelSetting: { getExpressionCount: () => 1, getExpressionName: () => 'joy' },
+    setExpression() { feedback.expressionChanged() }, stopTouchExpression() { stops++ } }
+  const weight = now => feedback.update(live, now, false, 0).expressionWeight
+  feedback.touch(live, 'head', model, 0, 0, 100)
+  assert.equal(weight(980), 1)
+  assert.equal(weight(1140), .5)
+  assert(weight(1299) < .001)
+  assert.equal(stops, 0)
+  weight(1300)
+  assert.equal(stops, 1)
+  feedback.touch(live, 'hand', model, 0, 0, 1400)
+  assert.equal(weight(2440), .5)
+  live.setExpression('reply')
+  assert.equal(weight(2450), 1)
+  weight(2600)
+  assert.equal(stops, 1)
+})
+
 test('touch cooldown is local to each part, speech wins and text cues clear on interruption', () => {
   const feedback = new Feedback()
   const names = []

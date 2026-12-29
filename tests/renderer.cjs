@@ -149,6 +149,37 @@ app
         await run('testTap(.5,.5,0)')
         await until('petFeedback.last.size===1', 15)
         console.log('PASS pet left click, right click and transparent canvas')
+        await run(`(() => {
+          const live = window.getLAppAdapter().getModel()
+          const blink = live._eyeBlink
+          const original = blink.updateParameters
+          window.blinkFrames = 0
+          blink.updateParameters = function (...args) {
+            window.blinkFrames++
+            return original.apply(this, args)
+          }
+          // Mao's sixth expression raises ParamCheek while TapBody #1 keeps it at zero.
+          const info = { interaction: { actions: {}, bindings: { hand: { group: 'TapBody', index: 0 } } },
+            emotionMap: { joy: 5 } }
+          petFeedback.touch(live, 'hand', info, 0, 0)
+          if (live._motionManager.getCurrentPriority() !== 3) throw Error('Touch motion missing')
+          const p = live._model.getModel().parameters
+          const cheek = p.ids.indexOf('ParamCheek')
+          const samples = []
+          window.touchDone = false
+          requestAnimationFrame(function sample() {
+            samples.push(p.values[cheek])
+            if (live._motionManager.getCurrentPriority() !== 1) return requestAnimationFrame(sample)
+            blink.updateParameters = original
+            const peak = samples.indexOf(Math.max(...samples))
+            window.faded = samples[peak] > .9 && samples.slice(peak).some(v => v > .1 && v < .9)
+              && samples.at(-1) < .1
+            window.touchDone = true
+          })
+        })()`)
+        await until('window.touchDone', 65)
+        if (await run('!window.faded || window.blinkFrames')) throw Error('Abrupt touch transition')
+        console.log('PASS touch expression fade and uninterrupted return to idle')
         const saved = join(home, '.dsh-companion/run/active-pet.json')
         if (JSON.parse(readFileSync(saved)).name !== '演示·小猫 01')
           throw Error('Renderer replaced the saved Unicode character on startup')
@@ -199,6 +230,20 @@ app
       throw Error('Incorrect pet, bubble and dialog order: ' + JSON.stringify(layers))
     console.log('PASS pet, bubble and dialog layers', layers)
     console.log('PASS short input bubble and continued listening')
+    const historyUid = 'session-' + require('node:crypto').randomUUID()
+    const previousUid = await run("sessionStorage.getItem('companion-active')")
+    const saved = require('node:events').once(ipcMain, 'history-saved')
+    await run(`window.testSocket.dispatchEvent(new MessageEvent('message', {
+      data: JSON.stringify({type:'history-saved', history_uid:'${historyUid}'})
+    }))`)
+    await until(`sessionStorage.getItem('companion-active') === '${historyUid}'`)
+    const [saveEvent, savedUid] = await saved
+    if (saveEvent.sender !== page || savedUid !== historyUid) throw Error('History save was not forwarded to the main process')
+    // Reconnect tests must not try to resume this fictional session.
+    await run(previousUid === null
+      ? "sessionStorage.removeItem('companion-active')"
+      : `sessionStorage.setItem('companion-active', ${JSON.stringify(previousUid)})`)
+    console.log('PASS history save reaches the main process with the session ID')
     if (process.env.COMPANION_TEST_NATURAL) {
       const base = 'http://127.0.0.1:' + port
       const headers = { authorization: 'Bearer ' + process.env.COMPANION_KEY }

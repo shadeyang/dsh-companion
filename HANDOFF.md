@@ -4,6 +4,12 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
+## 3.8.9 记录（2026-12-29）
+
+[历史会话增强](docs/zh-CN/roadmap.md#v389)已实现增量刷新、分页与跨页搜索、分范围复制和整段 Markdown 导出。DSH 下一轮会重新路由说话人，保留只读入口。「主动问候」筛选已接入近期送达记录，缺少正文时只显示时间。复制改由主进程写入，系统剪贴板读回验证通过。分区点击的临时表情已改为渐退，待机接手时跳过多余的自动眨眼帧。274 项自动测试、42 项隔离桌面检查、类型与源码检查通过，性能与动作实测见[验收记录](docs/zh-CN/roadmap.md#evidence)。已分别备份 v3.8.8 和修复前的 v3.8.9，重新签名安装，服务与配置核对正常。
+
+已按用户要求更新中英文首页和使用指南，使用虚构数据录制[搜索、复制与主动问候演示](docs/images/history-search-3.8.9.gif)。用户已授权提交并推送。推送到 main 后由 [Release 工作流](https://github.com/shadeyang/dsh-companion/actions/workflows/release.yml) 自动构建并发布。下一步核对工作流结果，后续计划见 [v3.9.0](docs/zh-CN/roadmap.md#v390)。
+
 ## 3.8.8 记录（2026-12-29）
 
 v3.8.8 增补[回复表演与分区点击](design/live2d-interaction.md)，支持语义动作与表情叠加、每轮不限次数、桌宠和预览分区点击、手工框选、试播与保存。修复首次安装和新外形下载后映射未及时生成的问题。增补版已备份并签名部署，270 项自动测试和 39 项隔离桌面检查、类型与源码检查通过。安装内容、服务与当前外形映射核对正常。隔离测试使用模拟回复与音频。真实模型选词与第三方外形的视觉效果需人工判断。

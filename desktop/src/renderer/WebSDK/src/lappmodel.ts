@@ -524,9 +524,6 @@ export class LAppModel extends CubismUserModel {
     this._dragX = this._dragManager.getX();
     this._dragY = this._dragManager.getY();
 
-    // モーションによるパラメータ更新の有無
-    let motionUpdated = false;
-
     //--------------------------------------------------------------------------
     this._model.loadParameters(); // 前回セーブされた状態をロード
     const now = performance.now();
@@ -537,17 +534,12 @@ export class LAppModel extends CubismUserModel {
     const finished = this._motionManager.isFinished();
     const occupied = !finished && this._motionManager.getCurrentPriority() > LAppDefine.PriorityIdle;
     this.pose.update(phase, now, deltaTimeSeconds, occupied);
-    if (finished) {
-      if (phase === 'idle') {
-        const idle = this.idleMotions.next();
-        if (idle) this.startMotion(idle.group, idle.index, LAppDefine.PriorityIdle);
-      }
-    } else {
-      motionUpdated = this._motionManager.updateMotion(
-        this._model,
-        deltaTimeSeconds
-      ); // モーションを更新
+    if (finished && phase === 'idle') {
+      const idle = this.idleMotions.next();
+      if (idle) this.startMotion(idle.group, idle.index, LAppDefine.PriorityIdle);
     }
+    // Evaluate a newly started idle immediately so blink never takes over for one frame.
+    const motionUpdated = this._motionManager.updateMotion(this._model, deltaTimeSeconds);
     this._model.saveParameters(); // 状態を保存
     //--------------------------------------------------------------------------
 
@@ -560,7 +552,20 @@ export class LAppModel extends CubismUserModel {
     }
 
     if (this._expressionManager != null) {
-      this._expressionManager.updateMotion(this._model, deltaTimeSeconds); // 表情でパラメータ更新（相対変化）
+      // Blend against this frame's moving pose, before drag, physics and lip sync.
+      const values = this._model.getModel().parameters.values;
+      const weight = gesture.expressionWeight;
+      if (weight < 1) {
+        this.expressionBase ??= new Float32Array(values.length);
+        this.expressionBase.set(values);
+      }
+      this._expressionManager.updateMotion(this._model, deltaTimeSeconds);
+      if (weight < 1 && this.expressionBase) {
+        for (let i = 0; i < values.length; i++) {
+          const base = this.expressionBase[i];
+          values[i] = base + (values[i] - base) * weight;
+        }
+      }
     }
 
     // ドラッグによる変化
@@ -811,6 +816,7 @@ export class LAppModel extends CubismUserModel {
   }
 
   readonly feedback = new Feedback();
+  private expressionBase?: Float32Array;
   gestureFinished() { return this._motionManager.isFinished(); }
   stopGesture() { this._motionManager.stopAllMotions(); }
   stopTouchExpression() { this._expressionManager.stopAllMotions(); }

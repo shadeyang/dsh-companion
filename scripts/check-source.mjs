@@ -14,8 +14,9 @@ const screenshots = new Set([
   'docs/images/haru-chat.gif',
   'docs/images/caption-3.7.5.gif',
   'docs/images/storage-3.7.5.gif',
-  'docs/images/history-3.7.8.png',
-  'docs/images/history-search-3.7.8.png',
+  'docs/images/history-greetings-3.8.9.png',
+  'docs/images/history-search-3.8.9.png',
+  'docs/images/history-search-3.8.9.gif',
   'docs/images/character-manager-3.8.4.png',
 ])
 const failures = []

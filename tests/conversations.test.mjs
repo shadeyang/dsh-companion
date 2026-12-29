@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import * as zlib from 'node:zlib'
 import { speakerSnapshot } from '../plugin/peer.mjs'
 import { Dialogue } from '../plugin/agent.mjs'
-import { conversations, turns } from '../portable/conversations.mjs'
+import { conversations, HistoryIndex, turns } from '../portable/conversations.mjs'
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'test-history-'))
@@ -177,7 +177,12 @@ test('tray opens the history browser without changing mode and keeps settings gr
   const group = (list, name) => list.find((item) => item.label === name).submenu
   const voice = voiceMenu(items)
   assert.deepEqual(labels(voice), [
-    '停止本轮朗读', '仅文字', '临时静音', '音色与播放', '语音输入与声纹', '主动问候',
+    '停止本轮朗读',
+    '仅文字',
+    '临时静音',
+    '音色与播放',
+    '语音输入与声纹',
+    '主动问候',
   ])
   const playback = group(voice, '音色与播放')
   assert.deepEqual(labels(playback), ['播报音色', '试听当前音色', '朗读音量', '朗读语速'])
@@ -185,7 +190,10 @@ test('tray opens the history browser without changing mode and keeps settings gr
   assert.deepEqual(labels(input), ['全双工语音打断', '声纹与称呼…', '系统设置 · 麦克风…'])
   const greetings = group(voice, '主动问候')
   assert.deepEqual(labels(greetings).slice(0, 4), [
-    '允许主动问候', '也向成员和访客问候（仅公共话题）', '问候记录 · 等待服务', '设置天气城市…',
+    '允许主动问候',
+    '也向成员和访客问候（仅公共话题）',
+    '问候记录 · 等待服务',
+    '设置天气城市…',
   ])
   assert.equal(playback[1].enabled, true)
   playback[1].click()
@@ -236,4 +244,192 @@ test('record only the resolved identity and the selection method, never biometri
       { ...display, role, method },
     )
   }
+})
+
+test('history pages search the full scope and limit copies to matching turns in one thread', async (t) => {
+  const { root, history, sessions } = fixture(t)
+  const index = new HistoryIndex(root, sessions)
+  const id = randomUUID()
+  const date = new Date(2026, 11, 23, 12).getTime()
+  const save = (id, messages) => {
+    const uid = 'session-' + id
+    writeFileSync(join(history, uid + '.json'), JSON.stringify({ uid, messages }))
+  }
+  const rows = []
+  for (let i = 0; i < 42; i++) {
+    const hit = [2, 41].includes(i)
+    rows.push(
+      {
+        role: 'human',
+        content: 'Question ' + i,
+        timestamp: date + i * 1000,
+        model: 'Flash',
+        provider: 'DS',
+        inputKind: 'voice',
+        speakerInfo: { role: hit ? 'member' : 'visitor', method: 'voiceprint' },
+      },
+      { role: 'ai', content: 'Answer ' + i, timestamp: date + i * 1000 + 100 },
+    )
+  }
+  rows.push({
+    role: 'ai',
+    content: 'more\r\n![x](https://example.invalid/x)',
+    timestamp: date + 41900,
+  })
+  save(id, rows)
+  for (let i = 0; i < 30; i++) {
+    save(randomUUID(), [
+      { role: 'human', content: 'later', timestamp: date + 60000, model: 'other' },
+    ])
+  }
+  await index.load()
+  const first = index.list()
+  assert.equal(first.pages, 2)
+  assert.equal(first.items.length, 30)
+  assert(!first.items.some((r) => r.id === id))
+  assert.equal(index.list({ preferred: id }).page, 1)
+  const filter = {
+    query: 'ANSWER',
+    day: '2026-12-23',
+    model: 'DS / Flash',
+    role: 'member',
+    kind: 'voice',
+  }
+  const found = index.list({ filter })
+  assert.equal(found.count, 2)
+  assert.equal(found.items[0].id, id)
+  assert(!JSON.stringify(found).includes('Answer'))
+  const request = { ...found.items[0], filter }
+  assert.deepEqual(index.body(request).hits, [2, 41])
+  assert.equal(index.body(request).rows.length, 20)
+  const last = index.body({ ...request, turn: 41 })
+  assert.equal(last.offset, 40)
+  assert.deepEqual(
+    last.rows[1].replies.map((r) => r.at),
+    [date + 41100, date + 41900],
+  )
+  const single = { ...request, turn: 41 }
+  assert.equal(index.copy({ ...single, part: 'input' }), 'Question 41')
+  assert.equal(index.copy({ ...single, part: 'reply', reply: 0 }), 'Answer 41')
+  assert.equal(index.copy({ ...single, part: 'reply', reply: 1 }), rows.at(-1).content)
+  assert.throws(() => index.copy({ ...single, part: 'reply', reply: 2 }), /HISTORY_REPLY/)
+  assert.throws(() => index.copy({ ...request, turn: -1 }), /HISTORY_TURN/)
+  assert.match(index.copy(single), /^输入\nQuestion 41[\s\S]*Answer 41[\s\S]*more/)
+  const copy = index.copy({ ...request, onlyMatches: true })
+  assert.match(copy, /Answer 2[\s\S]*Answer 41[\s\S]*more/)
+  assert.doesNotMatch(copy, /Question 0|Answer 40/)
+  assert.throws(
+    () => index.copy({ ...request, filter: { query: 'absent' }, onlyMatches: true }),
+    /NO_MATCHES/,
+  )
+  assert.match(index.copy(request), /Question 0[\s\S]*Answer 40/)
+  assert.match(index.markdown(request), /## 第 42 轮[\s\S]*\n    !\[x\]/)
+})
+
+test('saves only replace the named live session and reject stale reads and unsafe files', async (t) => {
+  const { root, history, sessions } = fixture(t)
+  const index = new HistoryIndex(root, sessions)
+  rmSync(history, { recursive: true })
+  await index.load()
+  assert.equal(index.list().total, 0)
+  mkdirSync(history)
+  const uid = 'session-' + randomUUID(),
+    other = 'session-' + randomUUID()
+  function save(uid, content, ext = '') {
+    writeFileSync(
+      join(history, uid + '.json' + ext),
+      JSON.stringify({ uid, messages: [{ role: 'human', content }] }),
+    )
+  }
+  save(uid, 'initial')
+  save(other, 'unchanged')
+  save(uid, 'archive', '.archived')
+  assert.equal(await index.saved('../' + uid), false)
+  await index.saved(uid)
+  await index.saved(other)
+  const request = index.list({ filter: { query: 'initial' } }).items[0]
+  save(uid, 'edited')
+  save(other, 'external')
+  await index.saved(uid)
+  assert.throws(() => index.body(request), /HISTORY_CHANGED/)
+  assert.throws(() => index.copy(request), /HISTORY_CHANGED/)
+  assert.throws(() => index.markdown(request), /HISTORY_CHANGED/)
+  assert.equal(index.list({ filter: { query: 'unchanged' } }).total, 1)
+  assert.equal(index.list({ filter: { query: 'initial' } }).total, 0)
+  assert.equal(index.list({ filter: { query: 'edited' } }).total, 1)
+  await index.load(true)
+  assert.equal(await index.saved(uid), false)
+  assert.equal(index.list().items[0].title, 'archive')
+  writeFileSync(join(history, uid + '.json'), '{')
+  const source = join(root, 'external.json')
+  writeFileSync(
+    source,
+    JSON.stringify({ uid: other, messages: [{ role: 'human', content: 'outside' }] }),
+  )
+  rmSync(join(history, other + '.json'))
+  symlinkSync(source, join(history, other + '.json'))
+  await index.load()
+  assert.equal(index.list().skipped, 2)
+  assert.equal(index.list().total, 0)
+})
+
+test('active history combines only delivered greetings and keeps time-only entries distinct', async (t) => {
+  const { root, history, sessions } = fixture(t)
+  mkdirSync(history, { recursive: true })
+  const path = join(root, 'run/proactive-state.json')
+  const at = new Date(2026, 11, 29, 9, 11, 57).getTime()
+  const state = {
+    log: [
+      { at, reason: '空闲问候已送达' },
+      { at, reason: '空闲问候已送达' },
+      { at: at + 1000, reason: '未收到送达确认' },
+      { at: at + 2000, reason: '内容重复或未通过筛选' },
+      { at: at + 3000, reason: '定时问候已送达' },
+      { at: -1, reason: '定时问候已送达' },
+    ],
+    recent: [
+      { time: at - 86400000, text: '昨天的问候' },
+      { time: at + 3000, text: '今天早安', topic: 'private', subjects: ['private'] },
+    ],
+    context: { time: at, text: 'private' },
+  }
+  writeFileSync(path, JSON.stringify(state))
+  const index = new HistoryIndex(root, sessions)
+  await index.load()
+  const filter = { kind: 'proactive' }
+  const list = index.list({ filter })
+  assert.equal(list.count, 3)
+  assert.equal(list.total, 1)
+  const [request] = list.items
+  assert.equal(request.title, '已送达的主动问候')
+  assert.equal(index.list({ filter: { ...filter, day: '2026-12-29' } }).count, 2)
+  assert.equal(index.list({ filter: { ...filter, role: 'owner' } }).count, 0)
+  assert.equal(index.list({ filter: { ...filter, query: 'private' } }).count, 0)
+  assert.equal(index.list({ filter: { kind: 'text' } }).count, 0)
+  const body = index.body(request)
+  assert.deepEqual(
+    body.rows.map((r) => r.replies[0].content),
+    ['今天早安', '', '昨天的问候'],
+  )
+  assert.equal(index.copy({ ...request, turn: 1 }), '2026-12-29 09:11:57')
+  assert.equal(
+    index.copy({ ...request, onlyMatches: true, filter: { query: '早安' } }),
+    '2026-12-29 09:12:00\n今天早安',
+  )
+  assert.doesNotMatch(
+    JSON.stringify([list, body, index.markdown(request), index.copy(request)]),
+    /private|未收到|未通过筛选/,
+  )
+  assert.doesNotMatch(index.markdown(request), /未记录|输入|回复/)
+  assert.equal(await index.saved('greetings'), false)
+  writeFileSync(path, '{}')
+  assert.equal(await index.saved('greetings'), true)
+  assert.throws(() => index.copy(request), /HISTORY_CHANGED/)
+  writeFileSync(path, JSON.stringify(state))
+  await index.load(true)
+  assert.equal(await index.saved('greetings'), false)
+  assert.equal(index.list().count, 0)
+  writeFileSync(path, '{')
+  await index.load()
+  assert.equal(index.list().skipped, 1)
 })

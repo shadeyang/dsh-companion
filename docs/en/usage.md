@@ -10,23 +10,40 @@ Right-click the pet to toggle the microphone, interrupt, pick a model, toggle th
 
 ## Menu bar and conversation history
 
-Choose **查询对话历史…** in the menu bar. Sessions appear in order of latest activity. Select one to read its turns in chronological order. Each new turn records the speaker’s role, name or preferred address and how the speaker was selected, such as a voice match, a manual selection or following the last voice. Older entries with no identity data show 身份未记录. Companion never infers past identities from current profiles.
-
-Use ⌘F to search messages, names or aliases. Filter by local date, input method, role, provider and model, or archive status. Use ↑ and ↓ to switch sessions and ‹ and › to move between matching turns while keeping the surrounding conversation visible. Choose 复制本轮 to copy a turn, 复制会话 to copy the whole session, or 刷新 to load new conversations.
-
-Drag **字号** in the lower right to resize the list and conversation as you read. Body text defaults to **13px** and ranges from **10 to 20px** in 1px steps. Your choice persists locally across restarts. Choose 默认 to restore 13px. The toolbar’s 重置 button only resets the filters.
-
-![Searching for 湖边 matches two of three turns. The second match is selected at 16px.](../images/history-search-3.7.8.png)
-
-In this example, searching for 湖边 (“lakeside”) returns two matches in a three-turn session. The sidebar shows **2 / 3** and the upper right shows **2 / 2** for the second match. A voice match identified 小林 in the second turn. The typed follow-up used that last voice selection.
-
-**Check what you copy before sharing.** 复制会话 copies the entire session, including turns outside the filter. Use 复制本轮 to copy just one question and reply.
-
-Input time is when the pet received the text or accepted a transcript. Reply time is when the answer was complete. For older entries, Companion checks matching local DSH events for timing and model information. Missing information appears as 未记录. Search stays on the device. Anyone using the same macOS account can view different speakers’ local conversations. Group sharing controls what the model may recall.
-
 桌宠与窗口 groups character, window, mouse and zoom controls, and 角色管理… opens the character window. 语音与主动交流 includes voices, speakers, microphone and greetings. Find group sharing under 分身与记忆 and tool approvals under DSH 权限. 资源与更新 manages downloads and storage. 管理对话服务 includes service controls and logs.
 
-Expressions can change several times within a reply as the tone changes, using the active character’s supported reactions. Tags stay out of speech and captions. Notifications appear above the character and below the chat panel.
+Choose **查询对话历史…** in the menu bar. Sessions appear in order of latest activity. Select one to read its turns in chronological order. Each new turn records the speaker’s role, name or preferred address and how the speaker was selected, such as a voice match, a manual selection or following the last voice. Older entries with no identity data show 身份未记录. Companion never infers past identities from current profiles.
+
+Use ⌘F to search messages, names or aliases. Filter by local date, input method, role, provider and model, or archive status. The session list and conversation have separate page controls. Search covers every page in the selected archive scope. Use ↑ and ↓ to switch sessions and ‹ and › to jump between matching turns.
+
+![The first and third turns contain 湖边. A blue line marks the selected third turn.](../images/history-search-3.8.9.png)
+
+In this fictional example, **2 / 3** in the sidebar means two of the three turns contain 湖边 (lakeside). **2 / 2** above the conversation means you are on the second match, which is the third turn.
+
+### Copy and export
+
+| What to share | Which control to use |
+| --- | --- |
+| One message | Choose 复制输入 for the input or 复制回复 for a reply. |
+| One exchange | Choose 复制本轮 for the input and its replies. |
+| Matching turns in the selected session | 复制命中轮次 includes matches on every page. In the example, it copies only the first and third turns. |
+| The full session | Choose 复制整段会话 or 导出整段 Markdown. **Check before sharing.** Both include turns outside the filter. |
+
+### Find delivered greetings
+
+Keep 未归档 selected and change 全部方式 to 主动问候. Recent greetings appear newest first. Filter by date or search the available text. Choose 复制问候 to copy one greeting. The toolbar lets you copy matching greetings, copy all greetings or export them as Markdown.
+
+![Four delivered greetings appear. The newest three include text and the oldest shows only its delivery time.](../images/history-greetings-3.8.9.png)
+
+**Why do some entries show only a time?** Companion keeps the last 10 personal greeting texts and the last 12 scheduling results on this device. History matches them by timestamp and shows only confirmed deliveries. In the example, the oldest entry still has a delivery record but no saved text. The list cannot tell you whether an older greeting was delivered once its record expires.
+
+### Refresh and reading preferences
+
+When a new turn is saved, the unarchived list updates automatically and keeps your filters, selected session and reading position. Choose 刷新 to reread the records in the selected archive scope.
+
+Drag **字号** in the lower right to resize the list and conversation. Text defaults to **13px** and ranges from **10 to 20px** in 1px steps. Your choice persists locally across restarts. Choose 默认 to restore 13px. The toolbar’s 重置 button only resets the filters.
+
+History is read-only. Input time is when the pet received the text or accepted a transcript. Reply time is when the answer was complete. For older entries, Companion checks matching local DSH events for timing and model information. Missing information appears as 未记录. Search stays on the device. Anyone using the same macOS account can view different speakers’ local conversations. Group sharing controls what the model may recall.
 
 ## Send your first message
 
@@ -34,6 +51,8 @@ Expressions can change several times within a reply as the tone changes, using t
 2. Choose 本人 (myself) as the speaker. Try “Plan a Saturday afternoon with a walk and some reading.” Press Enter to send or Shift + Enter for a newline. The panel shows the received message above the reply.
 3. Choose **窗口模式 · 查看历史** (window mode and history) or open the matching session in the **DSH Companion** workspace in DSH. Ask “Can we swap reading for music?” in that session to check continuity.
 4. Choose 桌宠模式 to return to the floating character. When the panel hides the current exchange, you can still find it in history.
+
+Expressions can change several times within a reply as the tone changes, using the active character’s supported reactions. Tags stay out of speech and captions. Notifications appear above the character and below the chat panel.
 
 Both text inputs clear the sent draft once the local service accepts it. Pressing Enter again while waiting won’t send duplicates. New edits stay in the input. If the message was rejected, fix the problem and retry. If the connection drops after sending or five seconds pass without confirmation, the task may already have started. Check the conversation before retrying. Companion never resends automatically.
 
@@ -154,7 +173,7 @@ Chat can pair expressions with gestures at each phrase, with no per-reply limit.
 
 ### Customize click responses and chat gestures
 
-Select an installed appearance in the character window. Enable 显示区域 to see where to click. Hover over a region to see its source, then click to try the response without switching pets. The app estimates head and body regions when needed.
+Select an installed appearance in the character window. Enable 显示区域 to see where to click. Hover over a region to see its source, then click to try the response without switching pets. In both the preview and the desktop pet, temporary expressions fade out and the idle motion resumes as the gesture ends. The app estimates head and body regions when needed.
 
 Open 区域与动作, select a body part, click 框选 and drag a rectangle. Choose a motion, try it with 试播 and click the region to check the result. Select a chat intent to assign a gesture to it. Click 保存 to apply. To reset, clear the marking, select 自动匹配 and save. Only regions and motion bindings belong to the appearance. Personality, memory and voice are shared.
 

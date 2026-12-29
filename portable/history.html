@@ -301,6 +301,62 @@
     .thread-head .line {
       flex-wrap: nowrap;
     }
+    .actions,
+    #pages {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: var(--sub);
+    }
+    .actions {
+      margin-top: 10px;
+    }
+    .actions .pager {
+      margin-left: auto;
+    }
+    .pager {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    #pages {
+      justify-content: center;
+      padding: 7px;
+      border-top: 1px solid var(--line);
+    }
+    #pages:empty {
+      display: none;
+    }
+    .pager button,
+    .tools button,
+    #pages button {
+      height: 26px;
+      padding: 0 7px;
+    }
+    .row .copy {
+      margin-left: auto;
+      color: var(--sub);
+      height: 22px;
+      border: 0;
+    }
+    .tools {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .row .copy,
+    .info .copy {
+      background: transparent;
+    }
+    .row .copy:hover,
+    .info .copy:hover {
+      background: var(--hover);
+    }
+    .thread-body,
+    #list {
+      overflow-anchor: none;
+    }
     .thread-head .meta {
       margin-top: 6px;
       min-width: 0;
@@ -474,10 +530,12 @@
           <option value="owner">本人</option>
           <option value="member">已登记成员</option>
           <option value="visitor">访客</option>
+          <option value="pet">桌宠</option>
           <option value="missing">未记录</option>
         </select>
       </div>
       <div id="list"></div>
+      <div id="pages"></div>
     </aside>
     <article id="detail"><div class="empty">正在读取本机记录…</div></article>
   </main>
@@ -520,7 +578,6 @@
     }
     $('font-size').oninput = (e) => fontSize(e.target.value)
     $('font-default').onclick = () => fontSize(13)
-    const kind = { voice: '语音', text: '文字', proactive: '主动问候', '': '未记录' }
     const pad = (v) => String(v).padStart(2, '0')
     function date(ms) {
       if (!ms) return ''
@@ -536,15 +593,17 @@
       if (text) n.textContent = text
       return n
     }
-    const label = (r) =>
-      r.model ? [r.provider, r.model].filter(Boolean).join(' / ') : '模型未记录'
-    let rows = [],
-      hits = [],
-      idx = -1,
-      query = '',
-      limit = 0
+    const api = window.historyPanel
     const detail = $('detail'),
       list = $('list')
+    let result,
+      selected,
+      filter,
+      visible,
+      query = '',
+      generation = 0,
+      loadingList = false,
+      timer
     function text(node, value) {
       if (!query) {
         node.textContent = value
@@ -559,253 +618,331 @@
       node.append(value.slice(pos))
       return node
     }
-    const roles = { owner: '本人', member: '已登记成员', visitor: '访客' }
-    const methods = {
-      voiceprint: '声纹识别',
-      unmatched: '声纹未匹配',
-      unenrolled: '未登记声纹',
-      unavailable: '声纹服务不可用',
-      auto: '自动跟随最近语音',
-      'auto-empty': '自动 · 暂无语音',
-      'auto-guest': '自动 · 最近语音未识别',
-      default: '默认本人',
-      fixed: '指定身份',
-      expired: '指定身份已失效',
+    function button(label, click, cls = '') {
+      const b = el('button', cls, label)
+      b.onclick = click
+      return b
     }
-    const timestamp = (r) => r.start || r.end
-    const role = (r) => roles[r.speaker?.role] || (r.kind === 'proactive' ? '桌宠' : '身份未记录')
-    function who(r) {
-      const s = r.speaker
-      if (!s) return role(r)
-      const name = [...new Set([s.name, s.alias].filter(Boolean))].join(' / ')
-      return [role(r), name].filter(Boolean).join(' · ')
+
+    function action(label, perform, exporting = false) {
+      const b = button(
+        label,
+        async () => {
+          b.disabled = true
+          try {
+            if (exporting) {
+              if (await perform()) b.textContent = '已导出'
+            } else {
+              await perform()
+              b.textContent = '已复制'
+            }
+          } catch {
+            b.textContent = exporting ? '导出失败' : '复制失败'
+          } finally {
+            b.disabled = false
+            setTimeout(() => (b.textContent = label), 1500)
+          }
+        },
+        'copy',
+      )
+      return b
     }
-    function how(r) {
-      const method = methods[r.speaker?.method]
-      if (!r.kind && !method) return '输入方式未记录'
-      return [kind[r.kind], method].filter(Boolean).join(' · ')
-    }
-    const summary = (thread) => [...new Set(thread.turns.map(who))].join('、')
-    const titleOf = (thread) => thread.turns.find((r) => r.input)?.input || '未记录输入'
-    const compact = (value) => value.replace(/\s+/g, ' ').trim().slice(0, 110)
-    function group(rows) {
-      const map = new Map()
-      for (const row of rows) {
-        let thread = map.get(row.session)
-        if (!thread) {
-          thread = { id: row.session, turns: [], latest: 0 }
-          map.set(row.session, thread)
+
+    function turn(r, index, request) {
+      const copy = (part, reply) => api.copy({ ...request, turn: index, part, reply })
+      const section = el('section', 'turn')
+      section.dataset.turn = index
+      const info = el('div', 'info')
+      const start = date(r.start || r.end)
+      if (request.id === 'greetings') {
+        const content = r.replies[0].content
+        info.append(el('time', 'turn-date', start + ' ' + clock(r.start)))
+        section.append(info)
+        if (content) {
+          info.append(action('复制问候', () => copy('reply', 0)))
+          section.append(text(el('div', 'content'), content))
         }
-        thread.turns.push(row)
-        thread.latest = Math.max(thread.latest, row.end, row.start)
+        return section
       }
-      for (const thread of map.values()) thread.turns.sort((a, b) => timestamp(a) - timestamp(b))
-      return [...map.values()].sort((a, b) => b.latest - a.latest)
-    }
-    let threads = [],
-      matching = false
-    function copyButton(label, values) {
-      const button = el('button', 'copy', label)
-      button.onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(
-            values.map((r) => '输入\n' + r.input + '\n\n回复\n' + r.output).join('\n\n'),
+      info.append(
+        el('span', 'turn-date', start || '日期未记录'),
+        el('span', 'tag', r.how),
+        el('span', 'tag model', r.label),
+        action('复制本轮', () => copy('turn')),
+      )
+      section.append(info)
+      function message(name, at, value, replyIndex) {
+        const reply = replyIndex !== undefined
+        const line = el('div', 'row')
+        line.append(
+          el('i', 'dot' + (reply ? ' out' : '')),
+          text(el('span', ''), name),
+          el('time', '', (at && date(at) !== start ? date(at) + ' ' : '') + clock(at)),
+        )
+        if (value)
+          line.append(
+            action(reply ? '复制回复' : '复制输入', () =>
+              copy(reply ? 'reply' : 'input', replyIndex),
+            ),
           )
-          button.textContent = '已复制'
-        } catch {
-          button.textContent = '请手动复制'
-        }
-        setTimeout(() => (button.textContent = label), 1500)
+        section.append(line, text(el('div', 'content'), value || '未记录'))
       }
-      return button
+      message(r.who, r.start, r.input)
+      r.replies.forEach((reply, i) => message('回复', reply.at, reply.content, i))
+      return section
     }
-    function select(i, scroll = false) {
-      if (i < 0 || i >= hits.length) return
-      while (i >= limit) more()
-      list.children[idx]?.classList.remove('active')
-      idx = i
-      const button = list.children[i]
-      button.classList.add('active')
-      if (scroll) button.scrollIntoView({ block: 'nearest' })
-      const thread = hits[i]
-      const firstDay = date(timestamp(thread.turns[0])),
-        lastDay = date(thread.latest)
+
+    function renderBody(thread, request, data, jump, preserve) {
+      const { offset, rows, hits } = data
+      const previous = detail.querySelector('.thread-body')
+      const scroll = preserve ? previous?.scrollTop || 0 : 0
       const header = el('div', 'thread-head'),
-        head = el('div', 'line'),
-        tools = el('div', 'tools')
-      const h = el('h2', '', compact(titleOf(thread)))
-      h.title = compact(titleOf(thread))
-      head.append(h, tools)
+        head = el('div', 'line')
+      const title = el('h2', '', thread.title)
+      title.title = thread.title
+      const tools = el('div', 'tools')
+      const greetings = thread.id === 'greetings'
+      const unit = greetings ? ' 条' : ' 轮'
+      if (hits)
+        tools.append(
+          action(greetings ? '复制命中问候' : '复制命中轮次', () =>
+            api.copy({ ...request, onlyMatches: true }),
+          ),
+        )
+      tools.append(
+        action(greetings ? '复制全部问候' : '复制整段会话', () => api.copy(request)),
+        action(
+          greetings ? '导出问候 Markdown' : '导出整段 Markdown',
+          () => api.exportMarkdown(request),
+          true,
+        ),
+      )
+      head.append(title, tools)
       const meta = el('div', 'meta')
-      const dates =
-        firstDay === lastDay ? firstDay : [firstDay, lastDay].filter(Boolean).join(' 至 ')
+      const dates = [...new Set([date(thread.first), date(thread.latest)].filter(Boolean))].join(
+        ' 至 ',
+      )
       const shortId = el('span', '', '会话 ' + thread.id.slice(-8))
       shortId.title = thread.id
       meta.append(
-        el(
-          'span',
-          '',
-          [dates, thread.turns.length + ' 轮', summary(thread)].filter(Boolean).join(' · '),
-        ),
-        shortId,
+        el('span', '', [dates, thread.total + unit, thread.names].filter(Boolean).join(' · ')),
       )
+      if (!greetings) meta.append(shortId)
       header.append(head, meta)
       const body = el('div', 'thread-body')
-      detail.replaceChildren(header, body)
-      const anchors = []
-      let current = 0
-      for (const r of thread.turns) {
-        const section = el('section', 'turn')
-        const matched = matching && thread.matches.has(r)
-        if (matched) anchors.push(section)
-        const info = el('div', 'info')
-        const start = date(timestamp(r))
-        info.append(
-          el('span', 'turn-date', start || '日期未记录'),
-          el('span', 'tag', how(r)),
-          el('span', 'tag model', label(r)),
-          copyButton('复制本轮', [r]),
-        )
-        section.append(info)
-        for (const [name, at, value, style] of [
-          [who(r), r.start, r.input, ''],
-          ['回复', r.end, r.output, 'out'],
-        ]) {
-          const line = el('div', 'row')
-          line.append(
-            el('i', 'dot ' + style),
-            text(el('span', ''), name),
-            el('time', '', (at && date(at) !== start ? date(at) + ' ' : '') + clock(at)),
-          )
-          section.append(line, text(el('div', 'content'), value || '未记录'))
+      rows.forEach((r, i) => body.append(turn(r, offset + i, request)))
+      const actions = el('div', 'actions')
+      const end = offset + rows.length
+      const target = jump ?? (preserve ? visible?.current : undefined)
+      const current = hits?.includes(target) ? target : hits?.find((i) => i >= offset && i < end)
+      visible = { offset, current, revision: request.revision, filter: request.filter }
+      if (hits?.length) {
+        const position = hits.indexOf(current)
+        const move = (delta) => {
+          const hit =
+            delta > 0
+              ? (hits.find((i) => i > (current ?? offset - 1)) ?? hits[0])
+              : (hits.findLast((i) => i < (current ?? offset)) ?? hits.at(-1))
+          show(thread, { jump: hit })
         }
-        body.append(section)
-      }
-      tools.append(copyButton('复制会话', thread.turns))
-      body.scrollTop = 0
-      if (anchors.length) {
-        const prev = el('button', 'step', '‹'),
-          next = el('button', 'step', '›'),
-          status = el('span', 'match-count')
-        prev.title = '上一处匹配'
-        next.title = '下一处匹配'
+        const prev = button('‹', () => move(-1), 'step')
+        const next = button('›', () => move(1), 'step')
+        prev.title = greetings ? '上一条匹配' : '上一轮匹配'
+        next.title = greetings ? '下一条匹配' : '下一轮匹配'
         prev.setAttribute('aria-label', prev.title)
         next.setAttribute('aria-label', next.title)
-        function jump(delta) {
-          anchors[current].classList.remove('found')
-          current = (current + delta + anchors.length) % anchors.length
-          const section = anchors[current]
-          section.classList.add('found')
-          status.textContent = current + 1 + ' / ' + anchors.length
-          const target = section.querySelector('mark') || section
-          const offset = target.getBoundingClientRect().top - body.getBoundingClientRect().top
-          body.scrollTop += offset - (target === section ? 0 : 80)
-        }
-        prev.onclick = () => jump(-1)
-        next.onclick = () => jump(1)
-        tools.prepend(prev, status, next)
-        prev.disabled = next.disabled = anchors.length === 1
-        jump(0)
+        prev.disabled = next.disabled =
+          hits.length === 1 && current >= offset && current < offset + rows.length
+        actions.append(
+          el('span', '', greetings ? '匹配问候' : '匹配轮次'),
+          prev,
+          el('span', 'match-count', (position < 0 ? '–' : position + 1) + ' / ' + hits.length),
+          next,
+        )
+      }
+      if (offset || end < thread.total) {
+        const pager = el('div', 'pager')
+        const back = button('上一页', () => show(thread, { turn: offset - 1 }))
+        const next = button('下一页', () => show(thread, { turn: end }))
+        back.disabled = !offset
+        next.disabled = end >= thread.total
+        pager.append(
+          back,
+          el('span', '', offset + 1 + '–' + end + ' / ' + thread.total + unit),
+          next,
+        )
+        actions.append(pager)
+      }
+      if (actions.childElementCount) header.append(actions)
+      detail.replaceChildren(header, body)
+      const section = body.children[current - offset]
+      if (hits && section) section.classList.add('found')
+      if (preserve) body.scrollTop = scroll
+      else if (hits && section) {
+        const target = section.querySelector('mark') || section
+        body.scrollTop =
+          target.getBoundingClientRect().top -
+          body.getBoundingClientRect().top -
+          (target === section ? 0 : 80)
       }
     }
-    function more() {
-      const end = Math.min(hits.length, limit + 60)
-      for (; limit < end; limit++) {
-        const i = limit,
-          thread = hits[i],
-          b = el('button', 'item'),
-          t = thread.latest
+
+    function failure(token) {
+      if (token !== generation) return
+      $('note').textContent = '记录已变更或无法读取，请刷新后重试'
+      $('count').textContent = '读取失败'
+    }
+
+    async function show(thread, { jump, turn, preserve = false, scroll = false } = {}) {
+      if (!thread || loadingList) return
+      // A save in another conversation replaces the list but keeps this header.
+      const index = result.items.findIndex((item) => item.revision === thread.revision)
+      if (index < 0) return
+      thread = result.items[index]
+      const token = ++generation
+      const request = { id: thread.id, revision: thread.revision, filter }
+      const active = list.children[index]
+      list.querySelector('.active')?.classList.remove('active')
+      active.classList.add('active')
+      if (scroll) active.scrollIntoView({ block: 'nearest' })
+      const same = thread.id === selected?.id
+      selected = thread
+      if (!same) {
+        visible = null
+        detail.replaceChildren(el('div', 'empty', '正在读取…'))
+      }
+      try {
+        const data = await api.body({
+          ...request,
+          turn: jump ?? turn ?? (preserve ? visible?.offset : undefined),
+        })
+        if (token !== generation) return
+        renderBody(thread, request, data, jump, preserve)
+      } catch {
+        failure(token)
+      }
+    }
+
+    function renderList(preserve) {
+      const anchor =
+        preserve &&
+        [...list.children].find(
+          (n) => n.getBoundingClientRect().bottom > list.getBoundingClientRect().top,
+        )
+      const top = anchor && anchor.getBoundingClientRect().top
+      list.replaceChildren()
+      for (const thread of result.items) {
+        const b = button('', () => show(thread), 'item')
+        b.dataset.id = thread.id
+        const t = thread.latest
         const stamp = el('div', 'meta')
         stamp.append(
           el('span', '', t ? date(t) + '  ' + clock(t).slice(0, 5) : '时间未记录'),
           el(
             'span',
             '',
-            (matching ? thread.matches.size + ' / ' : '') + thread.turns.length + ' 轮',
+            (thread.matched ? thread.matched + ' / ' : '') +
+              thread.total +
+              (thread.id === 'greetings' ? ' 条' : ' 轮'),
           ),
         )
-        const names = el('span', 'preview', summary(thread))
+        const names = el('span', 'preview', thread.names)
         names.title = names.textContent
-        b.append(stamp, text(el('strong', ''), compact(titleOf(thread))), names)
-        b.onclick = () => select(i)
+        b.append(stamp, text(el('strong', ''), thread.title), names)
         list.append(b)
       }
-    }
-    function filter() {
-      const active = hits[idx]?.id
-      query = $('search').value.trim()
-      const k = $('kind').value,
-        d = $('day').value,
-        m = $('model').value,
-        roleFilter = $('role').value
-      matching = !!(query || k !== 'all' || d || m || roleFilter)
-      const needle = query.toLowerCase()
-      const accepts = (r) =>
-        (k === 'all' || r.kind === k) &&
-        (!roleFilter || (r.speaker?.role || 'missing') === roleFilter) &&
-        (!d || date(timestamp(r)) === d) &&
-        (!m || label(r) === m) &&
-        (!query ||
-          [r.input, r.output, who(r), how(r)].some((x) => x.toLowerCase().includes(needle)))
-      hits = []
-      let count = 0
-      for (const thread of threads) {
-        const matches = new Set(thread.turns.filter(accepts))
-        if (!matches.size) continue
-        count += matches.size
-        hits.push({ ...thread, matches })
+      const pages = $('pages')
+      pages.replaceChildren()
+      if (result.pages > 1) {
+        const prev = button('上一页', () => refresh({ page: result.page - 1 }))
+        const next = button('下一页', () => refresh({ page: result.page + 1 }))
+        prev.disabled = !result.page
+        next.disabled = result.page + 1 === result.pages
+        pages.append(prev, el('span', '', result.page + 1 + ' / ' + result.pages), next)
       }
-      $('count').textContent = hits.length + ' 个会话 · ' + count + (matching ? ' 轮匹配' : ' 轮')
-      idx = -1
-      limit = 0
-      list.replaceChildren()
-      list.scrollTop = 0
-      more()
-      const preferred = hits.findIndex((t) => t.id === active)
-      if (hits.length) select(Math.max(0, preferred), preferred > 0)
-      else
-        detail.replaceChildren(
-          el('div', 'empty', rows.length ? '没有匹配的会话，试试重置筛选条件。' : '暂无对话记录'),
-        )
+      const restored = anchor && [...list.children].find((n) => n.dataset.id === anchor.dataset.id)
+      list.scrollTop = restored ? list.scrollTop + restored.getBoundingClientRect().top - top : 0
     }
-    function busy(v) {
-      for (const id of ['scope', 'refresh', 'reset']) $(id).disabled = v
+
+    async function refresh({ reload = false, preserve = false, page, last = false } = {}) {
+      clearTimeout(timer)
+      loadingList = true
+      const token = ++generation
+      const next = {
+        query: $('search').value.trim(),
+        kind: $('kind').value,
+        day: $('day').value,
+        model: $('model').value,
+        role: $('role').value,
+      }
+      preserve = preserve && JSON.stringify(next) === JSON.stringify(visible?.filter)
+      const preferred = page === undefined ? selected?.id : undefined
+      try {
+        const data = await api.list({
+          archived: $('scope').value === 'archived',
+          filter: next,
+          page: page ?? (preserve ? result?.page : 0),
+          preferred,
+          reload,
+        })
+        if (token !== generation) return
+        loadingList = false
+        query = next.query
+        filter = next
+        result = data
+        const model = $('model')
+        model.replaceChildren(new Option('全部模型', ''))
+        for (const key of data.models) model.add(new Option(key, key))
+        if (next.model && !data.models.includes(next.model))
+          model.add(new Option(next.model, next.model))
+        model.value = next.model
+        $('note').textContent = data.skipped
+          ? '已跳过 ' + data.skipped + ' 个不可读文件'
+          : '只读 · 仅查询本机桌宠记录 · 未记录的历史身份不作推测'
+        const filtered = query || next.kind !== 'all' || next.day || next.model || next.role
+        $('count').textContent =
+          next.kind === 'proactive'
+            ? data.count + ' 条问候匹配'
+            : data.total + ' 组 · ' + data.count + (filtered ? ' 条匹配' : ' 条记录')
+        renderList(preserve)
+        const thread = data.items.find((t) => t.id === preferred) || data.items.at(last ? -1 : 0)
+        if (!thread) {
+          selected = visible = null
+          detail.replaceChildren(
+            el(
+              'div',
+              'empty',
+              data.available ? '没有匹配的会话，试试重置筛选条件。' : '暂无对话记录',
+            ),
+          )
+          return
+        }
+        const keep = preserve && thread.id === selected?.id && !!visible
+        if (keep && thread.revision === visible.revision) {
+          selected = thread
+          list.children[data.items.indexOf(thread)].classList.add('active')
+          return
+        }
+        await show(thread, { preserve: keep, scroll: !keep })
+      } catch {
+        if (token === generation) loadingList = false
+        failure(token)
+      }
     }
-    function reload() {
-      busy(true)
-      $('count').textContent = '正在读取…'
-      location.href = 'companion://history/' + $('scope').value
+
+    $('search').oninput = (e) => {
+      clearTimeout(timer)
+      if (!e.isComposing) timer = setTimeout(() => refresh(), 180)
     }
-    window.receive = ({ rows: data, skipped }) => {
-      rows = data
-      threads = group(rows)
-      const m = $('model'),
-        prev = m.value
-      m.replaceChildren(new Option('全部模型', ''))
-      for (const key of [...new Set(rows.map(label))].sort()) m.add(new Option(key, key))
-      m.value = prev
-      m.selectedIndex = Math.max(m.selectedIndex, 0)
-      $('note').textContent =
-        skipped < 0
-          ? '无法读取本机记录，请稍后刷新'
-          : skipped
-            ? '已跳过 ' + skipped + ' 个不可读文件'
-            : '仅查询本机桌宠记录 · 未记录的历史身份不作推测'
-      busy(false)
-      filter()
-    }
-    busy(true)
-    for (const id of ['search', 'kind', 'day', 'model', 'role']) $(id).oninput = filter
+    for (const id of ['kind', 'day', 'model', 'role', 'scope']) $(id).onchange = () => refresh()
     $('reset').onclick = () => {
-      $('search').value = $('day').value = $('model').value = ''
+      $('search').value = $('day').value = $('model').value = $('role').value = ''
       $('kind').value = 'all'
-      $('role').value = ''
-      filter()
+      refresh()
     }
-    $('scope').onchange = $('refresh').onclick = reload
-    list.onscroll = () => {
-      if (list.scrollTop + list.clientHeight > list.scrollHeight - 180) more()
-    }
+    $('refresh').onclick = () => refresh({ reload: true, preserve: true })
+    api.onChange(() => refresh({ preserve: true }))
+    refresh()
     document.onkeydown = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
         e.preventDefault()
@@ -813,12 +950,17 @@
         $('search').focus()
       }
       if (
+        selected &&
         !e.isComposing &&
         ['ArrowDown', 'ArrowUp'].includes(e.key) &&
         !e.target.matches('select,input[type=date],input[type=range]')
       ) {
         e.preventDefault()
-        select(idx + (e.key === 'ArrowDown' ? 1 : -1), true)
+        const delta = e.key === 'ArrowDown' ? 1 : -1
+        const target = result.items[result.items.indexOf(selected) + delta]
+        if (target) show(target, { scroll: true })
+        else if (result.page + delta >= 0 && result.page + delta < result.pages)
+          refresh({ page: result.page + delta, last: delta < 0 })
       }
     }
   </script>

@@ -1,10 +1,17 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, clipboard, dialog } from 'electron';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { setCompanionLayer } from './window-layer';
-import { conversations } from '../../../portable/conversations.mjs';
+import { attachHistory } from '../../../portable/history-panel.mjs';
 
 let panel: BrowserWindow | undefined;
+
+let notify: ((uid: string) => Promise<void>) | undefined;
+
+export function historySaved(uid: string) {
+  if (panel && !panel.isDestroyed()) void notify?.(uid);
+}
 
 export async function openHistory() {
   if (panel && !panel.isDestroyed()) {
@@ -13,6 +20,7 @@ export async function openHistory() {
     panel.focus();
     return;
   }
+  const resources = join(process.resourcesPath, 'companion');
   const win = (panel = new BrowserWindow({
     title: '对话历史',
     width: 938,
@@ -22,43 +30,38 @@ export async function openHistory() {
     show: false,
     skipTaskbar: true,
     fullscreenable: false,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    webPreferences: {
+      preload: join(resources, 'history-preload.cjs'),
+      sandbox: true, contextIsolation: true, nodeIntegration: false,
+    },
   }));
   setCompanionLayer(win, 'panel');
   const page = win.webContents;
-  let loading = false;
-  async function load(archived = false) {
-    if (loading || win.isDestroyed()) return;
-    loading = true;
-    try {
-      const payload = await conversations(
-        process.env.COMPANION_ROOT!,
-        join(homedir(), '.dsh/sessions'),
-        archived,
-      ).catch(() => ({ rows: [], skipped: -1 }));
-      if (!win.isDestroyed())
-        await page.executeJavaScript('window.receive(' + JSON.stringify(payload) + ')');
-    } catch {
-      if (!win.isDestroyed()) win.close();
-    } finally {
-      loading = false;
-    }
-  }
+  notify = attachHistory(
+    page, process.env.COMPANION_ROOT!, join(homedir(), '.dsh/sessions'),
+    async (id: string, text: string) => {
+      const { canceled, filePath } = await dialog.showSaveDialog(win, {
+        title: id === 'greetings' ? '导出主动问候为 Markdown' : '导出整段会话为 Markdown',
+        defaultPath: id === 'greetings' ? '主动问候.md' : `对话-${id.slice(-8)}.md`,
+        filters: [{ name: 'Markdown', extensions: ['md'] }],
+      });
+      if (canceled || !filePath) return false;
+      await writeFile(filePath, text, { mode: 0o600 });
+      return true;
+    },
+    (text: string) => clipboard.writeText(text),
+  );
   page.setWindowOpenHandler(() => ({ action: 'deny' }));
-  page.on('will-navigate', (event, url) => {
-    event.preventDefault();
-    if (url === 'companion://history/active' || url === 'companion://history/archived')
-      void load(url.endsWith('/archived'));
-  });
+  page.on('will-navigate', (event) => event.preventDefault());
   win.on('closed', () => {
-    if (panel === win) panel = undefined;
+    if (panel === win) {
+      panel = undefined;
+      notify = undefined;
+    }
   });
   try {
-    await win.loadFile(join(process.resourcesPath, 'companion/history.html'));
-    if (!win.isDestroyed()) {
-      win.show();
-      await load();
-    }
+    await win.loadFile(join(resources, 'history.html'));
+    if (!win.isDestroyed()) win.show();
   } catch {
     if (!win.isDestroyed()) win.close();
   }

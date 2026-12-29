@@ -93,7 +93,8 @@ DSH 保存会话上下文。`run/history/` 是桌宠历史面板使用的本地�
 
 1. [会话插件](../../plugin/peer.mjs)在收到输入时记录已解析的身份。保存到 [本机历史](../../plugin/agent.mjs) 的说话人信息只含角色、识别方式、名字和称呼。历史窗口无需读取声纹向量。
 2. [历史读取模块](../../portable/conversations.mjs)按归档状态读取 `run/history/`。旧记录如果缺少模型信息，可以从同一 DSH 会话的本地事件中补充时间和模型。无法确认的身份保持未知。无法读取的文件会跳过并计数。
-3. [历史窗口](../../desktop/src/main/history.ts)把记录交给[历史页面](../../portable/history.html)。页面按完整会话 ID 分组，在本机筛选并定位匹配轮次。字号保存在桌宠的浏览器配置中。查询不调用模型，也不改变 DSH 当前会话或群聊记忆。
+3. [历史窗口](../../desktop/src/main/history.ts)通过[主进程接口](../../portable/history-panel.mjs)维护所选归档范围的内存索引。收到 `history-saved` 后只重读对应会话。[历史页面](../../portable/history.html)通过[预加载脚本](../../portable/history-preload.cjs)分页请求摘要和正文，按完整会话 ID 定位。搜索覆盖尚未显示的记录。字号保存在桌宠的浏览器配置中。查询不调用模型，也不改变 DSH 当前会话或群聊记忆。
+4. 主动问候走推送流程。历史窗口打开期间监听 `run/proactive-state.json`，在未归档范围内按送达时间合并 `recent` 和 `log` 中的送达记录。复制时主进程校验会话版本，按所选范围提取内容并写入系统剪贴板。
 
 ## 主动交流和成长
 

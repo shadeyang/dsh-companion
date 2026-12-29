@@ -284,7 +284,10 @@ class WebSocketService {
           if (message.type === 'history-data' || message.type === 'history-saved') {
             sessionStorage.setItem('companion-active', message.history_uid);
           }
-          if (message.type === 'history-saved') return;
+          if (message.type === 'history-saved') {
+            window.electron?.ipcRenderer?.send('history-saved', message.history_uid);
+            return;
+          }
           this.messageSubject.next(message);
         } catch {
           console.error('Failed to parse WebSocket message');

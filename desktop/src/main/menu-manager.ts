@@ -14,7 +14,7 @@ import {
 import { ChatModels } from './chat-models';
 import { identityMenu, editCity } from './identity';
 import { Management, resourceMenu } from './management';
-import { openHistory } from './history';
+import { historySaved, openHistory } from './history';
 import trayIcon from '../../resources/tray-icon.png?asset';
 
 // Resource progress and tool permission windows have their own lifecycle.
@@ -293,6 +293,9 @@ export class MenuManager {
   }
 
   private setupContextMenu(): void {
+    ipcMain.on('history-saved', (event, uid) => {
+      if (petWindows().some((w) => w.webContents === event.sender)) historySaved(uid);
+    });
     ipcMain.on('reading-state', (event, state) => {
       if (!petWindows().some((w) => w.webContents === event.sender)) return;
       this.reading = state;

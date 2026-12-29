@@ -41,7 +41,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 
 | Goal | How to start |
 | --- | --- |
-| Browse past conversations | Open 查询对话历史… from the menu bar cat icon while the pet stays on your desktop. Sessions are grouped on the left and the exchange is shown in order on the right. Press ⌘F to search, or filter by speaker role, date, input method or model. See [Menu bar and conversation history](docs/en/usage.md#menu-bar-and-conversation-history). |
+| Browse past conversations | Choose 查询对话历史… from the menu bar cat icon. Press ⌘F to search across pages, copy a message or matching turns, or export a full session as Markdown. Choose 主动问候 to see recent greetings. |
 | Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
@@ -64,9 +64,9 @@ The 使用中 badge identifies the active pet. Here, you can try Haru’s expres
 
 ## Browse conversation history
 
-![The session browser shows a manual speaker selection, a voice match and a typed follow-up using the last voice.](docs/images/history-3.7.8.png)
+![Search for 湖边, jump to the second match, copy both turns, then switch to greetings and watch a new delivery appear.](docs/images/history-search-3.8.9.gif)
 
-*This preview uses sample dialogue. Drag the slider at the bottom right to change the font size from 10 to 20px. The default is 13px. See the [search example and speaker labels](docs/en/usage.md#menu-bar-and-conversation-history).*
+*In this fictional example, searching for 湖边 (lakeside) and choosing 复制命中轮次 copies only the first and third turns of the selected session. Clear the search and select 未归档 → 主动问候 to see new greetings appear automatically. See the [conversation history guide](docs/en/usage.md#menu-bar-and-conversation-history).*
 
 See the [iteration roadmap](docs/zh-CN/roadmap.md) (in Chinese) for upcoming work and acceptance criteria.
 
