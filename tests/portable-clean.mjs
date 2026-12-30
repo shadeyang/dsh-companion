@@ -70,6 +70,14 @@ try {
   const state = await health()
   assert.equal(state.cwd, join(root, 'run/work'))
   assert.equal(state.toolApproval, 'ask')
+  assert.equal(svc.alive(), true)
+  for (const action of ['/restart-asr', '/restart-tts']) {
+    assert.equal((await fetch(base + action, { method: 'POST' })).status, 401)
+    assert.equal((await fetch(base + action, { method: 'POST', headers })).status, 200)
+    assert.equal((await health()).pid, state.pid)
+  }
+  assert.equal((await health()).asrWorker, 'standby')
+  console.log('PASS authenticated worker reset without restarting the conversation service')
   assert.equal(state.persona, 'DSH Companion')
   assert(!existsSync(join(root, 'run/nuannuan/seed.json')))
   console.log('PASS isolated service, workspace and confirmation defaults')

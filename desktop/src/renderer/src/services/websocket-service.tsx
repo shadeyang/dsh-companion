@@ -208,7 +208,32 @@ class WebSocketService {
     }, delay);
   }
 
+  private probe?: ReturnType<typeof setTimeout>;
+
+  recover() {
+    if (!this.currentUrl || !this.shouldReconnect || this.probe) return;
+    const socket = this.ws;
+    const retry = () => {
+      this.probe = undefined;
+      if (this.ws !== socket || !this.shouldReconnect) return;
+      this.disconnect();
+      this.connect(this.currentUrl);
+    };
+    if (socket?.readyState === WebSocket.OPEN || socket?.readyState === WebSocket.CONNECTING) {
+      this.probe = setTimeout(retry, 5000);
+      if (socket.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify({ type: 'connection-check' }));
+      }
+    } else retry();
+  }
+
+  private clearProbe() {
+    clearTimeout(this.probe);
+    this.probe = undefined;
+  }
+
   cancelReconnect() {
+    this.clearProbe();
     this.shouldReconnect = false;
     if (this.reconnectTimeoutId) {
       clearTimeout(this.reconnectTimeoutId);
@@ -216,7 +241,17 @@ class WebSocketService {
     }
   }
 
+  private voiceSession = false;
+
+  setVoiceSession(active: boolean) {
+    if (active === this.voiceSession) return;
+    this.voiceSession = active;
+    if (this.ws?.readyState === WebSocket.OPEN)
+      this.sendMessage({ type: 'voice-session', active });
+  }
+
   private initializeConnection() {
+    if (this.voiceSession) this.sendMessage({ type: 'voice-session', active: true });
     this.sendMessage({ type: 'playback-window', chunks: true, text_only: silent() });
     this.sendMessage({
       type: 'fetch-backgrounds',
@@ -260,6 +295,7 @@ class WebSocketService {
 
       socket.onopen = () => {
         if (this.ws !== socket) return;
+        this.clearProbe();
         this.currentState = 'OPEN';
         this.stateSubject.next('OPEN');
         this.reconnectAttempts = 0;
@@ -277,6 +313,8 @@ class WebSocketService {
         if (this.ws !== socket) return;
         try {
           const message = JSON.parse(event.data);
+          this.clearProbe();
+          if (message.type === 'connection-ok') return;
           if (message.type === 'text-receipt') {
             this.textSubmission.receive(socket, message.request_id, message.status);
             return;
@@ -364,3 +402,4 @@ class WebSocketService {
 }
 
 export const wsService = WebSocketService.getInstance();
+window.electron?.ipcRenderer.on('companion-recover', () => wsService.recover());

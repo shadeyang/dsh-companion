@@ -119,7 +119,9 @@ test('tray opens the history browser without changing mode and keeps settings gr
     return api
   }
   let opened = 0
-  const management = build('management', {})
+  const management = build('management', {
+    '../../../portable/diagnostics.mjs': await import('../portable/diagnostics.mjs'),
+  })
   management.setManager(
     () => {},
     () => {},
@@ -129,6 +131,7 @@ test('tray opens the history browser without changing mode and keeps settings gr
       { id: 'pet-voice', label: '播报音色' },
       { label: '存储管理…' },
     ],
+    () => false,
   )
   const sent = []
   const webContents = {
@@ -145,7 +148,7 @@ test('tray opens the history browser without changing mode and keeps settings gr
     './identity': { identityMenu: () => ({ label: '分身与记忆', submenu: [] }) },
     './history': { openHistory: () => opened++ },
   })
-  const settings = Object.create(management.Management.prototype)
+  const settings = new management.Management(() => {})
   settings.items = () => [
     { label: 'DSH 权限', submenu: [] },
     { label: '工具授权' },

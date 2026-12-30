@@ -13,7 +13,6 @@ import { useAiState, AiStateEnum } from "@/context/ai-state-context";
 import { useLive2DExpression } from "@/hooks/canvas/use-live2d-expression";
 import { useForceIgnoreMouse } from "@/hooks/utils/use-force-ignore-mouse";
 import { useMode } from "@/context/mode-context";
-import { useLive2DPosition } from "@/context/live2d-position-context";
 
 interface Live2DProps {
   showSidebar?: boolean;
@@ -42,7 +41,6 @@ export const Live2D = memo(
     const internalContainerRef = useRef<HTMLDivElement>(null);
     const { aiState } = useAiState();
     const { resetExpression } = useLive2DExpression();
-    const { setLive2DPosition } = useLive2DPosition();
     const isPet = mode === 'pet';
     // Get canvasRef from useLive2DResize
     const { canvasRef } = useLive2DResize({
@@ -56,52 +54,6 @@ export const Live2D = memo(
       modelInfo,
       canvasRef,
     });
-
-    // Update Live2D position for bubble toast - use container position
-    useEffect(() => {
-      const updatePosition = () => {
-        // Try live2d container
-        const container = document.getElementById('live2d') || internalContainerRef.current;
-        if (container) {
-          const rect = container.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            setLive2DPosition({
-              x: rect.left,
-              y: rect.top,
-              width: rect.width,
-              height: rect.height,
-            });
-          }
-        } else {
-          // Fallback to canvas
-          const canvas = canvasRef.current || document.getElementById('canvas') as HTMLCanvasElement | null;
-          if (canvas) {
-            const rect = canvas.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-              setLive2DPosition({
-                x: rect.left,
-                y: rect.top,
-                width: rect.width,
-                height: rect.height,
-              });
-            }
-          }
-        }
-      };
-
-      // Update after mount and periodically
-      const timer = setTimeout(updatePosition, 1000);
-      const interval = setInterval(updatePosition, 2000);
-
-      // Update on resize
-      window.addEventListener('resize', updatePosition);
-
-      return () => {
-        clearTimeout(timer);
-        clearInterval(interval);
-        window.removeEventListener('resize', updatePosition);
-      };
-    }, [canvasRef, internalContainerRef, setLive2DPosition]);
 
     // Setup hooks
     useIpcHandlers();

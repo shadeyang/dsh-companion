@@ -328,6 +328,21 @@ Try “Check current CPU, memory and disk usage.” The built-in status tool use
 
 Approval preferences survive restarts. Your chosen provider may receive permitted file contents, window images, tool output, messages, transcripts and related memories. Review permissions before working with sensitive files or sharing your screen.
 
+## Performance and diagnostics
+
+The visible avatar runs at up to 60 fps during interaction, idle animations and rest. Unlocking the screen resumes drawing only if the avatar is visible. Drawing pauses while the window is hidden or minimized, the screen is locked or the Mac is asleep. Hiding the window pauses proactive greetings and lets current speech continue.
+
+Opening a voice session preloads the local recognition model. It unloads after ten idle minutes once all voice sessions have ended and the recognition queue is empty. Temporarily pausing the microphone during a reply keeps the session open. Both speech synthesis engines release their models after ten idle minutes. The next spoken response may take a few extra seconds to start. Audio output pauses after one idle minute and resumes on demand.
+
+The menu bar checks service health every three seconds, or every twelve seconds when the connection is stable and idle. Waking the Mac or requesting a manual check triggers an immediate check.
+
+Open 管理对话服务 in the menu bar to check connectivity, speech synthesis and speech recognition.
+
+- 最近语音生成 adds up synthesis time across the segments of a spoken response. 首句起播 measures the time from the service receiving a request until the player reports playback, including model response time and buffering. Text-only turns keep the previous speech measurements.
+- Companion checks the connection when your Mac wakes. Select 立即自检并恢复连接 to check it manually. Companion keeps healthy connections and reconnects if needed without resubmitting the last message. Check task results before retrying.
+- For speech problems, wait for the current task to finish, then select 重启语音合成 to restart synthesis or 重启语音识别 to reset recognition. The recognition model loads on next use.
+- 导出脱敏诊断日志… saves a local JSON file with the app version and up to 60 recent state changes from this run. It includes relative times, service states, counts and timings. It excludes messages, media, credentials and local paths. Review the file before sharing.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -339,6 +354,6 @@ Approval preferences survive restarts. Your chosen provider may receive permitte
 | Text without sound | Check 检查语音资源更新 (speech downloads), the audio output device and the progress indicator. Microphone access affects input only. |
 | Microphone does nothing | Open 系统设置 · 麦克风… to review permission. Check the default input device and recognition model download. |
 | Long task seems stuck | Look for progress bubbles and approval prompts. Check the same session in DSH for completed actions before retrying. |
-| Service disconnected | Inspect status and logs under 管理对话服务. Once no tasks are running, select 重启服务 to restart. |
+| Service disconnected | Select 立即自检并恢复连接 under 管理对话服务. Once no tasks are running, select 重启服务 to restart. |
 
 When reporting an issue, include the macOS, Companion and DSH versions, reproducible steps and a redacted error. Keep real chat history, recordings, raw configuration, private keys and full logs out of the report.

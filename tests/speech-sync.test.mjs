@@ -809,3 +809,31 @@ test('stopped speech displays complete text and ignores queued progress', () => 
   turn.begin('new')
   assert.equal(turn.snapshot().reading, undefined)
 })
+
+test('output idles after a minute and handles preparation during suspension', async (t) => {
+  const { audioManager } = voice()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const events = []
+  audioManager.context = {
+    state: 'running',
+    async suspend() {
+      events.push('suspend')
+      await Promise.resolve()
+      this.state = 'suspended'
+    },
+    async resume() {
+      events.push('resume')
+      this.state = 'running'
+    },
+  }
+  audioManager.prepare()
+  t.mock.timers.tick(59999)
+  assert.deepEqual(events, [])
+  t.mock.timers.tick(1)
+  audioManager.prepare()
+  await new Promise(setImmediate)
+  assert.deepEqual(events, ['suspend', 'resume'])
+  audioManager.current = {}
+  t.mock.timers.tick(60000)
+  assert.equal(audioManager.context.state, 'running')
+})

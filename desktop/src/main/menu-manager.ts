@@ -350,7 +350,10 @@ export class MenuManager {
     powerMonitor.on('lock-screen', () => lock(true));
     powerMonitor.on('unlock-screen', () => lock(false));
     powerMonitor.on('suspend', () => lock(true));
-    powerMonitor.on('resume', () => lock(powerMonitor.getSystemIdleState(1) === 'locked'));
+    powerMonitor.on('resume', () => {
+      lock(powerMonitor.getSystemIdleState(1) === 'locked');
+      void this.management.check();
+    });
     ipcMain.on('show-context-menu', (event) => {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win) {

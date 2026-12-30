@@ -1,4 +1,6 @@
-import { app, BrowserWindow, shell, type MenuItemConstructorOptions } from 'electron';
+import { writeFile } from 'node:fs/promises';
+import { Diagnostics } from '../../../portable/diagnostics.mjs';
+import { app, BrowserWindow, dialog, shell, type MenuItemConstructorOptions } from 'electron';
 import { join } from 'node:path';
 
 import { readToolMode, saveToolMode } from '../../../plugin/approval-mode.mjs';
@@ -64,6 +66,7 @@ type Access = {
   busy?: boolean;
 };
 
+let alive = () => false;
 let manage: (op: string) => Promise<unknown>;
 let resources: () => void;
 let extras: () => MenuItemConstructorOptions[] = () => [];
@@ -76,7 +79,9 @@ export function setManager(
   check: typeof resources,
   path: string,
   items: typeof extras,
+  isAlive: () => boolean,
 ) {
+  alive = isAlive;
   manage = perform;
   resources = check;
   harness = path;
@@ -99,36 +104,57 @@ export class Management {
   private revision = 0;
   private busy = false;
   private timer?: NodeJS.Timeout;
+  private monitoring = false;
+  private stableChecks = 0;
 
   constructor(private changed: () => void) {}
   start() {
+    this.monitoring = true;
     void this.refresh();
-    this.timer = setInterval(() => {
-      if (!this.busy) void this.refresh();
-    }, 3000);
   }
   dispose() {
-    clearInterval(this.timer);
+    this.monitoring = false;
+    clearTimeout(this.timer);
   }
+  private diagnostics = new Diagnostics();
+
+  private recover() {
+    BrowserWindow.getAllWindows()
+      .filter((win) => win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html'))
+      .forEach((win) => win.webContents.send('companion-recover'));
+  }
+
+  async check() {
+    this.recover();
+    await this.refresh();
+  }
+
   private async refresh() {
+    clearTimeout(this.timer);
     const revision = ++this.revision;
     let access: Access | undefined;
     let greetings: Greetings | undefined;
     let connected = false;
-    let label = '服务已停止';
+    let label = alive() ? '服务未响应' : '服务已停止';
+    let health;
     let up = false;
     try {
       const response = await fetch('http://127.0.0.1:12493/health', {
         signal: AbortSignal.timeout(2200),
+        redirect: 'error',
         headers: { authorization: 'Bearer ' + process.env.COMPANION_KEY },
       });
       if (response.ok) {
         const data = (await response.json()) as {
+          name: string;
           desktop: string;
           clients: number;
+          busy?: boolean;
           access?: Access;
           greetings?: Greetings;
         };
+        if (data.name !== 'dsh-companion') throw Error('Unexpected service');
+        health = data;
         access = data.access;
         greetings = data.greetings;
         connected = data.desktop === 'connected';
@@ -144,19 +170,29 @@ export class Management {
     } catch {}
     if (this.revision !== revision) return;
     this.connected = connected;
-    if (
+    if (up && !this.running && !health?.clients) this.recover();
+    const changed =
+      this.diagnostics.record(health, alive()) ||
       this.grants !== sessionGrantCount() ||
       this.status !== label ||
       JSON.stringify(greetings) !== JSON.stringify(this.greetings) ||
       this.running !== up ||
-      JSON.stringify(access) !== JSON.stringify(this.access)
-    ) {
+      JSON.stringify(access) !== JSON.stringify(this.access);
+    if (changed) {
       this.grants = sessionGrantCount();
       this.access = access;
       this.greetings = greetings;
       this.status = label;
       this.running = up;
       this.changed();
+    }
+    // While managing the service, perform() and restartWorker() refresh on completion.
+    this.stableChecks = !changed && connected && health?.clients && !health.busy
+      ? Math.min(3, this.stableChecks + 1) : 0;
+    if (this.monitoring && !this.busy) {
+      this.timer = setTimeout(() => {
+        if (!this.busy) void this.refresh();
+      }, this.stableChecks === 3 ? 12000 : 3000);
     }
   }
 
@@ -172,11 +208,7 @@ export class Management {
         return;
       }
       if (operation !== 'stop-server') {
-        BrowserWindow.getAllWindows()
-          .filter((win) =>
-            win.webContents.getURL().split(/[?#]/)[0].endsWith('/renderer/index.html'),
-          )
-          .forEach((win) => win.reload());
+        this.recover();
       }
     } catch {
       await showPrompt({
@@ -438,29 +470,98 @@ export class Management {
     };
   }
 
+  private async restartWorker(kind: 'tts' | 'asr') {
+    if (this.busy) return;
+    this.busy = true;
+    this.changed();
+    try {
+      const response = await fetch('http://127.0.0.1:12493/restart-' + kind, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(3000),
+        headers: { authorization: 'Bearer ' + process.env.COMPANION_KEY },
+      });
+      if (!response.ok) throw Error(String(response.status));
+    } catch (error) {
+      await showPrompt({
+        type: 'warning',
+        message: error instanceof Error && error.message === '409'
+          ? '语音正在使用，请稍后重试' : '服务未响应，请先运行自检',
+        buttons: ['好'],
+      });
+    } finally {
+      this.busy = false;
+      await this.refresh();
+      this.changed();
+    }
+  }
+
+  private async exportDiagnostics() {
+    try {
+      const { filePath, canceled } = await dialog.showSaveDialog({
+        title: '导出脱敏诊断日志',
+        defaultPath: 'DSH-Companion-diagnostics.json',
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      });
+      if (canceled || !filePath) return;
+      await this.refresh();
+      await writeFile(filePath, this.diagnostics.export(app.getVersion()), { mode: 0o600 });
+    } catch {
+      await showPrompt({ type: 'warning', message: '诊断日志保存失败', buttons: ['好'] });
+    }
+  }
+
   serviceItem(): MenuItemConstructorOptions {
+    const state = this.diagnostics.current;
+    const speech = state?.lastSpeech;
+    const ms = (value?: number | null) => value == null ? '暂无' : value + ' ms';
+    const labels: Record<string, string> = {
+      busy: '使用中', ready: '已就绪', idle: '闲置已释放', standby: '按需加载',
+      failed: '异常', serena: '自然语音已就绪', loading: '正在加载',
+      preparing: '准备中', fallback: '已回退至轻量语音',
+    };
+    const tts = state?.voiceEngine === 'melo' ? state.tts : state?.voiceEngine;
+    const canRestart = this.running && !this.busy && !state?.busy;
     return {
       label: '管理对话服务',
       submenu: [
+        { label: '立即自检并恢复连接', enabled: !this.busy, click: () => void this.check() },
+        { label: this.status, enabled: false },
+        { label: '语音合成 · ' + (labels[tts] ?? '未知'), enabled: false },
+        { label: '语音识别 · ' + (labels[state?.asrWorker] ?? '未知'), enabled: false },
+        { label: '最近语音生成 · ' + ms(speech?.generationMs), enabled: false },
+        { label: '首句起播 · ' + ms(speech?.firstPlayMs), enabled: false },
+        { label: '导出脱敏诊断日志…', click: () => void this.exportDiagnostics() },
+        { type: 'separator' },
         { label: '工作区 · DSH Companion', enabled: false },
         { label: '打开 DeepSeek Harness', click: () => void shell.openPath(harness) },
         { type: 'separator' },
         {
           label: '启动服务',
-          enabled: !this.running && !this.busy,
+          enabled: !this.running && !alive() && !this.busy,
           click: () => void this.perform('server'),
         },
         {
           label: '重启服务',
-          enabled: this.running && !this.busy,
+          enabled: (this.running || alive()) && !this.busy,
           click: () => void this.perform('restart-server'),
         },
         {
           label: '停止服务',
-          enabled: this.running && !this.busy,
+          enabled: (this.running || alive()) && !this.busy,
           click: () => void this.perform('stop-server'),
         },
         { type: 'separator' },
+        {
+          label: '重启语音合成',
+          enabled: canRestart && state?.tts !== 'busy',
+          click: () => void this.restartWorker('tts'),
+        },
+        {
+          label: '重启语音识别',
+          enabled: canRestart && state?.asrWorker !== 'busy',
+          click: () => void this.restartWorker('asr'),
+        },
         {
           label: '查看服务日志',
           click: () => shell.showItemInFolder(join(this.root, 'run', 'server.log')),

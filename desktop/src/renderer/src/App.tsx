@@ -4,6 +4,7 @@ import { TaskPanel } from "./components/ui/task-panel";
 import { Box, Flex, ChakraProvider, defaultSystem } from "@chakra-ui/react";
 import { useLocalStorage } from '@/hooks/utils/use-local-storage';
 import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 // import Canvas from './components/canvas/canvas'; // Likely unused now
 import Sidebar from "./components/sidebar/sidebar";
 import Footer from "./components/footer/footer";
@@ -63,11 +64,12 @@ function AppContent(): JSX.Element {
 
   useEffect(() => {
     const focusChat = () => {
-      if (mode === 'pet') (window as any).inputSubtitle?.open();
-      else setIsFooterCollapsed(false);
-      requestAnimationFrame(() => {
-        document.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
+      // Commit the input before focusing, even when a frame is already pending.
+      flushSync(() => {
+        if (mode === 'pet') (window as any).inputSubtitle?.open();
+        else setIsFooterCollapsed(false);
       });
+      document.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
     };
     const ipc = window.electron?.ipcRenderer;
     ipc?.on('focus-chat', focusChat);

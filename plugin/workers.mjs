@@ -11,12 +11,65 @@ export class Worker {
   #tail = Promise.resolve()
   #closed = false
   #size = 0
+  #idle
+  #listeners = new Set()
+  #state = 'standby'
+
+  constructor(idleMs = 0) {
+    this.idleMs = idleMs
+  }
+
+  status() {
+    return this.#size ? 'busy' : this.#state
+  }
+
+  reset(state = 'standby') {
+    if (this.#size) return false
+    clearTimeout(this.#idle)
+    this.#child?.kill()
+    this.#child = undefined
+    this.#state = state
+    return true
+  }
+
+  #scheduleRelease() {
+    clearTimeout(this.#idle)
+    if (!this.#size && !this.#listeners.size && this.idleMs && this.#child && !this.#closed)
+      this.#idle = setTimeout(() => this.reset('idle'), this.idleMs).unref()
+  }
+
+  // A reply may temporarily pause the mic without ending the conversation.
+  listen(id, active) {
+    if (!active) {
+      if (this.#listeners.delete(id)) this.#scheduleRelease()
+      return
+    }
+    if (this.#closed || this.#listeners.has(id)) return
+    this.#listeners.add(id)
+    clearTimeout(this.#idle)
+    if (!this.#child && !this.#size) this.request({ op: 'warm-asr' }).catch(() => {})
+  }
+
   request(data, signal) {
     if (this.#size >= 8) return Promise.reject(new Error('BUSY'))
+    clearTimeout(this.#idle)
     this.#size++
     const run = this.#tail.then(() => this.#run(data, signal))
-    this.#tail = run.catch(() => {}).finally(() => this.#size--)
-    return run
+    const result = run.then(
+      (value) => {
+        this.#state = this.#child ? 'ready' : 'standby'
+        return value
+      },
+      (error) => {
+        this.#state = this.#child ? 'ready' : signal?.aborted ? 'standby' : 'failed'
+        throw error
+      },
+    ).finally(() => {
+      this.#size--
+      this.#scheduleRelease()
+    })
+    this.#tail = result.catch(() => {})
+    return result
   }
 
   #run(data, signal) {
@@ -26,7 +79,8 @@ export class Worker {
     const resources = resolve(root, 'voice')
     if (!payload) throw Error('MISSING_PAYLOAD')
     {
-      const file = resolve(resources, data.op === 'asr' ? 'asr/model.int8.onnx' : 'tts/model.onnx')
+      const asr = data.op === 'asr' || data.op === 'warm-asr'
+      const file = resolve(resources, asr ? 'asr/model.int8.onnx' : 'tts/model.onnx')
       if (!existsSync(file)) {
         if (data.op === 'tts') return { audio: null, volumes: [], slice_length: 20 }
         throw new Error('VOICE_MISSING')
@@ -54,7 +108,11 @@ export class Worker {
       child.revision = this.revision
       child.lines = createInterface({ input: child.stdout })
       child.on('exit', () => {
-        if (this.#child === child) this.#child = undefined
+        if (this.#child === child) {
+          clearTimeout(this.#idle)
+          this.#child = undefined
+          this.#state = 'failed'
+        }
       })
       child.stdin.on('error', () => child.kill())
       this.#child = child
@@ -95,6 +153,8 @@ export class Worker {
     })
   }
   close() {
+    clearTimeout(this.#idle)
+    this.#listeners.clear()
     this.#closed = true
     this.#child?.kill()
   }

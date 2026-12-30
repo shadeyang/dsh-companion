@@ -3,7 +3,6 @@ import {
   useContext,
   ReactNode,
   useEffect,
-  useRef,
   useCallback,
   useMemo,
 } from 'react';
@@ -68,7 +67,6 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
   );
   const { sendMessage, wsState } = useWebSocket();
   const { voiceActive, autoStopMic, setAutoStopMic } = useVAD();
-  const locked = useRef(false);
   useEffect(() => {
     const ipc = window.electron?.ipcRenderer;
     ipc?.send(
@@ -90,6 +88,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (wsState !== 'OPEN') return undefined;
     let current = 0;
+    let visible = true;
     const presence = async () => {
       const seq = ++current;
       const ready =
@@ -97,7 +96,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
         !voiceActive &&
         !document.hidden &&
         !document.querySelector('[role="dialog"][data-state="open"]') &&
-        !locked.current &&
+        visible &&
         !document.querySelector('[contenteditable=true]:focus') &&
         !document.querySelector<HTMLInputElement>('input:focus,textarea:focus')?.value.trim();
       let activity = 'unknown';
@@ -114,13 +113,16 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
           ready: ready && activity !== 'locked',
         });
     };
-    const lock = (_event: unknown, paused: boolean) => {
-      locked.current = paused;
-      presence();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const update = (value: boolean) => {
+      visible = value;
+      clearInterval(timer);
+      // Revoke the 13s availability lease immediately, then stop the heartbeat.
+      void presence();
+      if (visible) timer = setInterval(presence, 5000);
     };
-    window.electron?.ipcRenderer.on('companion-locked', lock);
-    presence();
-    const timer = setInterval(presence, 5000);
+    const offVisibility = window.api?.onRenderVisibility?.(update);
+    if (!offVisibility) update(true);
     const events = settings.allowProactiveSpeak
       ? ['visibilitychange', 'focusin', 'focusout', 'input']
       : [];
@@ -128,7 +130,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
     return () => {
       current++;
       clearInterval(timer);
-      window.electron?.ipcRenderer.removeAllListeners('companion-locked');
+      offVisibility?.();
       events.forEach((e) => document.removeEventListener(e, presence));
     };
   }, [settings, voiceActive, aiState, sendMessage, wsState]);

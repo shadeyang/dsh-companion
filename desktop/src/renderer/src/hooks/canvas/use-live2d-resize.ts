@@ -6,6 +6,7 @@ import { ModelInfo } from '@/context/live2d-config-context';
 import { LAppDelegate } from '../../../WebSDK/src/lappdelegate';
 import { LAppLive2DManager } from '../../../WebSDK/src/lapplive2dmanager';
 import { modelPrefs, saveModel } from '@/utils/pet-settings';
+import { useLive2DPosition } from '@/context/live2d-position-context';
 import { useMode } from '@/context/mode-context';
 
 // Constants for model scaling behavior
@@ -50,6 +51,7 @@ export const useLive2DResize = ({
   showSidebar,
 }: UseLive2DResizeProps) => {
   const { mode } = useMode();
+  const { setLive2DPosition } = useLive2DPosition();
   const isPet = mode === 'pet';
   const animationFrameIdRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,7 +66,7 @@ export const useLive2DResize = ({
   const hasAppliedInitialScale = useRef<boolean>(false);
 
   // Previous container dimensions for change detection
-  const lastContainerDimensionsRef = useRef<{width: number, height: number}>({ width: 0, height: 0 });
+  const lastContainerDimensionsRef = useRef({ width: 0, height: 0, dpr: 0 });
 
   // Previous sidebar state
   const prevSidebarStateRef = useRef<boolean | undefined>(showSidebar);
@@ -178,17 +180,22 @@ export const useLive2DResize = ({
         ? { width: window.innerWidth, height: window.innerHeight }
         : containerBounds || { width: 0, height: 0 };
 
+      if (containerBounds && containerBounds.width > 0 && containerBounds.height > 0) {
+        const { left: x, top: y, width, height } = containerBounds;
+        setLive2DPosition({ x, y, width, height });
+      }
+      const dpr = window.devicePixelRatio || 1;
       const lastDimensions = lastContainerDimensionsRef.current;
       const sidebarChanged = prevSidebarStateRef.current !== showSidebar;
       const dimensionsChanged = Math.abs(lastDimensions.width - width) > 1 || Math.abs(lastDimensions.height - height) > 1;
-      const hasChanged = dimensionsChanged || sidebarChanged;
+      const hasChanged = dimensionsChanged || sidebarChanged || lastDimensions.dpr !== dpr;
 
       if (!hasChanged && hasAppliedInitialScale.current) {
         isResizingRef.current = false;
         return;
       }
 
-      lastContainerDimensionsRef.current = { width, height };
+      lastContainerDimensionsRef.current = { width, height, dpr };
       prevSidebarStateRef.current = showSidebar;
 
       if (!containerBounds && !isPet) {
@@ -200,9 +207,7 @@ export const useLive2DResize = ({
         return;
       }
 
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+      // The delegate alone resizes the WebGL buffer after CSS layout.
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
 
@@ -217,7 +222,7 @@ export const useLive2DResize = ({
     } catch (error) {
       isResizingRef.current = false;
     }
-  }, [isPet, containerRef, modelInfo?.kScale, modelInfo?.initialXshift, modelInfo?.initialYshift, showSidebar, beforeResize, canvasRef]);
+  }, [isPet, containerRef, modelInfo?.kScale, modelInfo?.initialXshift, modelInfo?.initialYshift, showSidebar, beforeResize, canvasRef, setLive2DPosition]);
 
   // Immediately respond to sidebar state changes
   useEffect(() => {

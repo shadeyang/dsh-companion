@@ -1,3 +1,4 @@
+import { cachedDisplayValue } from './display-cache.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,10 +7,11 @@ export const available =
   process.platform === 'darwin' && process.arch === 'arm64' && parseInt(release()) >= 24
 export const voices = ['serena', 'vivian', 'melo']
 const config = (root) => join(root, 'voice', 'output.json')
+const readVoice = cachedDisplayValue((path) => JSON.parse(readFileSync(path, 'utf8')).voice)
 export function selectedVoice(root) {
   if (!available) return 'melo'
   try {
-    const { voice } = JSON.parse(readFileSync(config(root), 'utf8'))
+    const voice = readVoice(config(root))
     if (voices.includes(voice)) return voice
   } catch {}
   return 'serena'

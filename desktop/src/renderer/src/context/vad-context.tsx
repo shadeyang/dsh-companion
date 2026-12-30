@@ -309,6 +309,7 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
     waiting.current = false;
     active.current = false;
     reply.current = undefined;
+    wsService.setVoiceSession(false);
     setVoiceActive(false);
     releaseMic();
   }, [releaseMic]);
@@ -359,6 +360,8 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         streamRef.current = stream;
+        // Overlap model loading with VAD initialization after permission is granted.
+        wsService.setVoiceSession(true);
         const vad = await initVAD(stream, generation);
         if (stale()) {
           vad.destroy();

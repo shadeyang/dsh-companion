@@ -1,5 +1,6 @@
 // Only profile labels and opaque, OS-encrypted templates live in the registry.
 // The OS decryption key stays in the Electron main process.
+import { cachedDisplayValue } from './display-cache.mjs'
 import {
   existsSync,
   lstatSync,
@@ -78,6 +79,10 @@ export function roster(root) {
 }
 export const publicPeople = (root) =>
   roster(root).map(({ id, name, alias }) => ({ id, name, alias }))
+export function publicPeopleReader(root) {
+  const read = cachedDisplayValue(() => publicPeople(root))
+  return () => read(file(root))
+}
 export function participant(root, id) {
   if (!id || id === OWNER) return { id: OWNER, ...publicPeople(root).find((x) => x.id === OWNER) }
   return publicPeople(root).find((x) => x.id === id) || { id: UNKNOWN }

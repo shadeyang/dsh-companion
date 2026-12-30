@@ -95,9 +95,9 @@ export function apply(ctx) {
     stats,
     soul,
     assets: assets(join(root, 'assets')),
-    media: new Worker(),
+    media: new Worker(600000),
     natural,
-    recognition: new Worker(),
+    recognition: new Worker(600000),
   }
   const wss = new WebSocketServer({ noServer: true, maxPayload: 524288, perMessageDeflate: false })
   const local = (req) =>
@@ -154,8 +154,25 @@ export function apply(ctx) {
         cwd: process.cwd(),
         ...choice.selected,
         voiceEngine: natural.status(),
+        tts: env.media.status(),
+        asrWorker: env.recognition.status(),
         ...stats,
       })
+    }
+    if (req.method === 'POST' && ['/restart-tts', '/restart-asr'].includes(req.url)) {
+      const speech = req.url === '/restart-tts'
+      const worker = speech ? env.media : env.recognition
+      if (
+        [...peers].some((p) => p.busy || p.ackTimer || p.checkingVoice) ||
+        (speech && natural.active) ||
+        !worker.reset()
+      ) return json(409, { error: 'busy' })
+      if (speech) {
+        natural.restart()
+        if (natural.status() === 'melo')
+          worker.request({ op: 'warm' }).catch(() => {})
+      }
+      return json(200, { ok: true })
     }
     if (req.url === '/reflect' && req.method === 'POST') {
       if (!available() || schedule?.pending || reflection.controller)
@@ -225,7 +242,7 @@ export function apply(ctx) {
       const params = new URL(req.url, 'http://localhost').searchParams
       const pet = params.get('pet')
       const peer = new Peer(ws, { ...env, pet, streaming: params.has('resume') || !!pet })
-      if (!peers.size)
+      if (!peers.size && natural.status() === 'melo')
         env.media.request({ op: 'warm' }).catch(() => console.warn('Voice will load on demand'))
       natural.refresh()
       peers.add(peer)

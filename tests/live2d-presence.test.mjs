@@ -81,3 +81,44 @@ test('pose blends gaze, debounces approaches and yields to explicit motions', ()
   pose.update('thinking', 194000, .1, false)
   assert(pose.pitch > 0)
 })
+
+test('visible avatar keeps its interactive cadence through idle, rest and redisplay', () => {
+  const source = readFileSync('desktop/src/renderer/WebSDK/src/lappdelegate.ts', 'utf8')
+  const js = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  const modules = {
+    './lappdefine': { LIMITED_FRAME_RATE: 60, ENABLE_LIMITED_FRAME_RATE: true },
+    './lapppal': { LAppPal: { updateTime() {} } },
+    './lappglmanager': { gl: new Proxy({}, { get: () => () => {} }) },
+    '../../src/utils/live2d-presence': { presence: new Presence() },
+  }
+  let visibility, next
+  let draws = 0
+  const window = { api: { onRenderVisibility(fn) {
+    visibility = fn
+    fn(true)
+    return () => {}
+  } } }
+  const out = {}
+  Function('exports', 'require', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', js)(
+    out, name => modules[name] || {}, window, fn => { next = fn; return 1 }, () => { next = undefined },
+  )
+  const delegate = out.s_instance = Object.create(out.LAppDelegate.prototype)
+  delegate._view = { render() { draws++ } }
+  delegate.run()
+  function checkSecond(start) {
+    const before = draws
+    for (let i = 0; i < 60; i++) next(start + i * 1000 / 60)
+    assert.equal(draws - before, 60)
+  }
+  checkSecond(100)
+  checkSecond(10000)
+  checkSecond(300000)
+  visibility(false)
+  assert.equal(next, undefined)
+  visibility(true)
+  checkSecond(400000)
+  delegate.stopLoop()
+  assert.equal(next, undefined)
+})

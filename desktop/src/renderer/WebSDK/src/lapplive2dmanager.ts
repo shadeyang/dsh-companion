@@ -25,6 +25,8 @@ export let s_instance: LAppLive2DManager | null | undefined = null;
  * 执行模型生成和销毁、触摸事件处理、模型切换。
  */
 export class LAppLive2DManager {
+  private readonly projection = new CubismMatrix44();
+  private readonly identity = this.projection.getArray().slice();
   /**
    * クラスのインスタンス（シングルトン）を返す。
    * インスタンスが生成されていない場合は内部でインスタンスを生成する。
@@ -147,7 +149,9 @@ export class LAppLive2DManager {
     const modelCount: number = this._models.getSize();
 
     for (let i = 0; i < modelCount; ++i) {
-      const projection: CubismMatrix44 = new CubismMatrix44();
+      const projection = this.projection;
+      // draw() multiplies the matrix in place. Restore all 16 entries for each model.
+      projection.getArray().set(this.identity);
       const model: LAppModel = this.getModel(i);
 
       if (model.getModel()) {

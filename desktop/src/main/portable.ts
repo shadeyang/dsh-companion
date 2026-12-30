@@ -264,6 +264,7 @@ export async function startPortable() {
         () => void update(true),
         dsh,
         resourceItems,
+        () => serviceHost.alive(),
       );
       void update();
       void ensureBackground(assets).catch(() => console.warn('窗口背景未就绪，下次启动重试'));

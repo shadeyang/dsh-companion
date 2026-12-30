@@ -9,7 +9,7 @@ import {
   identifySpeaker,
   RecentVoice,
   registered,
-  publicPeople,
+  publicPeopleReader,
 } from './speakers.mjs'
 import { sameModel } from './models.mjs'
 import { watchTurn } from './turn-timeout.mjs'
@@ -87,6 +87,7 @@ export class Peer {
   constructor(ws, env) {
     this.ws = ws
     Object.assign(this, env)
+    this.readPeople = publicPeopleReader(this.root)
     const characters = this.assets.characters
     const selected = this.pet || activeCharacter(this.root)
     this.character =
@@ -106,6 +107,7 @@ export class Peer {
       }
     })
     ws.once('close', () => {
+      this.recognition?.listen?.(this.id, false)
       this.recentVoice.clear()
       this.stop()
       this.enqueue(() => this.dialogue.close())
@@ -120,7 +122,7 @@ export class Peer {
   notifyPeople() {
     let people = []
     try {
-      people = publicPeople(this.root)
+      people = this.readPeople()
     } catch {
       /* Never fall back to owner for a bad registry. */
     }
@@ -294,6 +296,8 @@ export class Peer {
   }
   receive(m) {
     switch (m.type) {
+      case 'connection-check':
+        return this.send('connection-ok')
       case 'presence':
         return this.schedule?.presence(this, m)
       case 'fetch-configs':
@@ -372,6 +376,10 @@ export class Peer {
         return
       case 'audio-play-start':
         this.stats.playStarts++
+        if (this.turnId && m.stream_id === this.turnId && this.timing && this.timing.firstPlayMs == null) {
+          this.timing.firstPlayMs = Math.round(performance.now() - this.turnStarted)
+          this.stats.lastSpeech = this.timing
+        }
         return
       case 'frontend-text-displayed':
         if (this.ackTimer && this.turnTextOnly && m.stream_id === this.turnId) this.end('displayed')
@@ -385,6 +393,9 @@ export class Peer {
           this.ctx.emit('companion/played', { client: this.id, session: this.dialogue.record.uid })
           this.end('played')
         }
+        return
+      case 'voice-session':
+        if (typeof m.active === 'boolean') this.recognition.listen(this.id, m.active)
         return
       case 'mic-audio-cancel':
         return this.cancelVoice()
@@ -456,6 +467,16 @@ export class Peer {
       this.greetingReceipt = input.acknowledge
       this.turnId = randomUUID()
       const stream_id = this.turnId
+      this.turnStarted = performance.now()
+      const timing = {}
+      this.timing = timing
+      let generation = 0
+      const synthesized = (started) => {
+        if (this.turnId !== stream_id) return
+        generation += performance.now() - started
+        timing.generationMs = Math.round(generation)
+        this.stats.lastSpeech = timing
+      }
       this.turnTextOnly = !!this.textOnly
       this.readingStopped = false
       this.send('control', { text: 'conversation-chain-start', stream_id, text_only: this.turnTextOnly })
@@ -522,7 +543,11 @@ export class Peer {
           previous: this.dialogue.record.messages.slice(-4),
           proactive: !!input.proactive,
         }
-        if (this.acceptsChunks && !this.turnTextOnly && !this.readingStopped) this.natural?.wake()
+        if (!this.turnTextOnly && !this.readingStopped) {
+          if (this.acceptsChunks) this.natural?.wake()
+          if (this.media?.status?.() === 'idle' && this.natural?.status?.() === 'melo')
+            this.media.request({ op: 'warm' }).catch(() => {})
+        }
         const pipe = this.streaming
           ? new VoiceStream({
               model,
@@ -532,6 +557,7 @@ export class Peer {
               media: this.media,
               natural: this.acceptsChunks ? this.natural : undefined,
               stats: this.stats,
+              synthesized,
               turn: stream_id,
               context,
               onCaption: (packet) => this.send('reply-text', packet),
@@ -611,7 +637,9 @@ export class Peer {
           const spoken = speech(reply.text)
           if (spoken) {
             try {
+              const started = performance.now()
               payload = await this.media.request({ op: 'tts', text: spoken }, signal)
+              if (payload.audio) synthesized(started)
               this.stats.synth++
             } catch {
               signal.throwIfAborted()

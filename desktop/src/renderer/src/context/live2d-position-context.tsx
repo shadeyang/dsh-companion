@@ -20,7 +20,10 @@ export function Live2DPositionProvider({ children }: { children: ReactNode }) {
   const [live2dPosition, setLive2dPositionState] = useState<Position | null>(null);
 
   const setLive2DPosition = useCallback((position: Position) => {
-    setLive2dPositionState(position);
+    setLive2dPositionState((prev) =>
+      prev && prev.x === position.x && prev.y === position.y &&
+      prev.width === position.width && prev.height === position.height ? prev : position,
+    );
   }, []);
 
   return (

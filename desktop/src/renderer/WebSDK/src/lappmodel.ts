@@ -807,6 +807,7 @@ export class LAppModel extends CubismUserModel {
     }
   }
 
+  private readonly viewport = [0, 0, 0, 0];
   readonly interactionView = new InteractionView();
   // A fast preview switch can release this model while its assets are in flight.
   private disposed = false;
@@ -992,9 +993,9 @@ export class LAppModel extends CubismUserModel {
     if (this._model == null) return;
 
     // キャンバスサイズを渡す
-    const viewport: number[] = [0, 0, canvas.width, canvas.height];
-
-    this.getRenderer().setRenderState(frameBuffer, viewport);
+    this.viewport[2] = canvas.width;
+    this.viewport[3] = canvas.height;
+    this.getRenderer().setRenderState(frameBuffer, this.viewport);
     this.getRenderer().drawModel();
   }
 

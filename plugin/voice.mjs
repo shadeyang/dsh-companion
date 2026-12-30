@@ -327,6 +327,7 @@ export class VoiceStream {
     send,
     media,
     stats,
+    synthesized,
     turn,
     onCaption,
     playback,
@@ -343,6 +344,7 @@ export class VoiceStream {
       send,
       media,
       stats,
+      synthesized,
       turn,
       onCaption,
       playback,
@@ -513,11 +515,16 @@ export class VoiceStream {
               ? 0.955
               : 1
         packet.speech_rate = this.continuous ? 1 : rate
-        if (this.natural && (await this.naturalSpeech(spoken, packet))) return
+        const started = performance.now()
+        if (this.natural && (await this.naturalSpeech(spoken, packet))) {
+          this.synthesized?.(started)
+          return
+        }
         let data = { audio: null, volumes: [], slice_length: 20 }
         if (/[\p{L}\p{N}]/u.test(spoken)) {
           try {
             data = await this.media.request({ op: 'tts', text: pronounce(spoken) }, this.audioSignal)
+            if (data.audio) this.synthesized?.(started)
             this.stats.synth++
           } catch {
             if (this.audioSignal.aborted || this.stale) return

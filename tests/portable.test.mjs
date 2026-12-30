@@ -10,6 +10,7 @@ import {
   writeFileSync,
   realpathSync,
 } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -22,7 +23,7 @@ function fixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return dir
 }
-test('managed DSH profile is idempotent, movable and leaves other rows untouched', (t) => {
+test('managed DSH profile is idempotent, movable and leaves other rows untouched', async (t) => {
   const home = fixture(t),
     profile = join(home, 'profile'),
     root = join(home, 'a b')
@@ -34,6 +35,9 @@ test('managed DSH profile is idempotent, movable and leaves other rows untouched
   assert.equal(overlay(profile, resolve('.'), root), true)
   const first = readFileSync(patch, 'utf8')
   assert.ok(first.startsWith(original) && first.includes(JSON.stringify(root)))
+  const entry = first.match(/dsh-companion\/[0-9a-f]+\/desktop\.mjs/)[0]
+  const host = await import(pathToFileURL(join(profile, entry)).href)
+  assert.equal(typeof host.apply, 'function')
   assert.equal(overlay(profile, resolve('.'), root), false)
   assert.equal(overlay(profile, resolve('.'), home), true)
   const moved = readFileSync(patch, 'utf8')

@@ -5,6 +5,8 @@ declare global {
     electron: ElectronAPI
     api: import('./chat-models').ModelAPI & {
       companionProtocol: string
+      onCompanionLocked: (callback: (paused: boolean) => void) => () => void
+      onRenderVisibility: (callback: (visible: boolean) => void) => () => void
       setDisconnectedMode: (disconnected: boolean) => void
       setIgnoreMouseEvents: (ignore: boolean) => void
       toggleForceIgnoreMouse: () => void

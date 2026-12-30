@@ -59,6 +59,7 @@ export function overlay(profile, payload, root) {
       'approval-bridge',
       'computer-consent',
       'soul',
+      'display-cache',
       'speakers',
       'moments',
       'semantic',
@@ -208,6 +209,7 @@ export function service({ home, root, payload, cli, notify, port = 12493 }) {
   }
   return {
     command,
+    alive: () => !!alive(child),
     close: () => {
       closing = true
       return stop()

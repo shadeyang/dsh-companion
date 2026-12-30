@@ -7,6 +7,7 @@
 
 import { CubismFramework, Option } from '@framework/live2dcubismframework';
 
+import { presence } from '../../src/utils/live2d-presence';
 import * as LAppDefine from './lappdefine';
 import { LAppLive2DManager } from './lapplive2dmanager';
 import { LAppPal } from './lapppal';
@@ -153,6 +154,7 @@ export class LAppDelegate {
    * 解放する。
    */
   public release(): void {
+    this.stopLoop?.();
     document.removeEventListener('mousemove', onHoverMoved);
     document.removeEventListener('mouseleave', onHoverLeave);
     window.removeEventListener('blur', onHoverLeave);
@@ -173,27 +175,24 @@ export class LAppDelegate {
    * 実行処理。
    * 执行处理。
    */
+  private stopLoop?: () => void;
+
   public run(): void {
-    // メインループ
-    // 主循环
-    const loop = (): void => {
-      // インスタンスの有無の確認
-      // 检查实例是否存在
-      if (s_instance == null) {
+    this.stopLoop?.();
+    let visible = false;
+    let frame = 0;
+    let last = 0;
+    const interval = 1000 / LAppDefine.LIMITED_FRAME_RATE;
+    const schedule = () => { frame = requestAnimationFrame(loop); };
+    const loop = (now: number): void => {
+      if (s_instance !== this || !visible) return;
+      // Idle and resting poses use the same frame budget as interactions.
+      if (LAppDefine.ENABLE_LIMITED_FRAME_RATE && now - last + 1 < interval) {
+        schedule();
         return;
       }
-
-      // 時間更新
-      if (LAppDefine.ENABLE_LIMITED_FRAME_RATE) {
-        LAppPal.updateTime(false);
-        if (LAppPal.getDeltaTime() < 1 / LAppDefine.LIMITED_FRAME_RATE) {
-          requestAnimationFrame(loop);
-          return;
-        }
-      }
-
+      last = now;
       LAppPal.updateTime(true);
-
 
       // 画面の初期化
       // 屏幕初始化 - transparent background for pet mode
@@ -222,9 +221,25 @@ export class LAppDelegate {
 
       // ループのために再帰呼び出し
       // 递归调用以进行循环
-      requestAnimationFrame(loop);
+      schedule();
     };
-    loop();
+    const toggle = (value: boolean) => {
+      if (value === visible) return;
+      visible = value;
+      cancelAnimationFrame(frame);
+      if (visible) {
+        last = 0;
+        LAppPal.updateTime(true);
+        presence.wake();
+        schedule();
+      }
+    };
+    const off = window.api?.onRenderVisibility?.(toggle);
+    if (!off) toggle(true);
+    this.stopLoop = () => {
+      off?.();
+      cancelAnimationFrame(frame);
+    };
   }
 
   /**
@@ -347,8 +362,10 @@ export class LAppDelegate {
       console.warn("Canvas is null, skipping resize");
       return;
     }
-    canvas.width = canvas.clientWidth * window.devicePixelRatio;
-    canvas.height = canvas.clientHeight * window.devicePixelRatio;
+    const width = Math.floor(canvas.clientWidth * window.devicePixelRatio);
+    const height = Math.floor(canvas.clientHeight * window.devicePixelRatio);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     if (gl) {
       gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     }

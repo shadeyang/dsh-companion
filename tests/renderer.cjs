@@ -69,10 +69,16 @@ app
     })
     const base = pathToFileURL(renderer + '/').href
     const shim = `<base href="${base}"><script>
-    window.sentTypes=[];
+    window.sentTypes=[];window.voiceSessions=[];window.presence=[];
     window.WebSocket=class extends WebSocket {
       constructor(url,protocols){super(url.replace(':12493/',':${Number(port)}/'),protocols);window.testSocket=this}
-      send(raw){window.sentTypes.push(JSON.parse(raw).type);super.send(raw)}
+      send(raw){
+        const message=JSON.parse(raw)
+        window.sentTypes.push(message.type)
+        if(message.type==='voice-session')window.voiceSessions.push(message.active)
+        if(message.type==='presence')window.presence.push(message.ready)
+        super.send(raw)
+      }
     }
     window.fakeInput=new AudioContext();
     navigator.mediaDevices.getUserMedia=async()=>fakeInput.createMediaStreamDestination().stream
@@ -117,6 +123,43 @@ app
         `(()=>{const m=window.getLive2DManager?.()?.getModel(0);return m?._modelSetting?.getModelFileName()==='${role}.moc3'&&m?._userTimeSeconds>0.6})()`,
       )
       await until('window.getLAppAdapter().getModel().pose.phase==="idle"')
+      if (role === 'Mao') {
+        const elapsed = 'window.getLive2DManager().getModel(0)._userTimeSeconds'
+        await until('presence.length > 0')
+        await run('window.presence=[]')
+        page.send('companion-render-visible', false)
+        await until('presence.at(-1) === false')
+        await pause(150)
+        const frozen = await run(elapsed)
+        const revoked = await run('presence.length')
+        await pause(5200)
+        if (await run('presence.length') !== revoked) throw Error('hidden presence timer still running')
+        if (await run(elapsed) !== frozen) throw Error('hidden avatar still rendering')
+        page.send('companion-locked', true)
+        page.send('companion-render-visible', true)
+        await pause(320)
+        if (await run(elapsed) !== frozen) throw Error('locked avatar still rendering')
+        page.send('companion-locked', false)
+        await until(elapsed + ' > ' + frozen)
+        page.send('companion-locked', true)
+        page.send('companion-render-visible', false)
+        await pause(150)
+        const hidden = await run(elapsed)
+        page.send('companion-locked', false)
+        await pause(250)
+        if (await run(elapsed) !== hidden) throw Error('unlock resumed a hidden avatar')
+        await run('window.presence=[]')
+        page.send('companion-render-visible', true)
+        await until(elapsed + ' > ' + hidden)
+        await until('presence.length > 0')
+        console.log('PASS hidden presence suspended and restored')
+        await run('window.beforeProbe = window.testSocket; true')
+        page.send('companion-recover')
+        await until("sentTypes.includes('connection-check')")
+        await pause(200)
+        if (!await run('beforeProbe === window.testSocket')) throw Error('healthy socket replaced')
+        console.log('PASS hidden, locked, resumed rendering and live connection probe')
+      }
       await run(`(()=>{
         const model = window.getLAppAdapter().getModel()
         if (model.pose === window.lastPose) throw Error('Previous pose reused')
@@ -272,6 +315,10 @@ app
       throw Error('Incorrect pet, bubble and dialog order: ' + JSON.stringify(layers))
     console.log('PASS pet, bubble and dialog layers', layers)
     console.log('PASS short input bubble and continued listening')
+    await until('voiceSessions.at(-1) === true')
+    page.send('end-voice-session')
+    await until('voiceSessions.at(-1) === false')
+    console.log('PASS microphone session prewarm and release signals')
     const historyUid = 'session-' + require('node:crypto').randomUUID()
     const previousUid = await run("sessionStorage.getItem('companion-active')")
     const saved = require('node:events').once(ipcMain, 'history-saved')
@@ -335,6 +382,9 @@ app
               status.busy,
             ]),
         )
+      if (!(status.lastSpeech?.generationMs > 0 && status.lastSpeech.firstPlayMs > 0))
+        throw Error('missing synthesis or first playback measurement')
+      console.log('PASS speech timing', status.lastSpeech)
       console.log(
         'PASS streamed Serena',
         status.naturalChunks,
@@ -385,6 +435,8 @@ app
       }
       await say('先停一下朗读。第二句不应继续播报。第三句也应该保留。')
       await until("sentTypes.includes('audio-play-start')")
+      const busy = await fetch(base + '/restart-tts', { method: 'POST', headers })
+      if (busy.status !== 409) throw Error('active playback restart was not blocked')
       await run('document.querySelector("[data-stop-reading]").click()')
       await until("sentTypes.includes('stop-reading')")
       await until(`document.querySelector('[data-companion-reply]')?.textContent.includes('第三句')`)
@@ -393,6 +445,15 @@ app
       await until("sentTypes.includes('frontend-playback-complete')", 160)
       console.log('PASS MeloTTS speed preview, stop during playback and next reply recovery')
     }
+    await run('window.beforeProbe = window.testSocket; window.testSocket.close()')
+    await until('beforeProbe.readyState === 3')
+    page.send('companion-recover')
+    await until('window.testSocket !== beforeProbe && window.testSocket.readyState === 1')
+    console.log('PASS recovery after socket loss')
+    await run('window.beforeProbe = window.testSocket; beforeProbe.onmessage = null')
+    page.send('companion-recover')
+    await until('window.testSocket !== beforeProbe && window.testSocket.readyState === 1')
+    console.log('PASS recovery when an open socket stops responding')
     await require('./caption-line.cjs')(page, run, until)
     await require('./text-submission.cjs')(page, run, until)
     await win.loadFile(index)

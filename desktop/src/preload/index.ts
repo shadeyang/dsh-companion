@@ -22,7 +22,31 @@ const chat: ModelAPI = {
   },
 };
 
+let visible = true;
+let paused = false;
+const renderListeners = new Set<(value: boolean) => void>();
+const notifyVisibility = () => renderListeners.forEach((fn) => fn(visible && !paused));
+ipcRenderer.on('companion-render-visible', (_, value) => {
+  visible = value === true;
+  notifyVisibility();
+});
+ipcRenderer.on('companion-locked', (_, value) => {
+  paused = value === true;
+  notifyVisibility();
+});
+
 const api = {
+  onCompanionLocked(fn: (value: boolean) => void) {
+    const handler = (_: Electron.IpcRendererEvent, value: boolean) => fn(value === true);
+    ipcRenderer.on('companion-locked', handler);
+    fn(paused);
+    return () => { ipcRenderer.removeListener('companion-locked', handler); };
+  },
+  onRenderVisibility(fn: (value: boolean) => void) {
+    renderListeners.add(fn);
+    fn(visible && !paused);
+    return () => { renderListeners.delete(fn); };
+  },
   ...chat,
   onPetInteraction: (callback: (name: string, data: unknown) => void) => {
     const handler = (_: Electron.IpcRendererEvent, name: string, data: unknown) => callback(name, data);

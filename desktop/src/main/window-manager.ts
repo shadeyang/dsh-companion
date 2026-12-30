@@ -468,6 +468,13 @@ export class WindowManager {
     screen.on('display-removed', screensChanged);
     screen.on('display-metrics-changed', screensChanged);
     let initial: ReturnType<typeof setTimeout> | undefined;
+    const visibility = () =>
+      created.webContents.send('companion-render-visible', created.isVisible() && !created.isMinimized());
+    created.on('show', visibility);
+    created.on('hide', visibility);
+    created.on('minimize', visibility);
+    created.on('restore', visibility);
+    created.webContents.on('did-finish-load', visibility);
     created.on('show', this.refreshMenu);
     created.on('minimize', this.refreshMenu);
     created.on('restore', this.refreshMenu);

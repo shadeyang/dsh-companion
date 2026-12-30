@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
@@ -160,15 +161,19 @@ test('group memory keeps non-sensitive historical details but excludes secrets a
   assert.match(data, /风筝/)
   assert.match(data, /我喜欢在公园放红色风筝/)
 })
-test('right click is interaction only, management stays on the tray', () => {
+function menuManager(electron = {}) {
   const ts = createRequire(import.meta.url)('../desktop/node_modules/typescript')
   const src = readFileSync('desktop/src/main/menu-manager.ts', 'utf8')
   const js = ts.transpileModule(src, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText
   const out = {}
-  Function('require', 'exports', js)(() => ({}), out)
-  const menu = Object.create(out.MenuManager.prototype)
+  Function('require', 'exports', js)((name) => name === 'electron' ? electron : {}, out)
+  return Object.create(out.MenuManager.prototype)
+}
+
+test('right click is interaction only, management stays on the tray', () => {
+  const menu = menuManager()
   Object.assign(menu, {
     windows: { dialogMenu: () => ({ label: '桌宠对话框' }) },
     models: { menu: () => ({ label: '对话模型' }) },
@@ -200,7 +205,7 @@ test('right click is interaction only, management stays on the tray', () => {
   ])
 })
 
-async function trayFixture(t) {
+async function trayFixture(t, windows = []) {
   const { root, owner } = fixture(t)
   const require = createRequire(import.meta.url)
   const ts = require('../desktop/node_modules/typescript')
@@ -208,6 +213,7 @@ async function trayFixture(t) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText
   const state = {
+    name: 'dsh-companion',
     desktop: 'connected',
     clients: 1,
     access: { id: owner.id, role: 'owner', available: [...presets], current: 'workspace-write' },
@@ -215,7 +221,11 @@ async function trayFixture(t) {
   const requests = []
   const prompts = []
   const modules = {
-    electron: {},
+    electron: {
+      BrowserWindow: { getAllWindows: () => windows },
+      app: { getVersion: () => '3.9.4' },
+      dialog: { showSaveDialog: async () => ({ filePath: join(root, 'report.json') }) },
+    },
     './permissions': {},
     './tool-approval': { revokeSessionGrants() {}, sessionGrantCount: () => 0 },
     './prompt': {
@@ -224,6 +234,7 @@ async function trayFixture(t) {
         return { response: 0 }
       },
     },
+    '../../../portable/diagnostics.mjs': await import('../portable/diagnostics.mjs'),
     '../../../plugin/access.mjs': await import('../plugin/access.mjs'),
     '../../../plugin/approval-mode.mjs': await import('../plugin/approval-mode.mjs'),
     '../../../plugin/desktop-client.mjs': {
@@ -259,6 +270,62 @@ async function trayFixture(t) {
   const item = () => menu.items().find((i) => i.id === 'companion-dsh-access')
   return { root, state, requests, prompts, menu, createMenu, item }
 }
+
+test('resume checks the pet connection without drawing on a locked screen', async (t) => {
+  const events = []
+  const windows = ['renderer/index.html?pet=1', 'history.html'].map((page, index) => ({
+    webContents: {
+      getURL: () => 'file:///app/' + page,
+      send: (...args) => events.push([index, ...args]),
+    },
+  }))
+  const { menu } = await trayFixture(t, windows)
+  const powerMonitor = new EventEmitter()
+  let locked = true
+  powerMonitor.getSystemIdleState = () => locked ? 'locked' : 'active'
+  const manager = menuManager({
+    BrowserWindow: { getAllWindows: () => windows },
+    ipcMain: { handle() {}, on() {} },
+    powerMonitor,
+  })
+  manager.management = menu
+  manager.setupContextMenu()
+  powerMonitor.emit('suspend')
+  powerMonitor.emit('resume')
+  assert.deepEqual(events.splice(0), [
+    [0, 'end-voice-session'],
+    [0, 'companion-locked', true],
+    [0, 'end-voice-session'],
+    [0, 'companion-locked', true],
+    [0, 'companion-recover'],
+  ])
+  locked = false
+  powerMonitor.emit('unlock-screen')
+  assert.deepEqual(events.splice(0), [[0, 'companion-locked', false]])
+  powerMonitor.emit('resume')
+  assert.deepEqual(events, [[0, 'companion-locked', false], [0, 'companion-recover']])
+})
+
+test('tray exports speech timings without private health fields or local paths', async (t) => {
+  const { root, state, menu, prompts } = await trayFixture(t)
+  Object.assign(state, {
+    lastSpeech: { firstPlayMs: 850, generationMs: 420, text: 'PRIVATE_SENTINEL' },
+    token: 'PRIVATE_SENTINEL', media: 'PRIVATE_SENTINEL', path: root,
+    voiceEngine: 'melo', tts: 'idle', asrWorker: 'failed',
+  })
+  await menu.refresh()
+  const labels = menu.serviceItem().submenu.map((i) => i.label)
+  assert(labels.includes('最近语音生成 · 420 ms'))
+  assert(labels.includes('首句起播 · 850 ms'))
+  assert(labels.includes('语音识别 · 异常'))
+  await menu.exportDiagnostics()
+  assert.deepEqual(prompts, [])
+  const report = readFileSync(join(root, 'report.json'), 'utf8')
+  assert(!report.includes('PRIVATE_SENTINEL') && !report.includes(root))
+  assert.deepEqual(JSON.parse(report).history.at(-1).lastSpeech, {
+    generationMs: 420, firstPlayMs: 850,
+  })
+})
 
 test('tray tracks DSH options and applies only an idle session for the current role', async (t) => {
   const { root, state, requests, prompts, menu, item } = await trayFixture(t)
@@ -528,4 +595,19 @@ test('clearing shared excerpts preserves private memory, source history and futu
   assert(restarted.remember(visitor.id, 'fresh', '我带蓝莓蛋糕去野餐'))
   assert.match(restarted.context('野餐', owner.id), /蓝莓/)
   assert.doesNotMatch(restarted.context('风筝', owner.id), /红色风筝/)
+})
+
+test('only stable idle connections use a longer health interval', async (t) => {
+  const { menu, state } = await trayFixture(t)
+  menu.monitoring = true
+  t.after(() => menu.dispose())
+  for (let i = 0; i < 3; i++) await menu.refresh()
+  assert.equal(menu.timer._idleTimeout, 12000)
+  state.busy = true
+  await menu.refresh()
+  assert.equal(menu.timer._idleTimeout, 3000)
+  state.busy = false
+  state.clients = 0
+  for (let i = 0; i < 4; i++) await menu.refresh()
+  assert.equal(menu.timer._idleTimeout, 3000)
 })

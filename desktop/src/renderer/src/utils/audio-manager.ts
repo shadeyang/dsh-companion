@@ -124,6 +124,29 @@ class AudioManager {
     return this.recent.some((x) => playbackMatch(frame, x.pcm, (now - x.start) * 16000));
   }
   private context?: AudioContext;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  private suspending?: Promise<void>;
+
+  private scheduleSuspend() {
+    clearTimeout(this.idleTimer);
+    const ctx = this.context;
+    if (this.current || !ctx?.suspend) return;
+    this.idleTimer = setTimeout(() => {
+      if (this.current || this.context !== ctx) return;
+      // The output clock stops during suspension. Never reuse old echo references.
+      this.recent.length = 0;
+      if (ctx.state === 'running')
+        this.suspending = ctx.suspend().catch(() => {}).finally(() => {
+          this.suspending = undefined;
+        });
+    }, 60000);
+  }
+
+  private async resume(ctx: AudioContext) {
+    if (this.suspending) await this.suspending;
+    if (ctx.state !== 'running') await ctx.resume();
+  }
+
   private current?: {
     finish: (played: boolean) => void;
     frame?: () => { position: number; open: number; rms: number };
@@ -150,7 +173,8 @@ class AudioManager {
     // Prime the output device while the first clause is still being generated.
     try {
       const ctx = (this.context ??= new AudioContext({ latencyHint: 'interactive' }));
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      void this.resume(ctx).catch(() => {});
+      this.scheduleSuspend();
     } catch {
       /* playback retries on demand */
     }
@@ -168,6 +192,7 @@ class AudioManager {
     speed = 1,
   ): Promise<boolean> {
     this.stopCurrentAudioAndLipSync();
+    clearTimeout(this.idleTimer);
     const rate = Math.max(0.93, Math.min(1.07, speed)) * this.speed;
     return new Promise((resolve, reject) => {
       const pieces: {
@@ -206,6 +231,7 @@ class AudioManager {
             for (const ref of this.recent) ref.end = Math.min(ref.end, now);
           }
           this.current = undefined;
+          this.scheduleSuspend();
           this.reset = true;
           resolve(played);
         },
@@ -213,7 +239,7 @@ class AudioManager {
       this.current = job;
       const run = async () => {
         const ctx = (this.context ??= new AudioContext({ latencyHint: 'interactive' }));
-        if (ctx.state !== 'running') await ctx.resume();
+        if (this.suspending || ctx.state !== 'running') await this.resume(ctx);
         if (done) return;
         const active = (now: number) => pieces.find((x) => x.start <= now && x.end > now);
         job.frame = () => {

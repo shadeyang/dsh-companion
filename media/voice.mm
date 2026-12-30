@@ -14,9 +14,7 @@ static const SherpaOnnxOfflineTts *tts;
 static std::unique_ptr<companion::english::Lexicon> english;
 static NSDictionary *fail(NSString *reason) { return @{@"error":reason}; }
 
-static NSDictionary *recognize(NSArray *samples) {
-  if (![samples isKindOfClass:NSArray.class] || !samples.count || samples.count > 960000)
-    return fail(@"INVALID_AUDIO");
+static NSDictionary *prepareRecognizer() {
   if (!asr) {
     SherpaOnnxOfflineRecognizerConfig c{};
     c.feat_config.sample_rate=16000;
@@ -29,6 +27,13 @@ static NSDictionary *recognize(NSArray *samples) {
     asr=SherpaOnnxCreateOfflineRecognizer(&c);
     if (!asr) return fail(@"ASR_MODEL");
   }
+  return nil;
+}
+
+static NSDictionary *recognize(NSArray *samples) {
+  if (![samples isKindOfClass:NSArray.class] || !samples.count || samples.count > 960000)
+    return fail(@"INVALID_AUDIO");
+  if (NSDictionary *error = prepareRecognizer()) return error;
   std::vector<float> buffer;
   buffer.reserve(samples.count);
   for (id n in samples) {
@@ -145,6 +150,7 @@ static NSDictionary *process(NSDictionary *job) {
   if (![job isKindOfClass:NSDictionary.class]) return fail(@"INVALID_REQUEST");
   NSString *op=job[@"op"];
   if ([@"speaker" isEqual:op]) return voiceprint(job[@"samples"]);
+  if ([@"warm-asr" isEqual:op]) return prepareRecognizer() ?: @{@"ready":@YES};
   if ([@"asr" isEqual:op]) return recognize(job[@"samples"]);
   if (![@"tts" isEqual:op] && ![@"warm" isEqual:op]) return fail(@"INVALID_OPERATION");
   if (!tts) {

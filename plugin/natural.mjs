@@ -35,6 +35,11 @@ export class NaturalVoice {
     this.closed = true
     this.stop()
   }
+  restart() {
+    this.stop()
+    this.retryAt = 0
+    this.wake()
+  }
   wake() {
     this.sleeping = false
     this.refresh()
