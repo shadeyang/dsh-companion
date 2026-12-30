@@ -61,6 +61,19 @@ function AppContent(): JSX.Element {
   document.documentElement.style.width = '100%';
   document.body.style.width = '100%';
 
+  useEffect(() => {
+    const focusChat = () => {
+      if (mode === 'pet') (window as any).inputSubtitle?.open();
+      else setIsFooterCollapsed(false);
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
+      });
+    };
+    const ipc = window.electron?.ipcRenderer;
+    ipc?.on('focus-chat', focusChat);
+    return () => { ipc?.removeListener('focus-chat', focusChat); };
+  }, [mode, setIsFooterCollapsed]);
+
   // Apply drag region styles for pet mode only
   useEffect(() => {
     const root = document.getElementById('root');

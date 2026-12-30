@@ -44,10 +44,54 @@ export function covers(v: Float32Array, indices: Uint16Array, p: Point) {
   return false;
 }
 
+// Work in model-matrix coordinates. Keep margins and snap distance in CSS pixels.
+export function fitPetAxis(position: number, start: number, size: number,
+    scale: number, half: number, pixels: number, snap: boolean) {
+  const unit = 2 * half / pixels;
+  const left = -half + 8 * unit - start * scale;
+  const right = half - 8 * unit - (start + size) * scale;
+  const a = position + start * scale, b = position + (start + size) * scale;
+  // Intentional cropping takes precedence over snapping, even a pixel past the edge.
+  const low = Math.min(a, b), high = Math.max(a, b);
+  const lost = low >= half || high <= -half;
+  if (!lost && (!snap || low < -half || high > half)) return position;
+  // Recover a fully lost character at the closest edge, including oversized models.
+  const min = Math.min(left, right), max = Math.max(left, right);
+  const edge = position - min < max - position ? min : max;
+  if (lost) return edge;
+  return Math.abs(position - edge) <= 16 * unit ? edge : position;
+}
+
 // Cubism's current orthographic MVP includes pet placement, preview pan and zoom.
 export class InteractionView {
   matrix = new Float32Array(16);
   private estimated?: Area[];
+  private extent?: Area;
+  private viewport?: { width: number; height: number; x: number; y: number; scale: number };
+
+  fitPet(live: LAppModel, canvas: HTMLCanvasElement, projection: Float32Array) {
+    const scale = live.getModelMatrix().getArray()[0];
+    const width = canvas.width / window.devicePixelRatio, height = canvas.height / window.devicePixelRatio;
+    const last = this.viewport;
+    if (!width || !height || !projection[0] || !projection[5]) return;
+    if (last && last.width === width && last.height === height && last.scale === scale) return;
+    if (!this.extent) this.areas(live);
+    if (!this.extent) return;
+    this.viewport = { width, height, x: 1 / projection[0], y: 1 / projection[5], scale };
+    this.placePet(live, false);
+  }
+
+  invalidatePlacement() {
+    this.viewport = undefined;
+  }
+
+  placePet(live: LAppModel, snap: boolean) {
+    const box = this.extent, view = this.viewport;
+    if (!box || !view) return;
+    const m = live.getModelMatrix().getArray();
+    m[12] = fitPetAxis(m[12], box.x, box.w, m[0], view.x, view.width, snap);
+    m[13] = fitPetAxis(m[13], box.y, box.h, m[5], view.y, view.height, snap);
+  }
   private pending?: (gl: WebGLRenderingContext) => void;
 
   frame(m: Float32Array, gl: WebGLRenderingContext) {
@@ -82,10 +126,13 @@ export class InteractionView {
           for (const n of model.getDrawableVertices(i)) points.push(n);
       }
       const box = bounds(new Float32Array(points), 'body', '估算');
-      if (box.w > 0 && box.h > 0) this.estimated = [
-        { ...box, part: 'head', y: box.y + box.h * 0.65, h: box.h * 0.35 },
-        { ...box, h: box.h * 0.65 },
-      ];
+      if (box.w > 0 && box.h > 0) {
+        this.extent = box;
+        this.estimated = [
+          { ...box, part: 'head', y: box.y + box.h * 0.65, h: box.h * 0.35 },
+          { ...box, h: box.h * 0.65 },
+        ];
+      }
     }
     const rank = (a: Area) => Number(['head', 'body'].includes(a.part));
     const order = (a: Area, b: Area) => rank(a) - rank(b) || a.w*a.h - b.w*b.h;
@@ -106,7 +153,7 @@ export class InteractionView {
 
   // Read only one pixel, after drawing, before WebGL discards the frame.
   tap(live: LAppModel, canvas: HTMLCanvasElement, x: number, y: number, info: Info,
-      done?: (message: string) => void) {
+      done?: (message: string) => void, consumeHit?: () => boolean) {
     this.pending = gl => {
       const r = canvas.getBoundingClientRect();
       const u = (x - r.left) / r.width, v = (y - r.top) / r.height;
@@ -117,6 +164,7 @@ export class InteractionView {
       if (pixel[3] < 8) return done?.('');
       const area = this.hit(live, this.areas(live, info.interaction), this.point(canvas, x, y));
       if (!area) return done?.('');
+      if (consumeHit?.()) return;
       const result = live.feedback.touch(live, area.part, info, u * 2 - 1, 1 - v * 2);
       done?.(labels[area.part] + '（' + area.source + '） · ' + result);
     };

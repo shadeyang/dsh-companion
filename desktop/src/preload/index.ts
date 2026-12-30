@@ -30,8 +30,9 @@ const api = {
     return () => { ipcRenderer.removeListener('companion-interaction', handler); };
   },
   getPetMouse: () => ipcRenderer.sendSync('get-pet-mouse'),
-  petDialogSettings: (settings?: { visible: boolean; position?: { x: number; y: number; width: number; height: number } }) =>
-    ipcRenderer.sendSync('pet-dialog-settings', settings),
+  petDisplay: () => ipcRenderer.sendSync('get-pet-display'),
+  petDialogSettings: (settings?: { visible: boolean; auto?: boolean; position?: { x: number; y: number; width: number; height: number } }, displayId?: number) =>
+    ipcRenderer.sendSync('pet-dialog-settings', settings, displayId),
   initialMode: () => ipcRenderer.sendSync('get-current-mode'),
   companionProtocol: 'dsh.' + process.env.COMPANION_KEY,
   setIgnoreMouseEvents: (ignore: boolean) => {

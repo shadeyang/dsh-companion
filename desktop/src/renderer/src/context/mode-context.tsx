@@ -85,7 +85,9 @@ export const ModeProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const manager = (window as any).getLive2DManager?.();
     if (manager?.setPetOffset) {
       manager.setPetOffset(isPet);
-      const matrix=manager.getModel?.(0)?._modelMatrix?.getArray();
+      const model = manager.getModel?.(0);
+      model?.interactionView.invalidatePlacement();
+      const matrix=model?._modelMatrix?.getArray();
       const pos=modelPrefs((window as any).__companionModel).position;
       if (matrix) {
         matrix[12]=isPet ? (pos?.x ?? 1.5) : 0;

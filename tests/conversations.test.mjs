@@ -155,15 +155,25 @@ test('tray opens the history browser without changing mode and keeps settings gr
     reading: { textOnly: false, until: 0, volume: 100, speed: 1 },
     currentMode: 'pet',
     management: settings,
+    configFiles: [{ name: 'Mao', filename: 'Mao.yaml' }],
+    windows: {
+      desktopMenu: () => [],
+      shortcutMenuItem: () => ({ label: '全局快捷键…' }),
+      dialogMenu: () => ({ label: '桌宠对话框' }),
+      getWindow: () => ({ webContents, isVisible: () => true, isMinimized: () => false }),
+    },
     models: { menu: () => ({ label: '对话模型' }) },
   })
   const items = menu.buildTrayMenu()
+  assert(!items.some(item => item.label === '快速聊天'))
   items.find((x) => x.label === '查询对话历史…').click()
   assert.equal(opened, 1)
   assert.equal(menu.currentMode, 'pet')
   for (const [section, label] of [
     ['桌宠与窗口', '角色资源'],
-    ['语音与主动交流', '临时静音'],
+    ['桌宠与窗口', '桌宠对话框'],
+    ['桌宠与窗口', '切换角色'],
+    ['语音与朗读', '临时静音'],
     ['资源与更新', '存储管理…'],
     ['DSH 权限', '工具授权'],
     ['分身与记忆', '群聊记忆'],
@@ -172,7 +182,7 @@ test('tray opens the history browser without changing mode and keeps settings gr
     assert(!items.some((x) => x.label === label))
   }
 
-  const voiceMenu = (tray) => tray.find((x) => x.label === '语音与主动交流').submenu
+  const voiceMenu = (tray) => tray.find((x) => x.label === '语音与朗读').submenu
   const labels = (list) => list.map((item) => item.label).filter(Boolean)
   const group = (list, name) => list.find((item) => item.label === name).submenu
   const voice = voiceMenu(items)
@@ -182,13 +192,24 @@ test('tray opens the history browser without changing mode and keeps settings gr
     '临时静音',
     '音色与播放',
     '语音输入与声纹',
-    '主动问候',
   ])
   const playback = group(voice, '音色与播放')
   assert.deepEqual(labels(playback), ['播报音色', '试听当前音色', '朗读音量', '朗读语速'])
   const input = group(voice, '语音输入与声纹')
   assert.deepEqual(labels(input), ['全双工语音打断', '声纹与称呼…', '系统设置 · 麦克风…'])
-  const greetings = group(voice, '主动问候')
+  assert(labels(items).includes('全局快捷键…'))
+  assert(labels(items).includes('隐藏桌宠'))
+  assert(!labels(items).includes('显示桌宠'))
+  group(group(items, '桌宠与窗口'), '切换角色')[0].click()
+  assert.deepEqual(sent.pop(), ['switch-character', 'Mao.yaml'])
+  menu.windows.getWindow = () => ({ isVisible: () => false })
+  menu.currentMode = 'window'
+  const hidden = menu.buildTrayMenu()
+  assert(labels(hidden).includes('显示桌宠'))
+  assert(!labels(hidden).includes('隐藏桌宠'))
+  assert(!labels(group(hidden, '桌宠与窗口')).includes('桌宠对话框'))
+  assert(labels(hidden).includes('全局快捷键…'))
+  const greetings = group(items, '主动问候')
   assert.deepEqual(labels(greetings).slice(0, 4), [
     '允许主动问候',
     '也向成员和访客问候（仅公共话题）',

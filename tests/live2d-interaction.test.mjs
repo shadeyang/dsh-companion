@@ -127,3 +127,22 @@ test('touch cooldown is local to each part, speech wins and text cues clear on i
   assert.equal(feedback.update(live, 2000, false, 3).pitch, 0)
   assert.deepEqual(names, ['joy','surprise','joy','surprise'])
 })
+
+test('pet bounds snap on release in CSS pixels and permit panning oversized characters', () => {
+  const fit = (pos, snap, scale = 1) => api.fitPetAxis(pos, -0.5, 1, scale, 1, 1000, snap)
+  assert.equal(fit(0.46, false), 0.46)
+  assert.equal(fit(0.46, true), 0.484)
+  assert.equal(fit(-0.46, true), -0.484)
+  assert.equal(fit(0.41, true), 0.41)
+  for (const direction of [-1, 1]) {
+    for (const snap of [false, true]) {
+      for (const value of [0.501, 1, 1.499])
+        assert.equal(fit(value * direction, snap), value * direction)
+      assert.equal(fit(1.5 * direction, snap), 0.484 * direction)
+      assert.equal(fit(2.45 * direction, snap, 3), 2.45 * direction)
+    }
+  }
+  assert.equal(fit(-3, false), -0.484)
+  assert.equal(fit(0.3, false, 3), 0.3)
+  assert.equal(fit(4, false, 3), 0.516)
+})

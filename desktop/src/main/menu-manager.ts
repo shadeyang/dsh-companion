@@ -1,3 +1,4 @@
+import type { WindowManager } from './window-manager';
 import { openSpeakers } from './speaker-panel';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
@@ -106,7 +107,7 @@ export class MenuManager {
     ];
   }
 
-  private optionsMenu(voices: MenuItemConstructorOptions[]): MenuItemConstructorOptions {
+  private voiceMenus(voices: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
     const feature = (key: string, label: string, checked: boolean): MenuItemConstructorOptions => ({
       label,
       type: 'checkbox',
@@ -114,35 +115,37 @@ export class MenuManager {
       click: (item) =>
         petWindows().forEach((win) => win.webContents.send('companion-feature', key, item.checked)),
     });
-    return {
-      label: '语音与主动交流',
-      submenu: [
-        ...this.readingShortcuts(),
-        { type: 'separator' },
-        { label: '音色与播放', submenu: this.playbackItems(voices) },
-        {
-          label: '语音输入与声纹',
-          submenu: [
-            feature('duplex', '全双工语音打断', this.duplex),
-            { label: '声纹与称呼…', click: () => void openSpeakers() },
-            this.management.microphoneItem(),
-          ],
-        },
-        {
-          label: '主动问候',
-          submenu: [
-            feature('proactive', '允许主动问候', this.proactive),
-            feature('publicGreetings', '也向成员和访客问候（仅公共话题）', this.publicGreetings),
-            { type: 'separator' },
-            this.management.greetingItem(),
-            { label: '设置天气城市…', click: () => void editCity() },
-            { type: 'separator' },
-            { label: '问候使用所选模型，可能产生费用', enabled: false },
-            { label: '问候时间可在窗口模式的设置中调整', enabled: false },
-          ],
-        },
-      ],
-    };
+    return [
+      {
+        label: '语音与朗读',
+        submenu: [
+          ...this.readingShortcuts(),
+          { type: 'separator' },
+          { label: '音色与播放', submenu: this.playbackItems(voices) },
+          {
+            label: '语音输入与声纹',
+            submenu: [
+              feature('duplex', '全双工语音打断', this.duplex),
+              { label: '声纹与称呼…', click: () => void openSpeakers() },
+              this.management.microphoneItem(),
+            ],
+          },
+        ],
+      },
+      {
+        label: '主动问候',
+        submenu: [
+          feature('proactive', '允许主动问候', this.proactive),
+          feature('publicGreetings', '也向成员和访客问候（仅公共话题）', this.publicGreetings),
+          { type: 'separator' },
+          this.management.greetingItem(),
+          { label: '设置天气城市…', click: () => void editCity() },
+          { type: 'separator' },
+          { label: '问候使用所选模型，可能产生费用', enabled: false },
+          { label: '问候时间可在窗口模式的设置中调整', enabled: false },
+        ],
+      },
+    ];
   }
   private tray: Tray | null = null;
 
@@ -158,7 +161,7 @@ export class MenuManager {
     currentCharacter: '',
   };
 
-  constructor(private onModeChange: (mode: 'window' | 'pet') => void) {
+  constructor(private windows: WindowManager) {
     this.setupContextMenu();
     this.models.start();
   }
@@ -208,7 +211,7 @@ export class MenuManager {
     ];
   }
 
-  private updateTrayMenu(): void {
+  updateTrayMenu(): void {
     if (!this.tray) return;
     // console.log('Updating tray menu, current mode:', this.currentMode)
 
@@ -233,10 +236,19 @@ export class MenuManager {
     const pet = this.currentMode === 'pet';
     const view: MenuItemConstructorOptions[] = [
       ...this.getModeMenuItems(),
+      ...(pet ? [this.windows.dialogMenu(), ...this.windows.desktopMenu()] : []),
       { type: 'separator' },
+      ...(pet && this.configFiles.length ? [{
+        label: '切换角色',
+        submenu: this.configFiles.map((config) => ({
+          label: config.name,
+          click: () => this.windows.getWindow()?.webContents.send('switch-character', config.filename),
+        })),
+      }] : []),
       ...pick('pet-character'),
       ...(pet
         ? [
+            { type: 'separator' as const },
             { label: '滚轮缩放开关', click: send('toggle-scroll-to-resize') },
             { label: '鼠标穿透开关', click: send('toggle-force-ignore-mouse') },
             {
@@ -253,66 +265,51 @@ export class MenuManager {
     const identity = identityMenu();
     if (Array.isArray(identity.submenu)) identity.submenu.splice(2, 0, shared);
     if (Array.isArray(access.submenu)) access.submenu.push({ type: 'separator' }, approval);
+    const win = this.windows.getWindow();
+    const visible = win && win.isVisible() && !win.isMinimized();
     return Menu.buildFromTemplate([
       this.versionItem(),
       this.management.statusItem(),
       { type: 'separator' },
-      ...(pet ? [{ label: '显示或隐藏对话框', click: send('toggle-input-subtitle') }] : []),
-      { label: '任务面板…', click: () => petWindows().forEach((win) => {
-        win.show();
-        win.webContents.send('show-task-panel');
-      }) },
+      visible
+        ? { label: '隐藏桌宠', click: () => this.windows.getWindow()?.hide() }
+        : { label: '显示桌宠', click: () => this.windows.show() },
       { label: '查询对话历史…', click: () => void openHistory() },
+      { label: '任务面板…', click: () => {
+        this.windows.show();
+        this.windows.getWindow()?.webContents.send('show-task-panel');
+      } },
       this.models.menu(),
       { type: 'separator' },
       { label: '桌宠与窗口', submenu: view },
-      this.optionsMenu(pick('pet-voice')),
-      identity,
+      this.windows.shortcutMenuItem(),
       { type: 'separator' },
+      ...this.voiceMenus(pick('pet-voice')),
+      identity,
       access,
+      { type: 'separator' },
       this.management.resourceItem(
         resources.filter((item) => !['pet-voice', 'pet-character'].includes(item.id || '')),
       ),
       this.management.serviceItem(),
       { type: 'separator' },
-      { label: '显示桌宠', click: () => petWindows().forEach((win) => win.show()) },
-      { label: '隐藏桌宠', click: () => petWindows().forEach((win) => win.hide()) },
       this.management.exitItem(),
     ]);
   }
 
   getContextMenuItems(event: Electron.IpcMainEvent): MenuItemConstructorOptions[] {
     const send = (channel: string) => () => event.sender.send(channel);
-    const items: MenuItemConstructorOptions[] = [
+    const pet = this.currentMode === 'pet';
+    return [
       { label: '麦克风开关', click: send('mic-toggle') },
+      { label: '停止本轮朗读', click: this.readingAction('stop') },
       { label: '中断任务', click: send('interrupt') },
-      ...(this.currentMode === 'window' ? [{ label: '任务面板…', click: send('show-task-panel') }] : []),
-      { label: '朗读设置', submenu: this.readingShortcuts() },
-      this.models.menu(),
-    ];
-    if (this.currentMode === 'pet') {
-      items.push(
-        { type: 'separator' },
-        { label: '显示或隐藏对话框', click: send('toggle-input-subtitle') },
-        {
-          label: '切换角色',
-          enabled: this.configFiles.length > 0,
-          submenu: this.configFiles.map((config) => ({
-            label: config.name,
-            click: () => event.sender.send('switch-character', config.filename),
-          })),
-        },
-      );
-    }
-    items.push(
-      {
-        label: this.currentMode === 'pet' ? '窗口模式 · 查看历史' : '桌宠模式',
-        click: () => this.setMode(this.currentMode === 'pet' ? 'window' : 'pet'),
-      },
       { type: 'separator' },
-      { label: '隐藏桌宠', click: () => petWindows().forEach((win) => win.hide()) },
-    );
-    return items;
+      { label: '查询对话历史…', click: () => void openHistory() },
+      pet ? this.windows.dialogMenu() : { label: '任务面板…', click: send('show-task-panel') },
+      { type: 'separator' },
+      { label: '隐藏桌宠', click: () => this.windows.getWindow()?.hide() },
+    ];
   }
 
   private setupContextMenu(): void {
@@ -358,11 +355,12 @@ export class MenuManager {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win) {
         const screenPoint = screen.getCursorScreenPoint();
+        const origin = win.getContentBounds();
         const menu = Menu.buildFromTemplate(this.getContextMenuItems(event));
         menu.popup({
           window: win,
-          x: Math.round(screenPoint.x),
-          y: Math.round(screenPoint.y),
+          x: Math.round(screenPoint.x - origin.x),
+          y: Math.round(screenPoint.y - origin.y),
         });
       }
     });
@@ -376,8 +374,8 @@ export class MenuManager {
   setMode(mode: 'window' | 'pet'): void {
     // console.log('Setting mode from', this.currentMode, 'to', mode)
     this.currentMode = mode;
+    this.windows.setWindowMode(mode);
     this.updateTrayMenu();
-    this.onModeChange(mode);
   }
 
   destroy(): void {
@@ -389,6 +387,7 @@ export class MenuManager {
 
   updateConfigFiles(files: ConfigFile[]): void {
     this.configFiles = files;
+    this.updateTrayMenu();
   }
 
   updateMenuState(state: Partial<MenuState>): void {

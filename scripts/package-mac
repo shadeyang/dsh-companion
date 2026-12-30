@@ -19,6 +19,7 @@ mkdir -p run release
 scripts/prepare-core
 scripts/icon
 scripts/payload
+bash scripts/build-pet-click run/payload/pet-click.node
 scripts/electron-runtime
 (
   cd desktop
@@ -48,10 +49,10 @@ fi
 # A host-native Electron or helper can sign successfully but fail on the target.
 for binary in "$app/Contents/MacOS/DSH Companion" "$electron/Electron Framework" \
   "$frameworks"/*.app/Contents/MacOS/* "$electron"/Libraries/*.dylib \
-  "$electron/Helpers/chrome_crashpad_handler" "$voice"/*.dylib "$voice"/{semantic,voice,fullscreen}; do
+  "$electron/Helpers/chrome_crashpad_handler" "$voice"/../pet-click.node "$voice"/*.dylib "$voice"/{semantic,voice,fullscreen}; do
   /usr/bin/lipo "$binary" -verify_arch arm64 || { echo "Missing arm64 in $binary"; exit 1; }
 done
-for part in "$voice"/*.dylib "$voice"/{semantic,voice,fullscreen} \
+for part in "$voice"/../pet-click.node "$voice"/*.dylib "$voice"/{semantic,voice,fullscreen} \
   "$electron"/Libraries/*.dylib "$electron/Helpers/chrome_crashpad_handler" \
   "$frameworks/Squirrel.framework/Versions/A/Resources/ShipIt" \
   "$frameworks"/*.framework "$frameworks"/*.app "$app";do

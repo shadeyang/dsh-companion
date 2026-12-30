@@ -417,7 +417,7 @@ export function InputSubtitle() {
           </div>
           <div className="pet-composer">
             <div className="pet-draft">
-              <textarea
+              <textarea data-chat-input
                 ref={inputRef}
                 rows={1}
                 aria-label="给暖暖发消息"

@@ -170,6 +170,7 @@ test('right click is interaction only, management stays on the tray', () => {
   Function('require', 'exports', js)(() => ({}), out)
   const menu = Object.create(out.MenuManager.prototype)
   Object.assign(menu, {
+    windows: { dialogMenu: () => ({ label: '桌宠对话框' }) },
     models: { menu: () => ({ label: '对话模型' }) },
     reading: { textOnly: false, until: 0, volume: 100, speed: 1 },
     currentMode: 'pet',
@@ -179,37 +180,23 @@ test('right click is interaction only, management stays on the tray', () => {
   const items = menu.getContextMenuItems({ sender: { send: (...args) => sent.push(args) } })
   assert.deepEqual(items.map((i) => i.label).filter(Boolean), [
     '麦克风开关',
+    '停止本轮朗读',
     '中断任务',
-    '朗读设置',
-    '对话模型',
-    '显示或隐藏对话框',
-    '切换角色',
-    '窗口模式 · 查看历史',
+    '查询对话历史…',
+    '桌宠对话框',
     '隐藏桌宠',
   ])
-  const shortcuts = items.find((item) => item.label === '朗读设置').submenu
-  assert.deepEqual(
-    shortcuts.map((item) => item.label),
-    ['停止本轮朗读', '仅文字', '临时静音'],
-  )
-  assert.equal(shortcuts[1].type, 'checkbox')
-  assert.deepEqual(
-    shortcuts[2].submenu.map((item) => item.label),
-    ['30 分钟', '1 小时', '直到明天 00:00'],
-  )
-  items[0].click()
-  items[1].click()
+  items.find((item) => item.label === '麦克风开关').click()
+  items.find((item) => item.label === '中断任务').click()
   menu.currentMode = 'window'
   menu
     .getContextMenuItems({ sender: { send: (...args) => sent.push(args) } })
     .find((item) => item.label === '任务面板…')
     .click()
-  items.find((o) => o.label === '切换角色').submenu[0].click()
   assert.deepEqual(sent, [
     ['mic-toggle'],
     ['interrupt'],
     ['show-task-panel'],
-    ['switch-character', 'Mao.yaml'],
   ])
 })
 

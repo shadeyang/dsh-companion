@@ -33,7 +33,7 @@ DSH Companion is an independent macOS client for [DeepSeek Harness](https://www.
 3. The first launch downloads Mao and a background. Look for the cat in the menu bar, then ask the character to introduce itself. Speech resources download in the background.
 4. Open the **DSH Companion** workspace in DSH and look for that conversation. If DSH hasn't picked up the plugin yet, quit and reopen DSH.
 
-On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choose Serena, Vivian or lightweight MeloTTS under 语音与主动交流 → 音色与播放 → 播报音色. Speech synthesis runs locally.
+On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choose Serena, Vivian or lightweight MeloTTS under 语音与朗读 → 音色与播放 → 播报音色. Speech synthesis runs locally.
 
 **Optional local signing.** Builds use an ad hoc signature by default. For repeated builds on one Mac, follow the [installation guide](docs/en/install.md) and run `npm run signing:setup` once to reuse your own code signing certificate. Never import another contributor’s certificate. Development builds are not notarized by Apple.
 
@@ -41,20 +41,30 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 
 | Goal | How to start |
 | --- | --- |
+| Open chat | Double-click to type. Right-click and choose 桌宠对话框 → 跟随焦点 to show chat on a pet click and dismiss it on an outside click. |
+| Set shortcuts | Choose 全局快捷键… from the menu bar cat icon. Click a combination and press the new keys. |
+| Position the pet | Leave part of the pet offscreen. It returns automatically when completely out of view. Choose a display or reset the layout under 桌宠与窗口. |
 | Browse past conversations | Choose 查询对话历史… from the menu bar cat icon. History renders Markdown. Press ⌘F to search across pages, copy matching turns or export the original Markdown. Choose 主动问候 to see recent greetings. |
-| Change models and follow a task | Select a model in the chat panel for the next message. Click 查看任务 in the progress bubble and expand the top bar for the last eight tasks in this conversation. In window mode, use the bottom-right panel. |
+| Change models and follow a task | Select a model in the menu bar or chat panel for the next message. Click 查看任务 in the progress bubble and expand the top bar for the last eight tasks in this conversation. In window mode, use the bottom-right panel. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
 | Manage storage | Open 资源与更新 → 存储管理… in the menu bar to inspect resource sizes, review selections or restore voice input. |
 | Switch characters | Download or import a character under 桌宠与窗口 → 角色管理…, then choose 切换. The pet remembers your selection across restarts. |
 | Customize click responses | Select an installed appearance, enable 显示区域 and click the preview. Open [区域与动作](docs/en/usage.md#customize-click-responses-and-chat-gestures) to draw regions, try motions and save. |
+| Manage private memories | As the owner, open 分身与记忆 → 查看和管理记忆… to filter, star, hide or restore memories and correct ordinary events. |
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
-| Identify speakers | Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… to enroll a speaker. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
-| Start a conversation | Enable greetings under 语音与主动交流 → 主动问候. Greetings pause during tasks and full-screen use. Say 今天不要打扰我 to pause until midnight or 恢复问候 to resume sooner. |
+| Identify speakers | Open 语音与朗读 → 语音输入与声纹 → 声纹与称呼… to enroll a speaker. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
+| Start a conversation | Enable greetings under 主动问候. Greetings pause during tasks and full-screen use. Say 今天不要打扰我 to pause until midnight or 恢复问候 to resume sooner. |
 | Inspect learned habits | Open 分身与记忆 → 查看和管理记忆… to review habits, feelings and learning notes or schedule reviews. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
+
+## Record global shortcuts
+
+![Record a quick chat shortcut, resolve a duplicate by pressing ⌃⇧J and enable it.](docs/images/shortcuts-3.9.3.gif)
+
+All three shortcuts start disabled. In this example ⌥⌘P already toggles the pet, so pressing ⌃⇧J saves a different combination. Turn on 快速聊天 to use it. See [recording and conflict recovery](docs/en/usage.md#record-global-shortcuts).
 
 ## Preview and switch characters
 
@@ -64,7 +74,7 @@ The 使用中 badge identifies the active pet. Here, you can try Haru’s expres
 
 ## Browse conversation history
 
-![Search for 湖边, jump to the second match, copy both turns, then switch to greetings and watch a new delivery appear.](docs/images/history-search-3.8.9.gif)
+![Search for 湖边, jump to the second match, copy both turns, then switch to greetings and watch a new delivery appear.](docs/images/history-search-3.9.3.gif)
 
 *In this fictional example, searching for 湖边 (lakeside) and choosing 复制命中轮次 copies only the first and third turns of the selected session. Clear the search and select 未归档 → 主动问候 to see new greetings appear automatically. See the [conversation history guide](docs/en/usage.md#menu-bar-and-conversation-history).*
 

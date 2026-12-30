@@ -111,7 +111,7 @@ const MessageInput = memo(
             <SpeakerPicker />
           </Box>
           <Box display="flex" alignItems="center" bg="gray.700" borderRadius="12px" pr="2">
-            <Textarea
+            <Textarea data-chat-input
               value={value}
               onChange={onChange}
               onKeyDown={onKeyDown}

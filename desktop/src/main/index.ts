@@ -129,8 +129,8 @@ app.whenReady().then(async () => {
   if (portable && !(await startPortable())) return;
   electronApp.setAppUserModelId('local.dsh-companion.pet');
 
-  windowManager = new WindowManager();
-  menuManager = new MenuManager((mode) => windowManager.setWindowMode(mode));
+  windowManager = new WindowManager(() => menuManager.updateTrayMenu());
+  menuManager = new MenuManager(windowManager);
 
   const window = windowManager.createWindow({
     titleBarOverlay: {

@@ -185,11 +185,16 @@ test('microphone goes directly to macOS once, without Companion prompts or openi
 
 test('returning to pet mode restores floating level across spaces without covering native panels', () => {
   const { WindowManager } = load('main/window-manager.ts', {
+    './desktop-actions': load('main/desktop-actions.ts'),
     './window-layer': load('main/window-layer.ts'),
     electron: {
       app: { getPath: () => '/test/no-profile' },
       ipcMain: { on() {} },
-      screen: { getPrimaryDisplay: () => ({ workArea: { width: 1200, height: 800 } }) },
+      screen: {
+        getAllDisplays: () => [],
+        getPrimaryDisplay: () => ({ id: 1, workArea: { x: 0, y: 0, width: 1200, height: 800 } }),
+        getDisplayMatching() { return this.getPrimaryDisplay() },
+      },
     },
     '@electron-toolkit/utils': { is: { dev: false } },
   })
@@ -234,8 +239,13 @@ test('returning to pet mode restores floating level across spaces without coveri
 
 test('pending sheets lower the pet and ignore delayed hover and mouse events until the last release', () => {
   const { WindowManager } = load('main/window-manager.ts', {
+    './desktop-actions': load('main/desktop-actions.ts'),
     './window-layer': load('main/window-layer.ts'),
-    electron: { app: { getPath: () => '/test/no-profile' }, ipcMain: { on() {} } },
+    electron: {
+      app: { getPath: () => '/test/no-profile' },
+      ipcMain: { on() {} },
+      screen: { getPrimaryDisplay: () => ({ id: 1 }) },
+    },
     '@electron-toolkit/utils': { is: { dev: false } },
   })
   const manager = new WindowManager()

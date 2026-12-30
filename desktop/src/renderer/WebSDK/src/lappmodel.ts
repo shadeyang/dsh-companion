@@ -1008,6 +1008,7 @@ export class LAppModel extends CubismUserModel {
 
     // 各読み込み終了後
     if (this._state == LoadStep.CompleteSetup) {
+      if ((window as any).__petOffsetEnabled) this.interactionView.fitPet(this, canvas, matrix.getArray());
       matrix.multiplyByMatrix(this._modelMatrix);
 
       this.getRenderer().setMvpMatrix(matrix);

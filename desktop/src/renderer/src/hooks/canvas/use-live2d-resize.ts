@@ -5,7 +5,7 @@ import { useEffect, useCallback, RefObject, useRef } from 'react';
 import { ModelInfo } from '@/context/live2d-config-context';
 import { LAppDelegate } from '../../../WebSDK/src/lappdelegate';
 import { LAppLive2DManager } from '../../../WebSDK/src/lapplive2dmanager';
-import { saveModel } from '@/utils/pet-settings';
+import { modelPrefs, saveModel } from '@/utils/pet-settings';
 import { useMode } from '@/context/mode-context';
 
 // Constants for model scaling behavior
@@ -243,6 +243,30 @@ export const useLive2DResize = ({
     }
     return undefined;
   }, [handleWheel, canvasRef]);
+
+  useEffect(() => {
+    if (!isPet) return;
+    const restore = (event: Event) => {
+      handleResize();
+      const model = LAppLive2DManager.getInstance().getModel(0);
+      if ((event as CustomEvent<boolean>).detail) {
+        if (animationFrameRef.current != null) cancelAnimationFrame(animationFrameRef.current);
+        isAnimatingRef.current = false;
+        const scale = modelInfo?.initialScale ?? DEFAULT_SCALE;
+        lastScaleRef.current = targetScaleRef.current = scale;
+        saveModel(modelInfo?.name, { position: undefined, scale });
+        applyScale(scale);
+      }
+      const matrix = model?.getModelMatrix()?.getArray();
+      if (!matrix) return;
+      const pos = modelPrefs(modelInfo?.name).position;
+      matrix[12] = pos?.x ?? 1.5;
+      matrix[13] = pos?.y ?? -0.8;
+      model.interactionView.invalidatePlacement();
+    };
+    window.addEventListener('pet-desktop', restore);
+    return () => window.removeEventListener('pet-desktop', restore);
+  }, [handleResize, isPet, modelInfo?.name, modelInfo?.initialScale]);
 
   // Clean up animations on unmount
   useEffect(() => () => {

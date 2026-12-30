@@ -136,9 +136,10 @@ export function Live2DConfigProvider({ children }: { children: React.ReactNode }
     const legacy = modelInfo?.name === info.name ? modelInfo : undefined;
     const pointerInteractive = (fromServer ? prefs.pointerInteractive : undefined) ?? info.pointerInteractive ?? legacy?.pointerInteractive ?? true;
     const scrollToResize = (fromServer ? prefs.scrollToResize : undefined) ?? info.scrollToResize ?? legacy?.scrollToResize ?? false;
-    const kScale = prefs.scale ?? (fromServer ? Number(info.kScale || 0.5) * 2 : info.kScale);
+    const initialScale = fromServer ? Number(info.kScale || 0.5) * 2 : info.initialScale ?? legacy?.initialScale ?? info.kScale;
+    const kScale = prefs.scale ?? initialScale;
     saveModel(info.name, {pointerInteractive, scrollToResize});
-    setModelInfoState({ ...info, kScale, pointerInteractive, scrollToResize });
+    setModelInfoState({ ...info, initialScale, kScale, pointerInteractive, scrollToResize });
   };
 
   const contextValue = useMemo(

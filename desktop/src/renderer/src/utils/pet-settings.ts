@@ -1,4 +1,12 @@
 // Store presentation preferences only. The server supplies model assets and emotion maps.
+let displayId = typeof window !== 'undefined' ? (window.api as any)?.petDisplay?.() : undefined
+if (typeof window !== 'undefined') {
+  window.electron?.ipcRenderer.on('pet-desktop', (_, id: number, reset: boolean) => {
+    displayId = id
+    window.dispatchEvent(new CustomEvent('pet-desktop', { detail: reset }))
+  })
+}
+
 type Point = { x: number; y: number }
 type ModelPrefs = {
   scale?: number
@@ -7,7 +15,7 @@ type ModelPrefs = {
   scrollToResize?: boolean
 }
 const key = (name?: string) => 'companion.model.' + (name || 'mianyin')
-export function readPosition(obj?: Point, limit = 4): Point | undefined {
+export function readPosition(obj?: Point, limit = 16): Point | undefined {
   if (
     !obj ||
     !Number.isFinite(obj.x) ||
@@ -18,6 +26,7 @@ export function readPosition(obj?: Point, limit = 4): Point | undefined {
     return undefined
   return { x: obj.x, y: obj.y }
 }
+const positionKey = (name?: string) => key(name) + '.display.' + displayId
 export function modelPrefs(name?: string): ModelPrefs {
   try {
     const data = JSON.parse(localStorage.getItem(key(name)) || '{}')
@@ -27,7 +36,8 @@ export function modelPrefs(name?: string): ModelPrefs {
     if (typeof data.scrollToResize === 'boolean') saved.scrollToResize = data.scrollToResize
     if (Number.isFinite(data.scale) && data.scale >= 0.1 && data.scale <= 5)
       saved.scale = data.scale
-    saved.position = readPosition(data.position)
+    saved.position = readPosition(JSON.parse(localStorage.getItem(positionKey(name)) || 'null')) ??
+      readPosition(data.position)
     return saved
   } catch {
     return {}
@@ -36,13 +46,17 @@ export function modelPrefs(name?: string): ModelPrefs {
 export function saveModel(name: string | undefined, update: ModelPrefs) {
   if (!name) return
   try {
-    localStorage.setItem(key(name), JSON.stringify({ ...modelPrefs(name), ...update }))
+    // Migrate the old single position on the first save, only for the active display.
+    const { position, ...common } = { ...modelPrefs(name), ...update }
+    if (position) localStorage.setItem(positionKey(name), JSON.stringify(position))
+    else localStorage.removeItem(positionKey(name))
+    localStorage.setItem(key(name), JSON.stringify(common))
   } catch {
     console.warn('Cannot save Live2D preferences')
   }
 }
 type DialogPosition = Point & { width: number; height: number }
-export type DialogSettings = { visible: boolean; position?: DialogPosition }
+export type DialogSettings = { visible: boolean; auto?: boolean; position?: DialogPosition }
 
 // Keep the saved viewport until the user actually moves the dialog. The first
 // render can be at the temporary window size, before pet mode fills the screen.
@@ -51,6 +65,7 @@ export function readDialog(component: string): DialogSettings {
   if (typeof native?.visible === 'boolean') return native
   const dialog: DialogSettings = { visible: true }
   try {
+    if (localStorage.getItem('companion.dialog.auto') === 'true') dialog.auto = true
     dialog.visible = localStorage.getItem('companion.dialog') !== 'false'
     const data = JSON.parse(localStorage.getItem('companion.position.' + component) || 'null')
     if (
@@ -67,9 +82,10 @@ export function readDialog(component: string): DialogSettings {
 }
 
 export function saveDialog(component: string, settings: DialogSettings) {
-  ;(window.api as any)?.petDialogSettings?.(settings)
+  ;(window.api as any)?.petDialogSettings?.(settings, displayId)
   try {
     localStorage.setItem('companion.dialog', String(settings.visible))
+    localStorage.setItem('companion.dialog.auto', String(!!settings.auto))
     if (settings.position)
       localStorage.setItem('companion.position.' + component, JSON.stringify(settings.position))
   } catch {}

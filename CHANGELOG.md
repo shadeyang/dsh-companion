@@ -1,5 +1,25 @@
 # 更新记录
 
+## 3.9.3 · 2026-12-30
+
+本次发布包含 3.9.2 的私人记忆管理、群聊摘录清理和桌宠任务栏改进。
+
+- 桌宠右键菜单保留麦克风、停止朗读、中断任务、历史、对话框和隐藏桌宠。状态栏按用途分组，顶部可换模型，「桌宠与窗口」可换角色，「语音与朗读」与「主动问候」分开显示。显示和隐藏桌宠只列出当前可用的操作。
+- 双击桌宠即可输入消息。移除状态栏和右键菜单中重复的「快速聊天」入口，保留快捷键。角色预览仍可双击复位。
+- 桌宠对话框新增「跟随焦点」。单击角色显示，点击外部收起，移动鼠标或用键盘切换窗口不影响显隐。角色可停在屏幕边缘，只在完全移出时自动拉回。
+- 从状态栏直接打开全局快捷键设置，查看和启用各项快捷键。点击当前组合并按下新组合即可保存，支持恢复默认和冲突重试。
+- 支持选屏、按显示器记住位置、拖到边缘吸附和恢复默认布局。断开显示器后，桌宠和对话框回到主屏。修复竖屏下角色缩放被覆盖的问题。
+
+### English
+
+This release includes the private memory controls, group memory cleanup and task bar changes from 3.9.2.
+
+- The pet’s context menu keeps six actions for the microphone, speech, task interruption, history, chat visibility and hiding the pet. Switch models in the menu bar and find characters under 桌宠与窗口. Speech and greetings have separate menus. The menu shows either Show or Hide based on the current window state.
+- Double-click the pet or use the quick chat shortcut to start typing. The duplicate quick chat menu items have been removed. Double-clicking a preview still resets it.
+- Follow focus opens chat on a pet click and closes it on an outside click. Moving the pointer or switching windows with the keyboard leaves chat unchanged. Pets can stay partly offscreen and return automatically if moved completely out of view.
+- Open global shortcut settings from the menu bar to view and enable individual shortcuts. Click a combination and press the new keys to save. Restore defaults or retry unavailable shortcuts in the same window.
+- Choose a display, remember positions per display, snap to edges or reset the layout. Disconnecting the chosen display brings the pet and chat back to the primary screen. Portrait displays now preserve character zoom.
+
 ## 3.9.2 · 2026-12-30
 
 - 本人可以按类型、重要标记和可见状态筛选分身记忆。更换角色外形沿用同一份记忆，导出会保留可见条目的重要标记。
@@ -8,6 +28,15 @@
 - 成员与访客会话无法打开私人记忆、人格编辑和分身迁移窗口。切换身份或断开连接时会关闭已打开的管理窗口。
 - 修复旧话题导致记忆管理窗口打不开的问题。与导出格式不兼容的话题可按「仅限本机」筛选。
 - 桌宠对话框仅在本轮有工具调用或授权请求时显示任务栏，结果跟随回复自动隐藏。手动隐藏字幕不影响任务栏。
+
+### English
+
+- Owners can filter memories by type, star and visibility. Switching characters preserves memories. Exports keep stars on visible entries.
+- Correct ordinary events, hide, restore or delete memories. A request to forget something opens a local search for review and confirmation. Original conversations stay intact.
+- Clear group excerpts separately under 分身与记忆 → 清理群聊记忆…. Older sessions stop backfilling. If sharing remains enabled, new messages can still be recorded.
+- Private memory, persona editing and migration windows are available only to the owner. They close when the active speaker changes or the connection drops.
+- Older topics no longer block the memory manager. Filter by 仅限本机 to find topics incompatible with the export format.
+- The pet’s task bar appears for tool calls or approval requests and disappears with the reply. Hiding captions manually keeps the task bar visible.
 
 ## 3.9.1 · 2026-12-30
 

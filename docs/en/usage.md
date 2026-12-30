@@ -2,15 +2,52 @@
 
 # Use the desktop companion
 
-Right-click the pet to toggle the microphone, interrupt, pick a model, toggle the chat panel, switch installed characters, view history or hide the pet. Use the cat icon in the menu bar for permissions, memory, speakers, zoom, downloads, service controls, restoring the pet and quitting. The menu labels below match the Chinese interface.
+Right-click the pet to toggle the microphone, stop reading, interrupt a task, browse history, set chat visibility or hide the pet. To bring it back, click the cat in the menu bar and choose 显示桌宠.
+
+<img src="../images/pet-menu-3.9.3.png" width="191" alt="The six actions in the pet’s context menu">
 
 ![Mao beside a Chinese demo conversation, with the Live2D pet and chat panel animated.](../images/mao-chat.gif)
 
 *Animated capture recorded frame by frame from the real Live2D renderer in an isolated profile, with sample dialogue. Mao © Live2D Inc. See the [sample models](https://www.live2d.com/en/learn/sample/).*
 
+## Quick chat and multiple displays
+
+Double-click the pet to open chat and focus the input. Dragging or double-clicking a transparent area won’t open chat. Double-clicking a character preview still resets it. If the pet is hidden or click-through is on, use the quick chat shortcut once enabled. Click-through stays on.
+
+### Record global shortcuts
+
+Click the cat in the menu bar and choose **全局快捷键…**. All three shortcuts start disabled. Enable each one separately.
+
+<img src="../images/shortcuts-3.9.3.png" width="520" alt="Three shortcut rows with individual switches, key combinations and reset buttons">
+
+| Action | Default keys |
+| --- | --- |
+| Open chat and focus the input | ⌥⌘I |
+| Show or hide the pet | ⌥⌘P |
+| Stop reading this reply | ⌥⌘S |
+
+Click a combination and press the new keys to save it. Press Esc to cancel. Hold at least one of ⌘, ⌥ or ⌃ and press a letter, digit, Space or F1 through F24. Shift is optional. If another action uses those keys, try a different combination. Editing or choosing 恢复默认 (restore default) preserves the switch setting. Changes persist across restarts.
+
+If a shortcut is marked 被占用或不可用, choose another combination or free the keys and click 重试不可用的快捷键 to retry. Some conflicts go unreported. If an enabled shortcut does nothing, free the combination and choose 重新注册已启用的快捷键 to register the enabled shortcuts again.
+
+### Show and hide chat with clicks
+
+In pet mode, right-click the pet and choose **桌宠对话框**, or open **桌宠与窗口 → 桌宠对话框** in the menu bar. Choose 始终显示 (always show), 跟随焦点 (follow focus) or 隐藏 (hide). With follow focus, click the pet to show chat. Click inside to keep typing, or click outside or × to dismiss it. Moving the pointer or switching windows with the keyboard leaves chat as it is. Double-clicking the pet and using the quick chat shortcut still focus the input. Only while this dialog is open in follow mode does macOS monitor outside mouse presses. The app receives just a click notification.
+
+### Screen edges and multiple displays
+
+Choose a display under **桌宠与窗口 → 移到显示器**. Release the pet or chat box near a work area edge to snap it into place. You can leave the pet partly offscreen. It moves back automatically only when completely outside the visible area. Positions are saved separately for each display. Disconnecting the selected display moves both to the primary screen. Reconnecting it restores the preferred display. Use 恢复桌宠与对话框位置和大小 to reset the layout on the current display.
+
 ## Menu bar and conversation history
 
-桌宠与窗口 groups character, window, mouse and zoom controls, and 角色管理… opens the character window. 语音与主动交流 includes voices, speakers, microphone and greetings. Find group sharing under 分身与记忆 and tool approvals under DSH 权限. 资源与更新 manages downloads and storage. 管理对话服务 includes service controls and logs.
+Click the cat in the menu bar. The first action toggles between 隐藏桌宠 (hide) and 显示桌宠 (show). Below it you can browse history, open the task panel or switch the chat model.
+
+<img src="../images/menu-bar-3.9.3.png" width="311" alt="Menu bar with direct access to global shortcuts below pet and window settings">
+
+- **桌宠与窗口** controls characters, window modes, chat visibility, displays, zoom and click-through. **全局快捷键…** opens the shortcut editor.
+- **语音与朗读** groups voices, muting, microphone and speaker profiles. Use **主动问候** to enable greetings, check deliveries or set the weather city.
+- **分身与记忆** manages private memories and group sharing. **DSH 权限** includes tool approvals.
+- **资源与更新** manages downloads and storage. **管理对话服务** provides service controls and logs.
 
 Choose **查询对话历史…** in the menu bar. Sessions appear in order of latest activity. Select one to read its turns in chronological order. Each new turn records the speaker’s role, name or preferred address and how the speaker was selected, such as a voice match, a manual selection or following the last voice. Older entries with no identity data show 身份未记录. Companion never infers past identities from current profiles.
 
@@ -18,7 +55,7 @@ Prompts and replies support Markdown headings, lists, quotes, code blocks and ta
 
 Use ⌘F to search messages, names or aliases. Filter by local date, input method, role, provider and model, or archive status. The session list and conversation have separate page controls. Search covers every page in the selected archive scope. Use ↑ and ↓ to switch sessions and ‹ and › to jump between matching turns.
 
-![The first and third turns contain 湖边. A blue line marks the selected third turn.](../images/history-search-3.8.9.png)
+![The first and third turns contain 湖边. A blue line marks the selected third turn.](../images/history-search-3.9.3.png)
 
 In this fictional example, **2 / 3** in the sidebar means two of the three turns contain 湖边 (lakeside). **2 / 2** above the conversation means you are on the second match, which is the third turn.
 
@@ -35,7 +72,7 @@ In this fictional example, **2 / 3** in the sidebar means two of the three turns
 
 Keep 未归档 selected and change 全部方式 to 主动问候. Recent greetings appear newest first. Filter by date or search the available text. Choose 复制问候 to copy one greeting. The toolbar lets you copy matching greetings, copy all greetings or export them as Markdown.
 
-![Four delivered greetings appear. The newest three include text and the oldest shows only its delivery time.](../images/history-greetings-3.8.9.png)
+![Four delivered greetings appear. The newest three include text and the oldest shows only its delivery time.](../images/history-greetings-3.9.3.png)
 
 **Why do some entries show only a time?** Companion keeps the last 10 personal greeting texts and the last 12 scheduling results on this device. History matches them by timestamp and shows only confirmed deliveries. In the example, the oldest entry still has a delivery record but no saved text. The list cannot tell you whether an older greeting was delivered once its record expires.
 
@@ -49,9 +86,9 @@ History is read-only. Input time is when the pet received the text or accepted a
 
 ## Send your first message
 
-1. Choose **显示或隐藏对话框** (toggle chat) if the panel is hidden. Pick a model on the left of the toolbar. The menu's 对话模型 selector uses the same choice for your next message.
+1. Choose **桌宠对话框 → 始终显示** (always show chat) if the panel is hidden. Pick a model on the left of the toolbar. The menu's 对话模型 selector uses the same choice for your next message.
 2. Choose 本人 (myself) as the speaker. Try “Plan a Saturday afternoon with a walk and some reading.” Press Enter to send or Shift + Enter for a newline. The panel shows the received message above the reply.
-3. Choose **窗口模式 · 查看历史** (window mode and history) or open the matching session in the **DSH Companion** workspace in DSH. Ask “Can we swap reading for music?” in that session to check continuity.
+3. Choose **桌宠与窗口 → 窗口模式** (window mode) or open the matching session in the **DSH Companion** workspace in DSH. Ask “Can we swap reading for music?” in that session to check continuity.
 4. Choose 桌宠模式 to return to the floating character. When the panel hides the current exchange, you can still find it in history.
 
 Expressions can change several times within a reply as the tone changes, using the active character’s supported reactions. Tags stay out of speech and captions. Notifications appear above the character and below the chat panel.
@@ -68,15 +105,15 @@ Both text inputs clear the sent draft once the local service accepts it. Pressin
 | Playback counter | Shows characters spoken / characters received so far. The total grows as more text arrives. Captions can lead the audio slightly. Silent captions do not advance the spoken count. |
 | Drag and resize | Drag a blank part of the panel or drag the character. Enable 滚轮缩放开关 to zoom with the scroll wheel. The app remembers position and panel visibility. |
 
-Right-click the pet and open 朗读设置 to stop reading the current reply, switch to text only or mute temporarily. Text replies and tool tasks continue when you stop reading. Choose 中断任务 in the right-click menu to request cancellation. Completed actions cannot be undone.
+Right-click and choose 停止本轮朗读 to stop speech while text and tool tasks continue. Choose 中断任务 to request cancellation. Completed actions cannot be undone. Find text-only mode and temporary mute under 语音与朗读 in the menu bar.
 
 In pet mode, click 查看任务 in the progress bubble to open the dialog. The top bar appears when the current turn uses a tool or requests approval. Click it to see recent tasks. Results stay visible until the reply times out or a new turn starts. Hiding captions manually leaves the task bar visible. In window mode, the task panel opens in the lower right. You can also choose 任务面板… from the menu bar in either mode.
 
 The app keeps the last eight tasks in memory until you switch conversations or restart. It shows elapsed time, the categories of the last 12 tool calls and the error count. After 30 seconds without a progress update, it prompts you to check the conversation. 回复已完成 confirms only that a reply arrived. If the connection drops, the result is unknown or a tool reports an error, use 核对对话历史 and check what actually happened before repeating an action.
 
-Mute for 30 minutes, one hour or until midnight. The mute survives restarts. When it expires or you end it early, the previous settings return. To adjust the volume, change the speed or preview a voice, open 语音与主动交流 → 音色与播放 in the menu bar.
+Mute for 30 minutes, one hour or until midnight. The mute survives restarts. When it expires or you end it early, the previous settings return. To adjust the volume, change the speed or preview a voice, open 语音与朗读 → 音色与播放 in the menu bar.
 
-Under 语音与主动交流 → 语音输入与声纹, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. You can also set the daily limit and minimum interval there.
+Under 语音与朗读 → 语音输入与声纹, turn **全双工语音打断** on to speak over a reply. If speaker audio triggers unwanted interruptions, use headphones or turn this off and use the stop button. **允许主动问候** enables optional greetings. Set the idle delay, daily greeting and quiet hours in window mode settings. You can also set the daily limit and minimum interval there.
 
 ### When speech is unclear
 
@@ -92,7 +129,7 @@ Hints affect speech only. Captions, history and model input retain the original 
 
 ### English speech
 
-Choose 语音与主动交流 → 音色与播放 → 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
+Choose 语音与朗读 → 音色与播放 → 播报音色 → MeloTTS in the menu bar. Try “Open GitHub Desktop and check the workspace.” Mixed Mandarin and English also work. These readings apply when a natural voice falls back to MeloTTS. No new voice download is required.
 
 | Example | Reading |
 | --- | --- |
@@ -137,7 +174,7 @@ Removed speech recognition and lightweight speech packages stay removed during s
 
 ## Let the pet start a conversation
 
-Enable 允许主动问候 under 语音与主动交流 → 主动问候 in the menu bar. 问候记录 shows daily model calls and deliveries, the reason for waiting, pause or retry times and the last six results. The menu omits conversation text.
+Enable 允许主动问候 under 主动问候 in the menu bar. 问候记录 shows daily model calls and deliveries, the reason for waiting, pause or retry times and the last six results. The menu omits conversation text.
 
 - **Timing**. Window mode settings control the idle delay (at least 30 seconds), daily time, quiet hours, daily limit (1–8, default 3) and minimum interval (10–240 minutes, default 30). The daily window lasts one hour and ends at midnight at the latest. Unlocking at 09:20 can still qualify for a 09:00 greeting. Locking, typing, playback, quiet hours and 15 minutes away pause greetings. The pet waits 15 seconds after you return.
 - **Conversation**. The selected model can use time, screened recent dialogue, style and earlier feelings. It may follow up on an afternoon plan in the evening without assuming it happened. It can also choose silence. Greetings pause after about 45 seconds of sustained activity or when a window covers a display. A borderless window may count as full screen. The local check uses idle time, lock state and window geometry. It reads no screen content or keystrokes.
@@ -153,7 +190,7 @@ Enable 允许主动问候 under 语音与主动交流 → 主动问候 in the me
 
 Changing appearance preserves the current conversation. During a task or playback, the last selection takes effect when the turn ends.
 
-Open **桌宠与窗口 → 角色管理…** from the menu bar cat icon. Click an installed character’s name to preview it. To use it on the desktop, click **切换** (Switch) in its row and check that the 使用中 (In use) badge moves to it. You can also right-click the pet and choose 切换角色.
+Open **桌宠与窗口 → 角色管理…** from the menu bar cat icon. Click an installed character’s name to preview it. To use it on the desktop, click **切换** (Switch) in its row and check that the 使用中 (In use) badge moves to it. In pet mode, you can also choose an installed character under 桌宠与窗口 → 切换角色 in the menu bar.
 
 ![Mao is in use while Haru previews the F02 expression and TapBody motion.](../images/character-manager-3.8.4.png)
 
@@ -200,9 +237,9 @@ Open 区域与动作, select a body part, click 框选 and drag a rectangle. Cho
 
 ## Characters, language and speakers
 
-- **Language.** In 窗口模式 · 查看历史, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls remain in Chinese. The speech model is independent of the interface language.
-- Open 语音与主动交流 → 音色与播放 → 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
-- **Voice enrollment.** Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
+- **Language.** In 桌宠与窗口 → 窗口模式, open 设置 → 常规 → 语言 (Settings → General → Language). Choose English or 中文. Some menus, voice prompts and pet controls remain in Chinese. The speech model is independent of the interface language.
+- Open 语音与朗读 → 音色与播放 → 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
+- **Voice enrollment.** Open 语音与朗读 → 语音输入与声纹 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.
 - If macOS asks for access to `DSH Companion Safe Storage`, verify the app’s source first. This key protects voiceprints. Microphone access is a separate permission. [Locally signed builds](install.md#optional-local-self-signing) can reuse an encrypted cache across updates.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
@@ -229,6 +266,10 @@ DSH sessions hold conversation context. An optional persona adds cross-session r
 3. Use 查看与编辑人格… to inspect the active persona text. Open 查看和管理记忆… to search, filter by type or status, and pause the persona. Stars help filter memories and travel with visible entries in exports. They do not affect recall priority.
 
 Only the active owner session can manage the persona. Changing appearance preserves memories. Say or type “忘掉关于折纸的记忆” to search locally for 折纸. Review each match before confirming an action.
+
+![Search the sample memories for 折纸, confirm hiding one event, then find its restore button under 已隐藏.](../images/memory-3.9.3.gif)
+
+The demo hides only the event about folding a paper crane. Filter by 已隐藏 and choose 恢复 to restore it.
 
 - The 仅限本机 filter shows topics incompatible with the current export format. To export other memories, hide those topics first and restore them afterward.
 - Correcting a plain event clears its previous reflection. Existing shared excerpts keep their original wording.
@@ -291,7 +332,7 @@ Approval preferences survive restarts. Your chosen provider may receive permitte
 
 | Symptom | Check |
 | --- | --- |
-| Missing character or panel | Try 显示桌宠 (show pet), 显示或隐藏对话框 (toggle panel) and 鼠标穿透开关 (mouse pass-through). |
+| Missing character or panel | Try 显示桌宠 (show pet), 桌宠对话框 → 始终显示 (always show chat) and 鼠标穿透开关 (mouse pass-through). |
 | Missing image in an earlier conversation after DSH quits | Check that the attachment still exists in `~/.dsh/attachments`. When moving to another Mac, transfer DSH sessions and attachments together. Restore deleted files from backup or start a new session. |
 | Fewer models when DSH quits | Standalone mode can load fewer providers. Reopen DSH, then select 刷新模型列表 (refresh) or pick another available model. |
 | Conversation seems missing | Check the workspace, active speaker and session. After first installation, restart DSH and reopen the session from history. |

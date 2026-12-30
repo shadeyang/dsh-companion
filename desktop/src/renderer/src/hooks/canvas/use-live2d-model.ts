@@ -181,8 +181,10 @@ export const useLive2DModel = ({
         const matrix = model._modelMatrix.getArray();
         modelStartPos.current = { x: matrix[12], y: matrix[13] };
       }
+    } else if (isPet) {
+      window.dispatchEvent(new CustomEvent('pet-dialog-click', { detail: false }));
     }
-  }, [canvasRef, modelInfo]);
+  }, [canvasRef, modelInfo, isPet]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     const adapter = (window as any).getLAppAdapter?.();
@@ -295,6 +297,16 @@ export const useLive2DModel = ({
     // --- End Pet Hover & Visual Follow Logic ---
   }, [isPet, isDragging, electronApi, canvasRef]);
 
+  useEffect(() => {
+    const cancel = () => {
+      isPotentialTapRef.current = false;
+      isHoveringModelRef.current = false;
+      setIsDragging(false);
+    };
+    window.addEventListener('pet-desktop', cancel);
+    return () => window.removeEventListener('pet-desktop', cancel);
+  }, []);
+
   const handleMouseUp = useCallback((e: React.MouseEvent) => {
     const adapter = (window as any).getLAppAdapter?.();
     const model = adapter?.getModel();
@@ -306,6 +318,7 @@ export const useLive2DModel = ({
       if (adapter) {
         const currentModel = adapter.getModel(); // Re-get model in case adapter changed
         if (currentModel && currentModel._modelMatrix) {
+          if (isPet) currentModel.interactionView.placePet(currentModel, true);
           const matrix = currentModel._modelMatrix.getArray();
           const finalPos = { x: matrix[12], y: matrix[13] };
           modelPositionRef.current = finalPos;
@@ -325,8 +338,17 @@ export const useLive2DModel = ({
       if (timeElapsed < TAP_DURATION_THRESHOLD_MS && distanceMoved < DRAG_DISTANCE_THRESHOLD_PX) {
         const allowTapMotion = modelInfo?.pointerInteractive !== false;
 
-        if (allowTapMotion && e.button === 0 && modelInfo) {
-          model.interactionView.tap(model, canvasRef.current, e.clientX, e.clientY, modelInfo);
+        if ((allowTapMotion || isPet) && e.button === 0 && modelInfo) {
+          const doubleClick = e.detail === 2;
+          const onHit = isPet ? () => {
+            if (doubleClick) electronApi?.ipcRenderer.send('quick-chat');
+            else window.dispatchEvent(new CustomEvent('pet-dialog-click', { detail: true }));
+            return doubleClick || !allowTapMotion;
+          } : undefined;
+          model.interactionView.tap(model, canvasRef.current, e.clientX, e.clientY, modelInfo,
+            message => {
+              if (isPet && !message) window.dispatchEvent(new CustomEvent('pet-dialog-click', { detail: false }));
+            }, onHit);
         }
       }
       // --- End Tap Motion Logic ---
@@ -334,7 +356,7 @@ export const useLive2DModel = ({
 
     // Reset potential tap flag regardless of outcome
     isPotentialTapRef.current = false;
-  }, [isDragging, canvasRef, modelInfo, isPet]);
+  }, [isDragging, canvasRef, modelInfo, isPet, electronApi]);
 
   const handleMouseLeave = useCallback(() => {
     const adapter = (window as any).getLAppAdapter?.();

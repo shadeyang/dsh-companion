@@ -28,6 +28,10 @@ app
       if (info.url.includes('/libs/')) loaded.add(info.url.split('/').pop())
       done({})
     })
+    ipcMain.on('get-pet-display', e => { e.returnValue = 1 })
+    let watching = false
+    ipcMain.on('pet-dialog-active', (_event, value) => { watching = value })
+    ipcMain.on('quick-chat', e => e.sender.send('focus-chat'))
     ipcMain.on('get-pet-mouse', (e) => {
       e.returnValue = false
     })
@@ -128,9 +132,9 @@ app
       if (role === 'Mao') {
         await run(`(()=>{
           const c = document.getElementById('canvas'), r = c.getBoundingClientRect()
-          window.testTap = (u,v,button) => {
+          window.testTap = (u,v,button,detail=1) => {
             for(const type of ['mousedown','mouseup']) c.dispatchEvent(new MouseEvent(type, {
-              bubbles:true,button,clientX:r.left+r.width*u,clientY:r.top+r.height*v
+              bubbles:true,button,detail,clientX:r.left+r.width*u,clientY:r.top+r.height*v
             }))
           }
           window.petFeedback = window.getLAppAdapter().getModel().feedback
@@ -148,7 +152,45 @@ app
         if (await run('petFeedback.last.size')) throw Error('False pet hit')
         await run('testTap(.5,.5,0)')
         await until('petFeedback.last.size===1', 15)
-        console.log('PASS pet left click, right click and transparent canvas')
+        await run('window.inputSubtitle.close()')
+        await until('!document.querySelector("[data-chat-input]")', 15)
+        await run('testTap(.01,.01,0,2)')
+        await pause(200)
+        if (await run('!!document.querySelector("[data-chat-input]")')) throw Error('Transparent double click')
+        await run('testTap(.5,.5,0,2)')
+        await until('document.activeElement.matches("[data-chat-input]")', 15)
+        console.log('PASS pet left click, right click, transparent canvas and double-click chat focus')
+        const visible = '!!document.querySelector("[data-chat-input]")'
+        page.send('pet-dialog-mode', { visible: false, auto: true })
+        await until('!' + visible, 15)
+        page.send('pet-hover', true)
+        await pause(100)
+        if (await run(visible)) throw Error('Hover opened the dialog')
+        await run('testTap(.5,.5,0)')
+        await until(visible, 15)
+        await run('window.dispatchEvent(new Event("blur"))')
+        page.send('pet-hover', false)
+        await pause(530)
+        if (!(await run(visible)) || !watching) throw Error('Lost dialog on blur')
+        await run('document.querySelector("[data-chat-input]").click()')
+        if (!(await run(visible))) throw Error('Lost dialog on input click')
+        page.send('pet-dialog-dismiss')
+        await until('!' + visible, 15)
+        await run('testTap(.5,.5,0)')
+        await until(visible, 15)
+        await run('window.inputSubtitle.close()')
+        await until('!' + visible, 15)
+        await run('testTap(.5,.5,0)')
+        await until(visible, 15)
+        await run('testTap(.01,.01,0)')
+        await until('!' + visible, 15)
+        page.send('focus-chat')
+        await until('document.activeElement.matches("[data-chat-input]")', 15)
+        page.send('pet-dialog-dismiss')
+        await until('!' + visible, 15)
+        page.send('pet-dialog-mode', { visible: true })
+        await until(visible, 15)
+        console.log('PASS pet focus mode uses clicks, ignores hover and keyboard blur, preserves quick chat')
         await run(`(() => {
           const live = window.getLAppAdapter().getModel()
           const blink = live._eyeBlink

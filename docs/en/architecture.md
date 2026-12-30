@@ -124,7 +124,7 @@ The [character window](../../desktop/src/main/characters.ts) validates and seria
 | Event | Behavior |
 | --- | --- |
 | Switch in character management | The [main process](../../desktop/src/main/portable.ts) saves the name before notifying the renderer. |
-| Switch from the context menu | The [session service](../../plugin/peer.mjs) checks the filename against installed characters and saves the selection when it switches. |
+| Switch from the menu bar | The [session service](../../plugin/peer.mjs) checks the filename against installed characters and saves the selection when it switches. |
 | Start or reconnect | The [renderer](../../desktop/src/renderer/src/services/websocket-service.tsx) requests `/client-ws?resume=1`. The [service](../../plugin/index.mjs) enables streaming and continues to support explicit `?pet=` requests from older clients. |
 | Cannot restore | The service matches the full saved name against installed characters. For a missing or unreadable selection or an unavailable model, it uses `mianyin` if installed, then the first available model. |
 
