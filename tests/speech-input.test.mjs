@@ -279,7 +279,8 @@ test('text-only delivery needs a matching display receipt and resets to voice ne
   assert.equal(peer.ackTimer, undefined)
   peer.receive({ type: 'reading-mode', text_only: true })
   const receipts = []
-  const greet = () => peer.turn({ push: true, text: '早上好。', acknowledge: (x) => receipts.push(x) })
+  const greet = () =>
+    peer.turn({ push: true, text: '早上好。', acknowledge: (x) => receipts.push(x) })
   await greet()
   assert(sent.some((x) => x.type === 'reply-text'))
   assert(!sent.some((x) => x.type === 'audio'))
@@ -447,14 +448,22 @@ test('task events are scoped, sanitized and complete only with a visible answer'
   }
   await peer.turn({ text: '检查' })
   const frames = sent.filter((m) => m.type === 'task-progress')
-  assert.deepEqual(frames.map((m) => m.stage), ['start', 'tool', 'model', 'done'])
+  assert.deepEqual(
+    frames.map((m) => m.stage),
+    ['start', 'tool', 'model', 'done'],
+  )
   assert.ok(frames.every((m) => m.stream_id === peer.turnId))
   assert.equal(frames[1].category, 'other')
   assert.equal(frames[2].errors, 1)
   assert.doesNotMatch(JSON.stringify(frames), /private|secret/)
-  for (const [error, outcome] of [['', 'unknown'], ['INCOMPLETE_STREAM', 'unknown'],
-    ['TOOL_IDLE', 'unknown'], ['ECONNRESET', 'disconnected'], ['TURN_ABORTED', 'interrupted'],
-    ['TURN_FAILED', 'failed']]) {
+  for (const [error, outcome] of [
+    ['', 'unknown'],
+    ['INCOMPLETE_STREAM', 'unknown'],
+    ['TOOL_IDLE', 'unknown'],
+    ['ECONNRESET', 'disconnected'],
+    ['TURN_ABORTED', 'interrupted'],
+    ['TURN_FAILED', 'failed'],
+  ]) {
     peer.stop()
     sent.length = 0
     peer.dialogue.request = async () => {
@@ -464,5 +473,23 @@ test('task events are scoped, sanitized and complete only with a visible answer'
     await peer.turn({ text: '检查' })
     assert.equal(sent.find((m) => m.type === 'stream-reset')?.reason, outcome, error)
     assert.ok(!sent.some((m) => m.stage === 'done'))
+  }
+})
+
+test('a forget request opens a local search for the owner only and never claims deletion', async (t) => {
+  const { peer, sent } = await playing(t)
+  peer.dialogue.request = async () => assert.fail('forget intent reached the model')
+  for (const person of ['owner', 'unknown']) {
+    peer.receive({ type: 'frontend-playback-complete', stream_id: peer.turnId })
+    sent.length = 0
+    await peer.turn({ text: '请忘掉关于折纸的记忆。', person })
+    assert.deepEqual(
+      sent.filter((m) => m.type === 'memory-search').map((m) => m.text),
+      person === 'owner' ? ['折纸'] : [],
+    )
+    assert.match(
+      JSON.stringify(peer.dialogue.record.messages.at(-1)),
+      person === 'owner' ? /目前没有改动/ : /只有本人/,
+    )
   }
 })

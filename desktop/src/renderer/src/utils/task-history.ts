@@ -22,6 +22,7 @@ export type Task = {
   ended?: number;
   outcome?: Outcome;
   cancelling: boolean;
+  hasOperations: boolean;
   stage: 'model' | 'tool' | 'approval';
   count: number;
   pending: number;
@@ -92,6 +93,7 @@ export class TaskHistory {
           last: now,
           stage: 'model',
           cancelling: false,
+          hasOperations: false,
           count: 0,
           pending: 0,
           errors: 0,
@@ -130,8 +132,12 @@ export class TaskHistory {
       count > task.count
         ? [...task.operations.slice(-11), activities.get(frame.category ?? '') ?? '调用工具']
         : task.operations;
+    // Every chat starts in the model stage. Remember tool and approval activity
+    // even when the final model step has no pending calls.
+    const hasOperations =
+      task.hasOperations || stage !== 'model' || count > 0 || pending > 0 || errors > 0;
     this.publish([
-      { ...task, last: now, stage, count, pending, errors, operations },
+      { ...task, last: now, stage, count, pending, errors, operations, hasOperations },
       ...this.tasks.slice(1),
     ]);
   }

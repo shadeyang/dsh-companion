@@ -99,13 +99,14 @@ export function apply(ctx, { root }) {
     const marker = shared
       ? join(run, 'group-index.v2.json')
       : join(soul.dir, 'history-index.v2.json')
-    if (!soul.enabled() || existsSync(marker)) return
+    const indexing = () => soul.enabled() && !(shared && existsSync(soul.cleared))
+    if (!indexing() || existsSync(marker)) return
     if (!shared) {
       const old = join(soul.dir, 'history-index.v1.json')
       if (existsSync(old) && JSON.parse(readFileSync(old, 'utf8')).imported) return
     }
     const generation = soul.generation?.()
-    const active = () => !closed && soul.enabled() && soul.generation?.() === generation
+    const active = () => !closed && indexing() && soul.generation?.() === generation
     let sessions = 0,
       saved = 0,
       failed = 0

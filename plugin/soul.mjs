@@ -433,14 +433,11 @@ export class Soul {
         questionMemory(raw)
     if (!item || (item.text && !validEvent(item.text))) return false
     const key = hash(session + '\0' + id)
+    // Removed entries leave only their source ID to block history replay.
+    if (existsSync(this.hidden) && read(this.hidden).includes(key)) return false
     const file = join(this.folder, key + '.json')
     if (existsSync(file)) {
-      if (
-        historical !== 'screened' ||
-        item.kind === 'topic' ||
-        read(file).kind !== 'topic' ||
-        this.state().hidden.has(key)
-      )
+      if (historical !== 'screened' || item.kind === 'topic' || read(file).kind !== 'topic')
         return false
     }
     const temp = join(this.folder, '.' + randomUUID())

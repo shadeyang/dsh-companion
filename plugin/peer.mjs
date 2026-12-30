@@ -488,9 +488,20 @@ export class Peer {
         }
         if (!validText(text)) throw Error('BAD_INPUT')
         if (!input.push && !input.proactive) {
-          await this.switchSpeaker(target, !!match, match ? undefined : text)
+          this.switchingSpeaker = true
+          try {
+            await this.switchSpeaker(target, !!match, match ? undefined : text)
+          } finally {
+            this.switchingSpeaker = false
+          }
           signal.throwIfAborted()
-          localReply = this.schedule?.touch(this, text.trim())
+          const forget = /^(?:请|请你|帮我)?(?:忘掉|忘记)关于(.{1,80}?)的记忆[。！!]?$/u.exec(text.trim())
+          if (forget?.[1].trim()) {
+            if (target === OWNER) {
+              this.send('memory-search', { text: forget[1].trim() })
+              localReply = '请在分身记忆里核对匹配项，确认隐藏或删除。目前没有改动，原对话会保留。'
+            } else localReply = '只有本人可以管理私人记忆。'
+          } else localReply = this.schedule?.touch(this, text.trim())
           if (localReply) {
             this.dialogue.inputId = null
             this.dialogue.lastUsed = null

@@ -90,6 +90,7 @@ export class GroupMemory {
   constructor(root, valid) {
     this.root = root
     this.dir = join(root, 'run/group-memory-v2')
+    this.cleared = join(this.dir, 'cleared')
     this.counts = { screened: 0, skipped: 0, replies: 0, events: 0 }
     this.valid = valid
   }
@@ -106,8 +107,25 @@ export class GroupMemory {
       throw e
     }
   }
+  previewClear() {
+    const files = this.files()
+    return { files, shared: this.enabled(), cleared: existsSync(this.cleared) }
+  }
+  clear(preview) {
+    const current = this.previewClear()
+    if (JSON.stringify(current) !== JSON.stringify(preview)) throw Error('STALE_MEMORY')
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 })
+    // Persist before unlinking, including when the initial history scan is incomplete.
+    writeFileSync(this.cleared, '1', { mode: 0o600 })
+    for (const file of current.files) unlinkSync(join(this.dir, file))
+    const remaining = this.files()
+    if (!existsSync(this.cleared) || current.files.some((f) => remaining.includes(f)))
+      throw Error('MEMORY_VERIFY')
+    return current.files.length
+  }
   remember(session, id, text, time = Date.now(), historical = false, reply = '') {
     if (!this.enabled() || !id || !Number.isSafeInteger(time)) return false
+    if (historical && existsSync(this.cleared)) return false
     const words = clean(text)
     const answer = replyText(reply)
     const speaker = sessionSpeaker(this.root, session).id
@@ -144,6 +162,14 @@ export class GroupMemory {
       },
     )
     renameSync(tmp, file)
+    if (historical && existsSync(this.cleared)) {
+      try {
+        unlinkSync(file)
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e
+      }
+      return false
+    }
     if (response) this.counts.replies++
     if (kind === 'event' || kind === 'plan' || kind === 'preference') this.counts.events++
     for (const name of this.files().slice(0, -limit)) {

@@ -82,40 +82,34 @@ function TaskList({ tasks, now }: { tasks: readonly Task[]; now: number }) {
 
 const openHistory = () => window.electron.ipcRenderer.send('task-history-open');
 
-export function PetTaskBar() {
+export function PetTaskBar({ turnId }: { turnId: string }) {
   const { tasks, now } = useTasks();
   const [expanded, setExpanded] = useState(false);
-  const latest = tasks[0];
+  const task = tasks[0];
+  if (task?.id !== turnId || !task.hasOperations) return null;
   return (
     <div className="pet-tasks">
       <div className="pet-task-bar">
         <button
           type="button"
-          aria-expanded={!!latest && expanded}
-          disabled={!latest}
-          title={latest && (hint(latest, now) || '查看当前对话的最近任务')}
+          aria-expanded={expanded}
+          title={hint(task, now) || '查看当前对话的最近任务'}
           onClick={() => setExpanded((value) => !value)}
         >
           <LuListChecks />
-          {latest ? (
-            <>
-              <strong data-outcome={latest.outcome ?? 'running'}>{taskLabel(latest)}</strong>
-              <span>
-                {latest.count > 0 && '工具 ' + latest.count + ' 次'}
-                {latest.errors > 0 && ' · 报错 ' + latest.errors + ' 次'}
-              </span>
-              <time>{clock((latest.ended ?? now) - latest.started)}</time>
-              <LuChevronDown />
-            </>
-          ) : (
-            '当前对话暂无任务'
-          )}
+          <strong data-outcome={task.outcome ?? 'running'}>{taskLabel(task)}</strong>
+          <span>
+            {task.count > 0 && '工具 ' + task.count + ' 次'}
+            {task.errors > 0 && ' · 报错 ' + task.errors + ' 次'}
+          </span>
+          <time>{clock((task.ended ?? now) - task.started)}</time>
+          <LuChevronDown />
         </button>
         <button type="button" title="核对对话历史" aria-label="核对对话历史" onClick={openHistory}>
           <LuHistory />
         </button>
       </div>
-      {latest && expanded && <TaskList tasks={tasks} now={now} />}
+      {expanded && <TaskList tasks={tasks.filter((item) => item.hasOperations)} now={now} />}
     </div>
   );
 }

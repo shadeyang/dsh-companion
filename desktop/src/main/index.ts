@@ -1,3 +1,4 @@
+import { openMemorySearch } from './identity';
 import { setupSpeakers } from './speaker-panel';
 /* eslint-disable no-shadow */
 import { app, ipcMain, globalShortcut, BrowserWindow } from 'electron';
@@ -31,6 +32,10 @@ let menuManager: MenuManager;
 let isQuitting = false;
 
 function setupIPC(): void {
+  ipcMain.on('memory-search', (event, query) => {
+    if (event.sender === windowManager.getWindow()?.webContents && typeof query === 'string' && query.trim() && query.length <= 80)
+      void openMemorySearch(query.trim());
+  });
   ipcMain.handle('get-platform', () => process.platform);
 
   ipcMain.on('set-ignore-mouse-events', (_event, ignore: boolean) => {

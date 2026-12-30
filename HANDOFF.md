@@ -4,6 +4,13 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
+## 3.9.2 记录（2026-12-30）
+
+- 目标与进度：记忆管理已完成本机部署。本人可筛选、标记、纠正普通事件、隐藏、恢复和删除私人记忆。群聊摘录可独立清理，旧会话不再回填。
+- 验证：见[验收记录](docs/zh-CN/roadmap.md#evidence)。旧版和数据已备份，重启后会话由访客切回默认的本人身份，原数据与设置未变。
+- 验收反馈已修复并重装。本机旧话题可在「仅限本机」筛选，迁移校验保留。桌宠任务栏仅在本轮有工具调用或授权请求时出现，随回复自动超时，手动隐藏字幕时仍保留。已验证本机列表、筛选与隔离桌面交互，待用户复核这两处。
+- 待办：请用户验收真实语音遗忘请求和本人、成员、访客切换。已获本地提交授权，尚未推送或发布。下一候选为 v3.9.3 桌面交互增强。
+
 ## 3.9.1 记录（2026-12-30）
 
 本次推送包含 v3.9.0 和 v3.9.1，应用版本为 3.9.1。详见[更新记录](CHANGELOG.md)和[验收记录](docs/zh-CN/roadmap.md#evidence)。推送到 main 后由 [Release 工作流](https://github.com/shadeyang/dsh-companion/actions/workflows/release.yml)自动构建，发布结果以工作流为准。

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { Soul } from '../plugin/soul.mjs'
 import { indexConversation } from '../plugin/moments.mjs'
 import {
+  changeMemory,
   describe,
   toggle,
   collect,
@@ -96,6 +97,27 @@ test('DSH read model only indexes non-sensitive, single-human, completed, tool-f
     ]),
     0,
   )
+})
+test('local topic summaries remain manageable without weakening transfer checks', (t) => {
+  const { db, root } = fresh(t)
+  assert(db.remember('a', '1', '你平时听什么音乐？', time))
+  const data = collect(root)
+  const topic = data.updates[0]
+  topic.text = '一起聊了纸艺展。'
+  topic.topics = ['纸艺展']
+  const file = join(db.folder, topic.id + '.json')
+  const original = JSON.stringify(topic)
+  writeFileSync(file, original)
+  const row = describe(root).list.find((r) => r.localOnly)
+  assert.equal(row.text, topic.text)
+  assert.throws(() => collect(root), /INVALID_PROFILE/)
+  assert.throws(() => replaceIdentity(root, data), /INVALID_PROFILE/)
+  const hidden = changeMemory(root, row, 'hide').list.find((r) => r.id === row.id)
+  assert(hidden.hidden && hidden.localOnly)
+  assert.equal(collect(root).updates.length, 0)
+  changeMemory(root, hidden, 'restore')
+  assert.equal(describe(root).topics, 1)
+  assert.equal(readFileSync(file, 'utf8'), original)
 })
 test('recent topic recall favors previous conversations, cannot turn a subject into a fact', (t) => {
   const { db } = fresh(t)

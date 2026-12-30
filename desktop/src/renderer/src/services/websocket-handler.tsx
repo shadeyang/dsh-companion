@@ -182,6 +182,9 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       case 'voice-rejected':
         voiceHint(message.text || '没听清，请再说一次');
         break;
+      case 'memory-search':
+        if (message.text) window.electron?.ipcRenderer.send('memory-search', message.text);
+        break;
       case 'speaker-heard':
         if(message.text) showBubbleToast(message.text,'info',2300);
         break;

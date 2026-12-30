@@ -1,3 +1,6 @@
+import { allowMemoryWindow, canManageMemory, watchMemoryOwner } from './management';
+import { GroupMemory } from '../../../plugin/group-memory.mjs';
+import { validEvent } from '../../../plugin/soul.mjs';
 import { weatherCity, setWeatherCity } from '../../../plugin/weather.mjs';
 import { automatic, setAutomatic } from '../../../plugin/reflection.mjs';
 import { openPersona } from './persona-editor';
@@ -6,6 +9,7 @@ import { withPrompt } from './prompt';
 import { app, BrowserWindow, dialog, shell, type MenuItemConstructorOptions } from 'electron';
 import { join } from 'node:path';
 import {
+  changeMemory,
   describe,
   toggle,
   saveIdentity,
@@ -33,7 +37,10 @@ p{margin:0 0 12px;color:#c5c9d4;overflow-wrap:anywhere;white-space:pre-wrap}
 #status{color:#ffcca4;margin-top:8px}
 label{display:block;margin-top:12px}
 input{font:inherit;color:white;border:1px solid #ffffff29;background:#0003;display:block;width:100%;padding:8px 10px;border-radius:8px;margin-top:5px}
-#filters{margin-top:4px}#filters input{margin:0}
+#filters{margin-top:4px}#filters input{margin:0;min-width:0}
+select{font:inherit;color:inherit;color-scheme:dark;background:#30333f;border:1px solid #ffffff29;border-radius:8px;padding:7px}
+#notice{color:#99dfc6;margin:6px 0}article{gap:6px}article button{white-space:nowrap}
+button.danger{background:#712f43;color:#ffe7e7}button.danger:hover{background:#97405a}
 article{border-bottom:1px solid #ffffff1a;padding:12px 0}article div{flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
 article small{display:block;color:#9fcdeb;font-size:12px;margin-bottom:4px}article.muted div{opacity:.62}
 article button{padding:4px 10px;font-size:13px}
@@ -44,16 +51,24 @@ footer{padding:12px 16px;justify-content:flex-end;background:#0002;border-top:1p
 </style><main><header><i class="dot"></i>DSH Companion　/　分身与记忆<button id="close" aria-label="关闭">×</button></header>
 <section><h1></h1><p id="intro"></p><div id="content"></div><p id="status" role="status"></p></section><footer></footer></main></html>`;
 
-type Mode = 'city' | 'create' | 'manage' | 'export' | 'import' | 'preview' | 'done';
-type Input = { op: string; password?: string; id?: string; query?: string; offset?: number };
-type Screen = {
+type Mode =
+  'group' | 'confirm' | 'city' | 'create' | 'manage' | 'export' | 'import' | 'preview' | 'done';
+type Filter = {
+  query?: string;
+  offset?: number;
+  category?: string;
+  state?: string;
+  limit?: number;
+};
+type Input = Filter & { op: string; password?: string; id?: string; draft?: string };
+type Screen = Filter & {
   mode: Mode;
   title: string;
   intro: string;
   error?: string;
   profile?: any;
-  query?: string;
-  offset?: number;
+  action?: string;
+  draft?: string;
   folder?: boolean;
 };
 
@@ -147,6 +162,26 @@ function step(ui: Screen) {
       pass.focus();
       return;
     }
+    if (ui.mode === 'group') {
+      button('取消', 'close');
+      button('确认清理全部共享记录', 'clear').className = 'danger';
+      return;
+    }
+    if (ui.mode === 'confirm') {
+      button('返回列表', 'back');
+      if (ui.action === '纠正') {
+        const input = add(add(content, 'label', '纠正后的事件（最多 150 字）'), 'input');
+        input.value = ui.draft || '';
+        input.maxLength = 150;
+        const submit = button('保存纠正', 'apply', true);
+        submit.onclick = (e) => finish(e, { op: 'apply', draft: input.value });
+        input.focus();
+      } else {
+        const submit = button('确认' + ui.action, 'apply', true);
+        if (ui.action === '删除') submit.className = 'danger';
+      }
+      return;
+    }
     if (ui.mode === 'preview') {
       const box = add(content, 'details');
       add(box, 'summary', '查看待导入的人格描述');
@@ -183,52 +218,100 @@ function step(ui: Screen) {
       filters.id = 'filters';
       const search = add(filters, 'input');
       search.type = 'search';
-      search.placeholder = '搜索话题、事件或偏好';
+      search.placeholder = '搜索内容或日期';
       search.value = ui.query || '';
+      function select(all: string, options: string[], value?: string) {
+        const field = add(filters, 'select');
+        field.setAttribute('aria-label', all);
+        add(field, 'option', all).value = '';
+        for (const label of options) add(field, 'option', label).value = label;
+        field.value = value || '';
+        return field;
+      }
+      const category = select(
+        '全部类型',
+        Array.from(new Set<string>(p.list.map((item) => item.type))),
+        ui.category,
+      );
+      const state = select('全部状态', ['重要', '可见', '已隐藏', '仅限本机'], ui.state);
+      const count = add(content, 'small');
       const list = add(content, 'div');
+      const more = add(content, 'button', '显示更多');
+      let limit = ui.limit || 80;
+      const filter = () => ({
+        query: search.value,
+        category: category.value,
+        state: state.value,
+        offset: section.scrollTop,
+        limit,
+      });
       const render = () => {
         list.replaceChildren();
-        const matches = p.list.filter((item) =>
-          (item.type + item.date + item.text)
-            .toLowerCase()
-            .includes(search.value.trim().toLowerCase()),
+        const query = search.value.trim().toLowerCase();
+        const matches = p.list.filter(
+          (item) =>
+            (!category.value || category.value === item.type) &&
+            (!state.value ||
+              (state.value === '重要'
+                ? item.important
+                : state.value === '仅限本机'
+                  ? item.localOnly
+                  : item.hidden === (state.value === '已隐藏'))) &&
+            (item.type + item.date + item.text).toLowerCase().includes(query),
         );
-        const more = add(content, 'button', '显示更多');
-        content.querySelectorAll('button.more').forEach((b) => b.remove());
-        more.className = 'more';
-        let n = 0;
-        const append = () => {
-          const end = Math.min(n + 80, matches.length);
-          for (; n < end; n++) {
-            const item = matches[n],
-              row = add(list, 'article'),
-              body = add(row, 'div');
-            if (item.hidden) row.className = 'muted';
-            add(body, 'small', item.date + '　' + item.type + (item.hidden ? ' · 已隐藏' : ''));
-            body.append(document.createTextNode(item.text));
-            const b = add(row, 'button', item.hidden ? '恢复' : '隐藏');
-            b.onclick = (e) =>
-              finish(e, {
-                op: 'toggle',
-                id: item.id,
-                query: search.value,
-                offset: section.scrollTop,
-              });
-          }
-          more.hidden = n === matches.length;
-        };
-        more.onclick = append;
-        append();
+        count.textContent = '匹配 ' + matches.length + ' 条 · 重要标记仅用于筛选';
+        for (const item of matches.slice(0, limit)) {
+          const row = add(list, 'article'),
+            body = add(row, 'div');
+          if (item.hidden) row.className = 'muted';
+          add(
+            body,
+            'small',
+            [
+              item.date,
+              item.type,
+              item.localOnly ? '仅限本机' : item.source,
+              '仅本人',
+              item.hidden ? '已隐藏' : p.paused ? '已暂停' : '可见',
+            ].join(' · '),
+          );
+          body.append(document.createTextNode(item.text));
+          const action = (op: string, label: string) => {
+            const button = add(row, 'button', label);
+            button.onclick = (e) => finish(e, { op, id: item.id, ...filter() });
+          };
+          if (item.important) action('unstar', '★ 重要');
+          else action('star', '☆ 标记');
+          if (item.editable) action('correct', '纠正');
+          if (item.hidden) action('restore', '恢复');
+          else action('hide', '隐藏');
+          action('delete', '删除');
+        }
+        more.hidden = limit >= matches.length;
         if (!matches.length) add(list, 'p', '没有匹配的记忆。');
       };
-      search.oninput = render;
+      more.onclick = () => {
+        limit += 80;
+        render();
+      };
+      search.oninput =
+        category.onchange =
+        state.onchange =
+          () => {
+            limit = 80;
+            render();
+          };
       render();
       section.scrollTop = ui.offset || 0;
+      if (ui.error) {
+        $('#status').textContent = '';
+        add(footer, 'small', ui.error).id = 'notice';
+      }
       if (!p.paused) {
         const review = button('立即回顾', 'review');
         review.onclick = (e) => {
           $('#status').textContent = '正在请当前模型回顾筛选后的片段…';
-          finish(e, { op: 'review', query: search.value });
+          finish(e, { op: 'review', ...filter() });
         };
         button(p.automatic ? '关闭自动回顾' : '开启自动回顾', 'auto');
       }
@@ -257,19 +340,36 @@ async function idle(root: string) {
   });
   if (!response.ok || ((await response.json()) as any).busy) throw Error('BUSY');
   const visible = await desktop(join(root, 'run'), { op: 'visible' });
+  if (!(await canManageMemory())) throw Error('NOT_OWNER');
   if (visible?.items?.some((row) => row.running)) throw Error('BUSY');
 }
-async function openIdentity(mode: Mode) {
+async function openIdentity(mode: Mode, initialQuery = '') {
+  if (mode !== 'city' && !(await allowMemoryWindow())) return;
   if (panel && !panel.isDestroyed()) {
     panel.show();
     panel.focus();
+    if (initialQuery) {
+      await panel.webContents
+        .executeJavaScript(
+          `{
+        const input = document.querySelector('#filters input');
+        if (input) {
+          document.querySelectorAll('#filters select').forEach(field => field.value = '');
+          input.value = ${JSON.stringify(initialQuery)};
+          input.dispatchEvent(new Event('input'));
+          input.closest('section').scrollTop = 0;
+        }
+      }`,
+        )
+        .catch(() => {});
+    }
     return;
   }
   const root = process.env.COMPANION_ROOT!;
   const win = (panel = new BrowserWindow({
     title: 'DSH Companion · 分身与记忆',
-    width: 510,
-    height: mode === 'manage' ? 570 : 448,
+    width: mode === 'manage' ? 710 : 510,
+    height: mode === 'manage' ? 630 : 448,
     show: false,
     resizable: false,
     fullscreenable: false,
@@ -291,18 +391,23 @@ async function openIdentity(mode: Mode) {
   const close = () => {
     if (!win.isDestroyed()) win.destroy();
   };
+  if (mode !== 'city') watchMemoryOwner(win);
   app.once('before-quit', close);
   win.on('closed', () => {
     app.off('before-quit', close);
     if (panel === win) panel = undefined;
   });
   const prompt = async (ui: Screen): Promise<Input> => {
-    if (win.isDestroyed()) return { op: 'close' };
+    if ((mode !== 'city' && !(await canManageMemory())) || win.isDestroyed())
+      return { op: 'close' };
     win.show();
     win.focus();
-    return win.webContents.executeJavaScript(
+    const result = await win.webContents.executeJavaScript(
       '(' + step.toString() + ')(' + JSON.stringify(ui) + ')',
     );
+    if ((mode !== 'city' && !(await canManageMemory())) || win.isDestroyed())
+      return { op: 'close' };
+    return result;
   };
   const done = async (title: string, intro: string, path?: string) => {
     const result = await prompt({ mode: 'done', title, intro, folder: !!path });
@@ -386,7 +491,37 @@ async function openIdentity(mode: Mode) {
         return;
       }
     }
+    if (mode === 'group') {
+      const group = new GroupMemory(root, validEvent);
+      const target = group.previewClear();
+      const { files, shared } = target;
+      const date = (file: string) => new Date(Number(file.slice(0, 13))).toLocaleDateString();
+      const range = files.length
+        ? '（' + date(files[0]) + ' 至 ' + date(files[files.length - 1]) + '）'
+        : '';
+      const answer = await prompt({
+        mode,
+        title: '清理群聊记忆',
+        intro:
+          '本机全部共享摘录共 ' +
+          files.length +
+          ' 条' +
+          range +
+          '，包括本人、成员和访客。\n\n共享当前已' +
+          (shared ? '开启' : '关闭') +
+          '。关闭共享仅停止记录和引用，保留已有摘录。\n\n清理将永久删除这些摘录并停止从旧会话回填，不影响私人记忆和原会话。共享开关不变，开启时仍会记录新的合适内容。',
+      });
+      if (answer.op === 'clear') {
+        const count = group.clear(target);
+        await done('已清理群聊记忆', '已核对移除 ' + count + ' 条共享摘录。旧会话不再回填。');
+      }
+      return;
+    }
     let view = describe(root);
+    if (!view && initialQuery) {
+      await done('没有可管理的分身记忆', '尚未创建或导入分身。原会话保留。');
+      return;
+    }
     if (!view && mode === 'manage') {
       const result = await prompt({
         mode: 'create',
@@ -418,6 +553,14 @@ async function openIdentity(mode: Mode) {
       return;
     }
     if (mode === 'export') {
+      const localCount = view.list.filter((item) => item.localOnly && !item.hidden).length;
+      if (localCount) {
+        await done(
+          '有 ' + localCount + ' 条话题仅限本机',
+          '这些话题与当前导出格式不兼容。请在「查看和管理记忆」中筛选「仅限本机」，隐藏这些话题后再导出。隐藏不会删除原记录，导出后可恢复。',
+        );
+        return;
+      }
       const answer = await prompt({
         mode,
         title: '导出分身',
@@ -432,7 +575,7 @@ async function openIdentity(mode: Mode) {
         defaultPath: 'DSH-Companion-' + new Date().toISOString().slice(0, 10) + '.dshsoul',
       });
       if (result.canceled || !result.filePath) return;
-      const info = await saveIdentity(root, result.filePath, answer.password);
+      const info = await saveIdentity(root, result.filePath, answer.password, canManageMemory);
       answer.password = '';
       await done(
         '分身已加密保存',
@@ -441,8 +584,8 @@ async function openIdentity(mode: Mode) {
       );
       return;
     }
-    let query = '',
-      offset = 0;
+    let filter: Filter = { query: initialQuery };
+    const labels = { hide: '隐藏', restore: '恢复', correct: '纠正', delete: '删除' };
     let notice = '';
     while (view && !win.isDestroyed()) {
       const answer = await prompt({
@@ -450,13 +593,63 @@ async function openIdentity(mode: Mode) {
         title: view.paused ? '分身记忆 · 已暂停' : '分身记忆',
         profile: { ...view, automatic: automatic(root) },
         error: notice,
-        query,
-        offset,
+        ...filter,
         intro:
           summary(view) +
-          '\n回顾会将筛选后的本人片段交给所选模型，可能产生费用。隐藏后停止引用该条，原对话保留。',
+          '\n回顾会将筛选后的本人片段交给所选模型，可能产生费用。仅普通事件支持纠正。',
       });
       notice = '';
+      const { query, offset, category, state, limit } = answer;
+      if (answer.query !== undefined) filter = { query, offset, category, state, limit };
+      if (answer.id) {
+        const item = view.list.find((r) => r.id === answer.id);
+        if (!item) throw Error('STALE_MEMORY');
+        const action = labels[answer.op];
+        let draft = item.editable;
+        if (action) {
+          const effect = {
+            hide: '停止引用和导出此条，关联群聊摘录也会隐藏。可随时恢复。',
+            restore: '重新允许引用和导出此条，关联群聊摘录也会恢复可见。',
+            correct: '只修改本人的事件文本，清除旧回顾。已有群聊摘录不会同步更改。',
+            delete: '永久删除本机分身中的此条，仅保留防回填编号。关联群聊摘录会隐藏。无法撤销。',
+          }[answer.op];
+          const approval = await prompt({
+            mode: 'confirm',
+            title: action + '私人记忆',
+            action,
+            draft,
+            intro:
+              item.date +
+              ' · ' +
+              item.type +
+              ' · ' +
+              item.source +
+              '\n' +
+              item.text +
+              '\n\n' +
+              effect +
+              ' 原对话保留。',
+          });
+          if (approval.op === 'close') break;
+          if (approval.op !== 'apply') continue;
+          draft = approval.draft;
+        }
+        try {
+          view = changeMemory(root, item, answer.op, draft);
+          notice = action
+            ? '已' + action + '并核对'
+            : answer.op === 'star'
+              ? '已标为重要'
+              : '已取消重要';
+        } catch (e) {
+          if (e.message === 'INVALID_MEMORY') notice = '未保存，请填写安全的事件描述。';
+          else if (e.message === 'STALE_MEMORY') {
+            notice = '记录已变化，请重新选择。';
+            view = describe(root);
+          } else throw e;
+        }
+        continue;
+      }
       if (answer.op === 'review') {
         try {
           const res = await fetch('http://127.0.0.1:12493/reflect', {
@@ -476,27 +669,30 @@ async function openIdentity(mode: Mode) {
       } else if (answer.op === 'auto') {
         setAutomatic(root, !automatic(root));
         notice = automatic(root) ? '自动回顾已开启，空闲时每两小时最多一次。' : '自动回顾已关闭。';
-      } else if (answer.op === 'pause' || answer.op === 'toggle')
-        toggle(root, answer.op === 'pause' ? 'pause' : answer.id);
+      } else if (answer.op === 'pause') toggle(root, 'pause');
       else break;
-      query = answer.query || '';
-      offset = answer.offset || 0;
       view = describe(root);
     }
   } catch (e) {
     if (!win.isDestroyed())
       await done(
         '未完成操作',
-        e.message === 'BUSY'
-          ? '对话正在进行，请在结束后导入。'
-          : e.message === 'EXTENSION'
-            ? '文件名请使用 .dshsoul 后缀。'
-            : '请确认服务已启动、分身数据完好且目录可读写。',
+        e.message === 'STALE_MEMORY'
+          ? '记录已变化，请重新打开并核对清理范围。'
+          : e.message === 'BUSY'
+            ? '对话正在进行，请在结束后导入。'
+            : e.message === 'EXTENSION'
+              ? '文件名请使用 .dshsoul 后缀。'
+              : '请确认服务已启动、分身数据完好且目录可读写。',
       ).catch(() => {});
   } finally {
     close();
   }
 }
+export function openMemorySearch(query: string) {
+  return openIdentity('manage', query);
+}
+
 export function editCity() {
   return openIdentity('city');
 }
@@ -507,6 +703,7 @@ export function identityMenu(): MenuItemConstructorOptions {
     submenu: [
       { label: '查看与编辑人格…', click: () => void openPersona() },
       { label: '查看和管理记忆…', click: () => void openIdentity('manage') },
+      { label: '清理群聊记忆…', click: () => void openIdentity('group') },
       { type: 'separator' },
       { label: '导出分身…', click: () => void openIdentity('export') },
       { label: '导入分身…', click: () => void openIdentity('import') },

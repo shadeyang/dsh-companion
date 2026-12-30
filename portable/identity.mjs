@@ -1,6 +1,13 @@
 // The transfer file is data, never a tarball or code. No user-supplied paths
 // from the file are used for extraction. Keys and grants belong to this Mac.
-import { createCipheriv, createDecipheriv, randomBytes, randomUUID, scrypt } from 'node:crypto'
+import {
+  createHash,
+  createCipheriv,
+  createDecipheriv,
+  randomBytes,
+  randomUUID,
+  scrypt,
+} from 'node:crypto'
 import {
   existsSync,
   readFileSync,
@@ -41,8 +48,14 @@ function shape(v, fields) {
       Object.keys(v).every((k) => fields.includes(k)),
   )
 }
-function validate(data) {
-  shape(data, ['version', 'seed', 'updates', 'paused'])
+function portableTopic(item) {
+  return (
+    item.text === '聊到过' + item.topics.join('、') + '。' &&
+    item.topics.every((t) => questionMemory(t)?.topics.includes(t))
+  )
+}
+function validate(data, { localView = false } = {}) {
+  shape(data, ['version', 'seed', 'updates', 'paused', 'important'])
   const { seed, updates, paused } = data
   check(data.version === 1 && typeof paused === 'boolean')
   shape(seed, ['version', 'asOf', 'persona', 'cards'])
@@ -105,10 +118,8 @@ function validate(data) {
       check(lessonFor(item.text.split(' · ')[0], item.lesson, validEvent)?.text === item.text)
     } else if (item.kind === 'topic') {
       check(tags(item.topics) && item.topics.length <= 6 && item.traits.length === 0)
-      check(
-        item.text === '聊到过' + item.topics.join('、') + '。' &&
-          item.topics.every((t) => questionMemory(t)?.topics.includes(t)),
-      )
+      // Existing local topics can predate the transfer vocabulary and summary format.
+      if (!localView) check(portableTopic(item))
     } else {
       check(
         item.kind === undefined && item.topics === undefined && (item.text || item.traits.length),
@@ -120,6 +131,15 @@ function validate(data) {
       check(string(trait.value, 32) && typeof trait.certain === 'boolean')
       check(evolve([{ ...item, traits: [{ ...trait, certain: true }] }]).active.length === 1)
     }
+  }
+  if (data.important !== undefined) {
+    const ids = data.important
+    check(
+      Array.isArray(ids) &&
+        ids.length <= seen.size &&
+        new Set(ids).size === ids.length &&
+        ids.every((id) => seen.has(id)),
+    )
   }
   return data
 }
@@ -134,21 +154,33 @@ export function manifest(data) {
     preferences: evolve(data.updates).active.length,
   }
 }
+function marks(db) {
+  const file = join(db.dir, 'important.json')
+  return new Set(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : [])
+}
 export function collect(root) {
   const soul = new Soul(root)
   if (!existsSync(soul.seed)) throw Error('NO_PROFILE')
-  const { seed, cards, active } = soul.state()
-  return validate({
+  return validate(profile(soul, soul.state(), marks(soul)))
+}
+function profile(soul, { seed, cards, active }, starred) {
+  const important = [...cards, ...active].filter((r) => starred.has(r.id)).map((r) => r.id)
+  return {
+    ...(important.length ? { important } : {}),
     version: 1,
     seed: { version: 1, asOf: seed.asOf, persona: seed.persona, cards },
     updates: active,
     paused: !soul.enabled(),
-  })
+  }
 }
 export function describe(root) {
   const db = new Soul(root)
   if (!existsSync(db.seed)) return null
-  const { hidden, seed, updates } = db.state()
+  const state = db.state()
+  const { hidden, seed, updates } = state
+  const starred = marks(db)
+  const data = validate(profile(db, state, starred), { localView: true })
+  const generation = db.generation()
   const list = [...updates]
     .reverse()
     .concat(seed.cards)
@@ -165,6 +197,13 @@ export function describe(root) {
               ? '事件'
               : '偏好',
       hidden: hidden.has(r.id),
+      important: starred.has(r.id),
+      source: !r.time ? '分身卡片' : '对话提取',
+      localOnly: r.kind === 'topic' && !portableTopic(r),
+      editable: r.time && !r.kind && !r.traits.length && r.text ? r.text : undefined,
+      revision: createHash('sha256')
+        .update(JSON.stringify([generation, r, hidden.has(r.id), starred.has(r.id)]))
+        .digest('hex'),
       text: [
         r.text,
         r.insight?.mood && '当时可能' + moods[r.insight.mood],
@@ -178,8 +217,7 @@ export function describe(root) {
         .filter(Boolean)
         .join(' · '),
     }))
-  const data = collect(root),
-    style = evolve(data.updates)
+  const style = evolve(data.updates)
   const learned = development(data.updates)
   const growth = {
     active: [...style.active.map((x) => x.text), ...learned.active],
@@ -214,6 +252,56 @@ export function toggle(root, id) {
     else hidden.add(id)
     atomic(soul.hidden, JSON.stringify([...hidden]))
   }
+}
+// Only accept a target from the current preview. The UI never supplies a path.
+export function changeMemory(root, target, op, value) {
+  const db = new Soul(root)
+  const current = describe(root)?.list.find((r) => r.id === target.id)
+  if (!current || current.revision !== target.revision) throw Error('STALE_MEMORY')
+  const { id } = current
+  check(hex.test(id))
+  const { seed, updates, hidden } = db.state()
+  const row = updates.find((r) => r.id === id)
+  const file = join(db.folder, id + '.json')
+  const starred = marks(db)
+  let verify
+  if (op === 'star' || op === 'unstar') {
+    if (op === 'star') starred.add(id)
+    else starred.delete(id)
+    atomic(join(db.dir, 'important.json'), JSON.stringify([...starred]))
+    verify = (r) => r?.important === (op === 'star')
+  } else if (op === 'correct') {
+    const text = typeof value === 'string' && value.trim()
+    if (
+      !current.editable ||
+      !text ||
+      !string(text, 150) ||
+      !validEvent(text) ||
+      /[\r\n]/.test(text)
+    )
+      throw Error('INVALID_MEMORY')
+    // A reflection describes the previous wording and needs to be recomputed.
+    const corrected = { ...row, text }
+    delete corrected.insight
+    atomic(file, JSON.stringify(corrected))
+    verify = (r) => r?.editable === text
+  } else {
+    check(['hide', 'restore', 'delete'].includes(op))
+    if (op === 'restore') hidden.delete(id)
+    else hidden.add(id)
+    atomic(db.hidden, JSON.stringify([...hidden]))
+    verify = (r) => r?.hidden === (op === 'hide')
+    if (op === 'delete') {
+      if (starred.delete(id)) atomic(join(db.dir, 'important.json'), JSON.stringify([...starred]))
+      if (row) unlinkSync(file)
+      else
+        atomic(db.seed, JSON.stringify({ ...seed, cards: seed.cards.filter((c) => c.id !== id) }))
+      verify = (r) => !r && new Soul(root).state().hidden.has(id)
+    }
+  }
+  const result = describe(root)
+  if (!verify(result.list.find((r) => r.id === id))) throw Error('MEMORY_VERIFY')
+  return result
 }
 async function key(password, salt) {
   if (typeof password !== 'string' || password.trim().length < 8 || password.length > 256)
@@ -263,10 +351,11 @@ export async function decode(file, password) {
     clear?.fill(0)
   }
 }
-export async function saveIdentity(root, path, password) {
+export async function saveIdentity(root, path, password, authorize) {
   const data = collect(root)
   if (!path.toLowerCase().endsWith('.dshsoul')) throw Error('EXTENSION')
   const file = await encode(data, password)
+  if (authorize && !(await authorize())) throw Error('NOT_OWNER')
   atomic(path, file)
   return manifest(data)
 }
@@ -311,6 +400,7 @@ export function replaceIdentity(root, data) {
     mkdirSync(join(pending, 'changes'), { mode: 0o700 })
     write('seed.json', data.seed)
     write('hidden.json', [])
+    if (data.important?.length) write('important.json', data.important)
     write('history-index.v1.json', { version: 1, imported: true })
     write('history-index.v2.json', { version: 2, imported: true })
     if (data.paused) write('paused', true)

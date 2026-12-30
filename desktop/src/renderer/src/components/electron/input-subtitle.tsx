@@ -230,7 +230,8 @@ export function InputSubtitle() {
       onMouseLeave={handleMouseLeave}
     >
       <div data-companion-anchor="" className="pet-dialog">
-        <PetTaskBar />
+        {/* The turn expires with the reply. The caption toggle only controls the transcript. */}
+        {turn && <PetTaskBar key={turn.id} turnId={turn.id} />}
         {showMessages && (
           <div className="pet-transcript" data-caption-group={compact ? '' : undefined}>
             {turn?.input && (

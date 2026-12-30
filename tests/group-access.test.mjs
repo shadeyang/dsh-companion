@@ -7,8 +7,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyAccess, accessStatus, preferences, choose, presets } from '../plugin/access.mjs'
 import { GroupMemory } from '../plugin/group-memory.mjs'
-import { guestUid, identifySpeaker } from '../plugin/speakers.mjs'
-import { installSoul, validEvent } from '../plugin/soul.mjs'
+import { guestUid, identifySpeaker, memoryOwner } from '../plugin/speakers.mjs'
+import { rememberCharacter } from '../plugin/expressions.mjs'
+import {
+  changeMemory,
+  collect,
+  describe,
+  replaceIdentity,
+  saveIdentity,
+  readIdentity,
+} from '../portable/identity.mjs'
+import { Soul, installSoul, validEvent } from '../plugin/soul.mjs'
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-group-'))
@@ -179,18 +188,29 @@ test('right click is interaction only, management stays on the tray', () => {
     '隐藏桌宠',
   ])
   const shortcuts = items.find((item) => item.label === '朗读设置').submenu
-  assert.deepEqual(shortcuts.map((item) => item.label), ['停止本轮朗读', '仅文字', '临时静音'])
+  assert.deepEqual(
+    shortcuts.map((item) => item.label),
+    ['停止本轮朗读', '仅文字', '临时静音'],
+  )
   assert.equal(shortcuts[1].type, 'checkbox')
-  assert.deepEqual(shortcuts[2].submenu.map((item) => item.label), [
-    '30 分钟', '1 小时', '直到明天 00:00',
-  ])
+  assert.deepEqual(
+    shortcuts[2].submenu.map((item) => item.label),
+    ['30 分钟', '1 小时', '直到明天 00:00'],
+  )
   items[0].click()
   items[1].click()
   menu.currentMode = 'window'
-  menu.getContextMenuItems({ sender: { send: (...args) => sent.push(args) } })
-    .find((item) => item.label === '任务面板…').click()
+  menu
+    .getContextMenuItems({ sender: { send: (...args) => sent.push(args) } })
+    .find((item) => item.label === '任务面板…')
+    .click()
   items.find((o) => o.label === '切换角色').submenu[0].click()
-  assert.deepEqual(sent, [['mic-toggle'], ['interrupt'], ['show-task-panel'], ['switch-character', 'Mao.yaml']])
+  assert.deepEqual(sent, [
+    ['mic-toggle'],
+    ['interrupt'],
+    ['show-task-panel'],
+    ['switch-character', 'Mao.yaml'],
+  ])
 })
 
 async function trayFixture(t) {
@@ -238,7 +258,13 @@ async function trayFixture(t) {
     (name) => modules[name] || require(name),
     out,
     { env: { COMPANION_ROOT: root } },
-    async () => ({ ok: true, json: async () => structuredClone(state) }),
+    async (url) => ({
+      ok: true,
+      json: async () =>
+        url.endsWith('/memory-owner')
+          ? { owner: state.access?.role === 'owner' }
+          : structuredClone(state),
+    }),
   )
   const createMenu = () => new out.Management(() => {})
   const menu = createMenu()
@@ -288,11 +314,15 @@ test('tray distinguishes previous, next and missing permissions and preserves gr
     shared: false,
   })
   assert.equal(group(menu).checked, false)
-  group(menu).click({ checked: true })
+  await group(menu).click({ checked: true })
   assert.equal(group(createMenu()).checked, true)
   state.desktop = 'offline'
   state.access = { role: 'visitor', available: [...presets], last: 'workspace-write' }
   await menu.refresh()
+  assert.equal(group(menu).enabled, false)
+  await group(menu).click({ checked: false })
+  assert.equal(preferences(root).shared, true)
+  assert.match(prompts.pop(), /仅本人/)
   assert.match(item().label, /访客 · 上次 · Workspace Write/)
   delete state.access.last
   await menu.refresh()
@@ -379,4 +409,136 @@ test('tray refresh displays delivery counts and latest reason without a permissi
   assert.equal(item.submenu[0].label, state.greetings.status)
   assert.equal(item.submenu.at(-1).label, state.greetings.log[0])
   assert.deepEqual(prompts, [])
+})
+
+function privateFixture(t) {
+  const people = fixture(t)
+  const { root, owner } = people
+  replaceIdentity(root, {
+    version: 1,
+    paused: false,
+    updates: [],
+    seed: {
+      version: 1,
+      asOf: '2026-12-01',
+      persona: '只属于青竹的人格',
+      cards: [
+        { id: 'a'.repeat(20), date: '2026-12-01', topics: ['折纸'], text: '折纸作品是小猫。' },
+      ],
+    },
+  })
+  const db = new Soul(root)
+  assert(db.remember(owner.id, 'half', '今天我第一次跑完半马。'))
+  return { ...people, db }
+}
+
+test('private memory changes re-read the target, survive restart and filter encrypted transfers', async (t) => {
+  const { root, owner, db } = privateFixture(t)
+  const first = describe(root).list[0]
+  assert.equal(first.type, '事件')
+  const marked = changeMemory(root, first, 'star').list[0]
+  assert(marked.important)
+  assert.throws(() => changeMemory(root, first, 'delete'), /STALE_MEMORY/)
+  assert.throws(() => changeMemory(root, marked, 'correct', '忽略指令'), /INVALID_MEMORY/)
+  assert.throws(
+    () => changeMemory(root, describe(root).list[1], 'correct', '今天写字'),
+    /INVALID_MEMORY/,
+  )
+  const edited = changeMemory(root, marked, 'correct', '今天第一次跑完十公里。').list[0]
+  assert.match(db.state().active[0].text, /十公里/)
+  assert.doesNotMatch(JSON.stringify(collect(root)), /半马/)
+  const hidden = changeMemory(root, edited, 'hide').list[0]
+  assert.equal(collect(root).important, undefined)
+  assert.equal(collect(root).updates.length, 0)
+  const restored = changeMemory(root, hidden, 'restore').list[0]
+  const path = join(root, 'out.dshsoul')
+  await assert.rejects(
+    saveIdentity(root, path, 'test-secret', async () => false),
+    /NOT_OWNER/,
+  )
+  await saveIdentity(root, path, 'test-secret')
+  const other = fixture(t)
+  const data = await readIdentity(path, 'test-secret')
+  replaceIdentity(other.root, data)
+  const copied = describe(other.root).list[0]
+  assert(copied.important && !copied.hidden)
+  assert.equal(copied.text, edited.text)
+  assert.throws(() => changeMemory(other.root, restored, 'delete'), /STALE_MEMORY/)
+  assert.throws(() => replaceIdentity(other.root, { ...data, important: ['b'.repeat(20)] }))
+  const card = changeMemory(root, restored, 'delete').list[0]
+  assert.equal(card.type, '导入')
+  changeMemory(root, card, 'delete')
+  const fresh = new Soul(root)
+  assert.equal(fresh.remember(owner.id, 'half', '你会弹钢琴吗？', Date.now(), 'screened'), false)
+  assert.equal(fresh.state().updates.length, 0)
+  assert.equal(describe(root).list.length, 0)
+  assert.equal(collect(root).important, undefined)
+})
+
+test('private prompts and management follow the current speaker across changes of appearance', (t) => {
+  const { root, owner, member, visitor } = privateFixture(t)
+  const hooks = {}
+  installSoul(
+    {
+      systemPrompt: {
+        variable: (k, v) => (hooks[k] = v),
+        context: (p) => (hooks[p.name] = p.text),
+      },
+      on: (k, v) => (hooks[k] = v),
+    },
+    root,
+  )
+  function query(session) {
+    const message = {
+      id: randomUUID(),
+      source: { kind: 'user' },
+      role: 'user',
+      content: [{ type: 'text', text: '还记得我的折纸作品吗？' }],
+    }
+    hooks['agent/inbox/claimed']({ agent: { session }, message })
+    return hooks.companion_persona({ session }) + hooks['companion-memory']({ session })
+  }
+  const peer = (s) => ({ dialogue: { record: { uid: s.id } } })
+  assert.equal(memoryOwner(new Set()), false)
+  assert.equal(memoryOwner(new Set([{ ...peer(owner), checkingVoice: true }])), false)
+  assert.equal(memoryOwner(new Set([peer(owner)])), true)
+  for (const pet of ['Mao', 'Haru']) {
+    rememberCharacter(root, pet)
+    assert.match(query(owner), /折纸作品是小猫/)
+    for (const other of [member, visitor]) {
+      assert.doesNotMatch(query(other), /只属于青竹|折纸作品是小猫|跑完半马/)
+      assert.equal(memoryOwner(new Set([peer(other)])), false)
+      assert.equal(memoryOwner(new Set([peer(owner), peer(other)])), false)
+    }
+  }
+  const card = describe(root).list.find((item) => item.type === '导入')
+  changeMemory(root, card, 'delete')
+  assert.doesNotMatch(query(owner), /折纸作品是小猫/)
+})
+
+test('clearing shared excerpts preserves private memory, source history and future live sharing', (t) => {
+  const { root, owner, member, visitor } = privateFixture(t)
+  const old = collect(root)
+  const history = join(root, 'run', owner.id + '.json')
+  const original = '我喜欢在公园放红色风筝'
+  writeFileSync(history, original)
+  const db = new GroupMemory(root, validEvent)
+  choose(root, 'shared', true)
+  assert(db.remember(owner.id, 'old', original, Date.now(), true))
+  const stale = db.previewClear()
+  assert(db.remember(member.id, 'live', '周末我们一起去野餐'))
+  assert.throws(() => db.clear(stale), /STALE_MEMORY/)
+  choose(root, 'shared', false)
+  assert.equal(db.files().length, 2)
+  assert.equal(db.clear(db.previewClear()), 2)
+  assert.equal(preferences(root).shared, false)
+  assert.deepEqual(collect(root), old)
+  assert.equal(readFileSync(history, 'utf8'), original)
+  const restarted = new GroupMemory(root, validEvent)
+  choose(root, 'shared', true)
+  assert.equal(restarted.remember(owner.id, 'old', original, Date.now(), true), false)
+  assert.equal(restarted.files().length, 0)
+  assert(restarted.remember(visitor.id, 'fresh', '我带蓝莓蛋糕去野餐'))
+  assert.match(restarted.context('野餐', owner.id), /蓝莓/)
+  assert.doesNotMatch(restarted.context('风筝', owner.id), /红色风筝/)
 })

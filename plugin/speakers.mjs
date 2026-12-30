@@ -379,6 +379,22 @@ function persist(root, people) {
 // mapping (e.g. after deletion or migration) must not select owner memory.
 const privateSession = /^session-d54ca11e-[a-f0-9-]{27}$/
 export const guestSession = (id) => privateSession.test(id)
+// Do not open a private window while another connection is in a guest
+// session, changing speakers or still waiting for identification.
+export function memoryOwner(peers) {
+  return (
+    peers.size > 0 &&
+    [...peers].every((p) => {
+      const id = p.dialogue?.record?.uid
+      return (
+        !p.checkingVoice &&
+        !p.switchingSpeaker &&
+        /^session-[a-f0-9-]{36}$/.test(id) &&
+        !guestSession(id)
+      )
+    })
+  )
+}
 export function guestUid(root, id) {
   const uid = 'session-d54ca11e-' + randomUUID().slice(9)
   const dir = join(root, 'run', 'speaker-sessions')

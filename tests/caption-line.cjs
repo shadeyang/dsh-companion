@@ -23,8 +23,9 @@ function audio(seconds) {
 module.exports = async function (page, run, until) {
   const click = (selector) =>
     run('document.querySelector(' + JSON.stringify(selector) + ').click()')
+  let streamId = 'caption-demo'
   const frame = async (data) => {
-    const json = JSON.stringify({ stream_id: 'caption-demo', ...data })
+    const json = JSON.stringify({ stream_id: streamId, ...data })
     await run(
       'window.testSocket.dispatchEvent(new MessageEvent("message",{data:' +
         JSON.stringify(json) +
@@ -175,8 +176,13 @@ module.exports = async function (page, run, until) {
     'window.realNow=Date.now; window.captionNow=Date.now(); Date.now=()=>window.captionNow; void 0',
   )
   try {
+    streamId = 'caption-task'
     await start()
     await input()
+    const bar = 'document.querySelector(".pet-tasks")'
+    await frame({ type: 'task-progress', stage: 'start' })
+    await frame({ type: 'task-progress', stage: 'tool', count: 1, pending: 1 })
+    await until('!!' + bar)
     await until(line + '?.textContent==="…"')
     assert(Math.abs(await run(shift)) < 1)
     await advance(299999)
@@ -188,21 +194,30 @@ module.exports = async function (page, run, until) {
     })
     await until(group + '?.querySelectorAll(".pet-line").length===2')
     assert.equal(await run(line + '.textContent'), '…')
+    assert(await run('!!' + bar))
     await advance(1)
     await until('!' + group)
+    assert(await run('!' + bar))
     assert.equal(await run(field + '.value'), '未发送的草稿')
+    await frame({ type: 'task-progress', stage: 'model', count: 1, pending: 0 })
+    await frame({ type: 'task-progress', stage: 'done' })
+    assert(await run('!' + bar))
     await say(0, '稍晚的回复。', 0.7)
     await until(line + '?.textContent==="稍晚的回复。"')
+    await until(bar + '?.textContent.includes("回复已完成")')
     await frame({ type: 'control', text: 'conversation-chain-end' })
     await until(
       'document.querySelector("[data-companion-progress]")?.textContent.trim()==="已播 5/5"',
     )
     await advance(299999)
     assert.equal(await run(group + '.querySelectorAll(".pet-line").length'), 2)
+    assert(await run('!!' + bar))
     await advance(1)
     await until('!' + group)
+    assert(await run('!' + bar))
     assert.equal(await run(field + '.value'), '未发送的草稿')
     await draft('')
+    streamId = 'caption-next'
     await start()
     await input()
     await until(group + '?.querySelectorAll(".pet-line").length===2')

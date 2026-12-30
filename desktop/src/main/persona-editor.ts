@@ -1,3 +1,4 @@
+import { allowMemoryWindow, canManageMemory, watchMemoryOwner } from './management';
 import { app, BrowserWindow } from 'electron';
 import { readPersona, savePersona } from '../../../portable/persona.mjs';
 import { showPrompt } from './prompt';
@@ -189,6 +190,7 @@ function personaStep(ui: PersonaScreen): Promise<PersonaAction> {
 
 let personaWindow: BrowserWindow | undefined;
 export async function openPersona() {
+  if (!(await allowMemoryWindow())) return;
   if (personaWindow && !personaWindow.isDestroyed()) {
     personaWindow.show();
     personaWindow.focus();
@@ -217,6 +219,7 @@ export async function openPersona() {
   const close = () => {
     if (!win.isDestroyed()) win.destroy();
   };
+  watchMemoryOwner(win);
   app.once('before-quit', close);
   win.on('closed', () => {
     app.off('before-quit', close);
@@ -247,6 +250,7 @@ export async function openPersona() {
   });
   try {
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(personaPage));
+    if (!(await canManageMemory()) || win.isDestroyed()) return;
     let ui: PersonaScreen = readPersona(root);
     win.show();
     win.focus();
@@ -254,7 +258,7 @@ export async function openPersona() {
       const answer: PersonaAction = await win.webContents.executeJavaScript(
         '(' + personaStep.toString() + ')(' + JSON.stringify(ui) + ')',
       );
-      if (answer.op === 'close') break;
+      if (answer.op === 'close' || !(await canManageMemory()) || win.isDestroyed()) break;
       if (answer.op === 'refresh') {
         ui = readPersona(root);
         continue;

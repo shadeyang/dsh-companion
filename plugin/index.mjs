@@ -1,7 +1,7 @@
 import { complete } from './auxiliary.mjs'
 import { Reflection } from './reflection.mjs'
 import { Initiative } from './initiative.mjs'
-import { guestSession } from './speakers.mjs'
+import { guestSession, memoryOwner } from './speakers.mjs'
 import { NaturalVoice } from './natural.mjs'
 import { accessStatus } from './access.mjs'
 import { Schedule } from './schedule.mjs'
@@ -116,6 +116,8 @@ export function apply(ctx) {
     if (!local(req)) return json(403, { error: 'forbidden' })
     if (req.method === 'GET' && env.assets.serve(req, res)) return
     if (req.headers.authorization !== 'Bearer ' + token) return json(401, { error: 'unauthorized' })
+    if (req.method === 'GET' && req.url === '/memory-owner')
+      return json(200, { owner: memoryOwner(peers) })
     if (req.method === 'GET' && req.url === '/health') {
       const clients = [...peers]
       const peer = clients.find((p) => p.busy) || clients.find((p) => p.streaming) || clients[0]

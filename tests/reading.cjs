@@ -65,6 +65,8 @@ module.exports = async function (win, index, run, until) {
   await run("endReply('speech'); localStorage.removeItem('companion.reading')")
   const panel = "document.querySelector('.task-panel')"
   const bar = "document.querySelector('.pet-dialog > .pet-tasks:first-child')"
+  const idleDialog = "!!document.querySelector('.pet-dialog') && !document.querySelector('.pet-tasks')"
+  await until(idleDialog)
   const click = (selector) => run('document.querySelector(' + JSON.stringify(selector) + ').click()')
   await run(`
     startReply('pet-a', true)
@@ -87,6 +89,7 @@ module.exports = async function (win, index, run, until) {
   await until("!!document.querySelector('[data-caption-group]')")
   await click('.pet-caption-visibility')
   await until("!document.querySelector('[data-caption-group]')")
+  assert(await run(bar + "?.textContent.includes('读取文件')"))
   await reopen()
   assert(await run("!document.querySelector('[data-caption-group], [data-companion-prompt], [data-companion-reply]')"))
   await click('.pet-task-bar button')
@@ -94,13 +97,49 @@ module.exports = async function (win, index, run, until) {
   await click('.pet-caption-visibility')
   await until("!!document.querySelector('[data-caption-group]')")
   await click('.pet-caption-toggle')
+  await until("!document.querySelector('[data-caption-group]')")
   await run(`
     frameFor('pet-a', {type:'task-progress', stage:'model', count:1, pending:0})
     frameFor('pet-a', {type:'task-progress', stage:'done'})
     endReply('pet-a')
   `)
-  await until(bar + "?.textContent.includes('回复已完成')")
-  console.log('PASS bubble opens the pet dialog, retaining normal and hidden caption states with live tasks')
+  await until(bar + "?.querySelector('strong')?.textContent === '回复已完成'")
+  assert(await run("!!document.querySelector('[data-companion-reply]')"))
+  await run('window.petNow = Date.now; Date.now = () => petNow() + 300001; window.dispatchEvent(new Event("focus"))')
+  try {
+    await until("!document.querySelector('[data-companion-reply]')")
+    assert(await run(idleDialog))
+  } finally {
+    await run('Date.now = window.petNow; void 0')
+  }
+  await run(`
+    startReply('pet-b', true)
+    frameFor('pet-b', {type:'task-progress', stage:'start', history_uid:'task-test'})
+    frameFor('pet-b', {type:'task-progress', stage:'model', count:0})
+  `)
+  await until("!!document.querySelector('[data-reading-id=pet-b]')")
+  assert(await run(idleDialog))
+  await run("frameFor('pet-b', {type:'task-progress', stage:'approval'})")
+  await until(bar + "?.textContent.includes('等待授权')")
+  await until(bar + "?.querySelector('button')?.getAttribute('aria-expanded') === 'false'")
+  await click('.pet-task-bar button')
+  await until(bar + "?.querySelector('ol')?.textContent.includes('回复已完成')")
+  await run(`
+    frameFor('pet-b', {type:'task-progress', stage:'model'})
+    frameFor('pet-b', {type:'task-progress', stage:'done'})
+    endReply('pet-b')
+  `)
+  await until(bar + "?.querySelector('strong')?.textContent === '回复已完成'")
+  await run("startReply('pet-chat', true)")
+  await until("!!document.querySelector('[data-reading-id=pet-chat]')")
+  assert(await run(idleDialog))
+  await run(`
+    frameFor('pet-chat', {type:'task-progress', stage:'start'})
+    frameFor('pet-chat', {type:'task-progress', stage:'done'})
+    endReply('pet-chat')
+  `)
+  await until(idleDialog)
+  console.log('PASS pet tasks follow reply visibility, retain results and stay hidden on plain chat turns')
   win.webContents.send('mode-changed', 'window')
   await until('!!document.querySelector(\'[aria-label="中断任务"]\')')
   await run(`

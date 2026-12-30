@@ -8,6 +8,35 @@ import { revokeSessionGrants, sessionGrantCount } from './tool-approval';
 import { showPrompt } from './prompt';
 import { micStatus, requestMic } from './permissions';
 
+export async function canManageMemory(): Promise<boolean> {
+  try {
+    const response = await fetch('http://127.0.0.1:12493/memory-owner', {
+      headers: { authorization: 'Bearer ' + process.env.COMPANION_KEY },
+      signal: AbortSignal.timeout(2000),
+    });
+    return response.ok && ((await response.json()) as { owner?: boolean }).owner === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function allowMemoryWindow() {
+  if (await canManageMemory()) return true;
+  await showPrompt({
+    message: '仅本人会话可以管理分身与记忆',
+    detail: '请确认服务已连接，并切换到本人会话。',
+    buttons: ['好'],
+  });
+  return false;
+}
+
+export function watchMemoryOwner(win: BrowserWindow) {
+  const timer = setInterval(async () => {
+    if (!(await canManageMemory()) && !win.isDestroyed()) win.destroy();
+  }, 1000);
+  win.once('closed', () => clearInterval(timer));
+}
+
 const modes: Record<string, string> = {
   'read-only': 'Read Only',
   'workspace-write': 'Workspace Write',
@@ -247,8 +276,13 @@ export class Management {
       label: '群聊记忆 · 包括访客',
       type: 'checkbox',
       checked: preferences(this.root).shared,
-      click: (item) => {
+      enabled: this.access?.role === 'owner',
+      click: async (item) => {
         try {
+          if (!(await allowMemoryWindow())) {
+            this.changed();
+            return;
+          }
           choose(this.root, 'shared', item.checked);
         } catch {
           void showPrompt({ message: '无法保存群聊设置', buttons: ['好'] });
@@ -357,14 +391,18 @@ export class Management {
       submenu: [
         { label: state.status, enabled: false },
         ...[
-          state.budget && `今日模型调用 ${state.calls}/${state.budget} · 已送达 ${state.count}/${state.limit}`,
+          state.budget &&
+            `今日模型调用 ${state.calls}/${state.budget} · 已送达 ${state.count}/${state.limit}`,
           state.pause && `暂停至 ${state.pause} · 可说“恢复问候”`,
           state.retry && `最早于 ${state.retry} 再判断`,
           state.focus && '工作时少打扰已开启',
           state.brief && '暂时缩短问候',
-        ].flatMap((label) => label ? [{ label, enabled: false }] : []),
+        ].flatMap((label) => (label ? [{ label, enabled: false }] : [])),
         { type: 'separator' },
-        ...(state.log.length ? state.log : ['暂无记录']).map((label) => ({ label, enabled: false })),
+        ...(state.log.length ? state.log : ['暂无记录']).map((label) => ({
+          label,
+          enabled: false,
+        })),
       ],
     };
   }

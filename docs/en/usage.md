@@ -70,7 +70,7 @@ Both text inputs clear the sent draft once the local service accepts it. Pressin
 
 Right-click the pet and open 朗读设置 to stop reading the current reply, switch to text only or mute temporarily. Text replies and tool tasks continue when you stop reading. Choose 中断任务 in the right-click menu to request cancellation. Completed actions cannot be undone.
 
-In pet mode, click 查看任务 in the progress bubble to open the dialog. The top bar shows the latest task’s status and elapsed time. Click it to see recent tasks. Hidden captions stay hidden. In window mode, the task panel opens in the lower right. You can also choose 任务面板… from the menu bar in either mode.
+In pet mode, click 查看任务 in the progress bubble to open the dialog. The top bar appears when the current turn uses a tool or requests approval. Click it to see recent tasks. Results stay visible until the reply times out or a new turn starts. Hiding captions manually leaves the task bar visible. In window mode, the task panel opens in the lower right. You can also choose 任务面板… from the menu bar in either mode.
 
 The app keeps the last eight tasks in memory until you switch conversations or restart. It shows elapsed time, the categories of the last 12 tool calls and the error count. After 30 seconds without a progress update, it prompts you to check the conversation. 回复已完成 confirms only that a reply arrived. If the connection drops, the result is unknown or a tool reports an error, use 核对对话历史 and check what actually happened before repeating an action.
 
@@ -218,6 +218,7 @@ As the owner, say “Picnic tomorrow! I’ll bring cake.” Wait for the reply, 
 - Both live turns and historical backfill can retain short user messages. Visible assistant replies pass a separate check. Records distinguish questions, preferences, plans, reported events and casual chat. Plans may change and suggestions can be wrong. Brief acknowledgments and longer English sentences may be filtered out.
 - Turns involving tools or approvals are excluded. Filters try to exclude credentials, finances, health issues and server operations. They can miss sensitive details. Shared context may reach the selected model. Turn sharing off and start a new session before discussing private matters.
 - Turning this option off stops new collection and retrieval. Existing local entries and context already in DSH sessions remain. Persona exports omit group memory.
+- The owner can open 分身与记忆 → 清理群聊记忆… and check the count and dates before clearing shared excerpts for everyone on this Mac. Clearing permanently stops historical backfill, even after enabling sharing again. It leaves personal memories, source conversations and the sharing switch intact. Turn sharing off separately to stop collecting new excerpts.
 
 ## Memory and migration
 
@@ -225,7 +226,14 @@ DSH sessions hold conversation context. An optional persona adds cross-session r
 
 1. On the Mac with the existing persona, choose 分身与记忆 → 导出分身… (export). Set a password of at least eight characters. Store the `.dshsoul` file separately from the password. A lost password cannot be recovered.
 2. On the destination Mac, install and sign in, finish any active task and choose 导入分身… (import). Check the decrypted preview and counts. Confirmation backs up and replaces the local persona while preserving current chats, model choices and approval settings.
-3. Use 查看与编辑人格… to inspect the active persona text. Open 查看和管理记忆… to review or hide memories and pause the persona. Hidden entries are omitted from future exports.
+3. Use 查看与编辑人格… to inspect the active persona text. Open 查看和管理记忆… to search, filter by type or status, and pause the persona. Stars help filter memories and travel with visible entries in exports. They do not affect recall priority.
+
+Only the active owner session can manage the persona. Changing appearance preserves memories. Say or type “忘掉关于折纸的记忆” to search locally for 折纸. Review each match before confirming an action.
+
+- The 仅限本机 filter shows topics incompatible with the current export format. To export other memories, hide those topics first and restore them afterward.
+- Correcting a plain event clears its previous reflection. Existing shared excerpts keep their original wording.
+- Hiding excludes an entry from recall and export until restored. Deletion permanently removes the local entry and retains its ID to prevent replay. Both actions hide linked shared excerpts.
+- Source conversations and existing backups remain unchanged. Speaker recognition can make mistakes. People using the same macOS account can still access local files and the history window.
 
 An export includes the persona, visible memories and preferences. Raw conversations, credentials, tool grants and voiceprints stay behind. Import trusted `.dshsoul` files only. Generic archives are unsupported. Recall depends on the current question and may omit past events.
 

@@ -200,6 +200,18 @@ test('task panel retains only public activity, ignores heartbeats and preserves 
   assert.doesNotMatch(JSON.stringify(history.snapshot()), /private|secret/)
 })
 
+test('pet task activity survives the final model step but does not carry into plain chat', () => {
+  const history = new tasks.TaskHistory()
+  for (const stage of ['tool', 'approval', 'model']) {
+    history.progress(stage, { stage: 'start' })
+    assert.equal(history.active().hasOperations, false)
+    history.progress(stage, { stage })
+    history.progress(stage, { stage: 'model' })
+    history.progress(stage, { stage: 'done' })
+    assert.equal(history.snapshot()[0].hasOperations, stage !== 'model')
+  }
+})
+
 test('task cancellation, disconnect, retries and late frames cannot fabricate a successful result', () => {
   const history = new tasks.TaskHistory()
   const start = (id) => history.progress(id, { stage: 'start', history_uid: 'one' })
