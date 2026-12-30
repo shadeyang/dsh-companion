@@ -186,8 +186,11 @@ test('right click is interaction only, management stays on the tray', () => {
   ])
   items[0].click()
   items[1].click()
+  menu.currentMode = 'window'
+  menu.getContextMenuItems({ sender: { send: (...args) => sent.push(args) } })
+    .find((item) => item.label === '任务面板…').click()
   items.find((o) => o.label === '切换角色').submenu[0].click()
-  assert.deepEqual(sent, [['mic-toggle'], ['interrupt'], ['switch-character', 'Mao.yaml']])
+  assert.deepEqual(sent, [['mic-toggle'], ['interrupt'], ['show-task-panel'], ['switch-character', 'Mao.yaml']])
 })
 
 async function trayFixture(t) {

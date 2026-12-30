@@ -1,3 +1,4 @@
+import { taskHistory } from '@/utils/task-history';
 import { presence } from '@/utils/live2d-presence';
 import { reading, silent, updateReading, replyVisible } from '@/utils/reading';
 import { spokenTurn } from '@/utils/spoken-turn';
@@ -20,7 +21,7 @@ import { useBgUrl } from '@/context/bgurl-context';
 import { useConfig } from '@/context/character-config-context';
 import { useChatHistory } from '@/context/chat-history-context';
 import { toaster } from '@/components/ui/toaster';
-import { showBubbleToast, taskProgress, voiceHint } from '@/components/ui/bubble-toast';
+import { showBubbleToast, voiceHint } from '@/components/ui/bubble-toast';
 import { useVAD } from '@/context/vad-context';
 import { AiState, useAiState } from "@/context/ai-state-context";
 import { useLocalStorage } from '@/hooks/utils/use-local-storage';
@@ -166,6 +167,9 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         break;
       }
       case 'interrupt-result':
+        if (message.stream_id && message.stream_id !== (stream.current ?? taskHistory.snapshot()[0]?.id)) break;
+        if (message.text) showBubbleToast(message.text, 'info', 3000);
+        break;
       case 'voice-notice':
         if (message.text) showBubbleToast(message.text,'info',3000);
         break;
@@ -186,6 +190,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
           spokenTurn.receive(message.stream_id, message.text, message.input_kind || 'text');
         break;
       case 'speaker-session':
+        taskHistory.scope(message.history_uid);
         if (!stream.current) spokenTurn.begin();
         if(message.history_uid) setCurrentHistoryUid(message.history_uid);
         setMessages(message.messages || []);
@@ -195,12 +200,12 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       case 'task-progress':
         if (message.stream_id && message.stream_id === stream.current) {
           presence.progress(message.stream_id, message.stage);
-          taskProgress(message.stream_id, message);
+          taskHistory.progress(message.stream_id, message);
         }
         break;
       case 'control':
         if (message.text === 'conversation-chain-start') {
-          taskProgress();
+          taskHistory.finish(stream.current, 'unknown');
           preview.current = undefined;
           stream.current = message.stream_id;
           target.current = { model: currentLive(), interaction: modelInfo?.interaction };
@@ -215,7 +220,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         }
         if (message.text === 'conversation-chain-end') {
           if (message.stream_id !== stream.current) break;
-          taskProgress();
+          taskHistory.finish(stream.current, 'unknown');
           audioTaskQueue.addTask(async () => {
             spokenTurn.finish(message.stream_id);
             presence.finish(message.stream_id);
@@ -260,15 +265,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         }
         break;
       case 'config-switched':
-        spokenTurn.begin();
-        setAiState('idle');
-        setSubtitleText(t('notification.characterLoaded'));
-
-        // setModelInfo(undefined);
-
         wsService.sendMessage({ type: 'fetch-configs' });
-        wsService.sendMessage({ type: 'fetch-history-list' });
-        wsService.sendMessage({ type: 'create-new-history' });
         break;
       case 'background-files':
         if (message.files) {
@@ -288,7 +285,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
             playback.current = { mode, played: false, failed: false, acknowledged: false };
             if (mode === 'text' || mode === 'stopped') spokenTurn.showText(message.stream_id, mode);
           }
-          taskProgress();
+          taskHistory.reset(message.stream_id, message.reason);
           feeds.current.clear();
           audioTaskQueue.clearQueue();
           audioManager.stopCurrentAudioAndLipSync();
@@ -352,6 +349,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         break;
       }
       case 'history-data':
+        taskHistory.scope(message.history_uid);
         spokenTurn.begin();
         stopMic();
         if (message.history_uid) setCurrentHistoryUid(message.history_uid);
@@ -360,6 +358,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
         }
         break;
       case 'new-history-created':
+        taskHistory.scope(message.history_uid);
         spokenTurn.begin();
         stopMic();
         setAiState('idle');
@@ -499,7 +498,7 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
       if (next === 'CLOSED') {
         presence.cancel();
         spokenTurn.interrupt();
-        taskProgress();
+        taskHistory.finish(stream.current, 'disconnected');
         stopMic();
         stream.current = undefined;
         preview.current = undefined;

@@ -14,6 +14,8 @@ Right-click the pet to toggle the microphone, interrupt, pick a model, toggle th
 
 Choose **查询对话历史…** in the menu bar. Sessions appear in order of latest activity. Select one to read its turns in chronological order. Each new turn records the speaker’s role, name or preferred address and how the speaker was selected, such as a voice match, a manual selection or following the last voice. Older entries with no identity data show 身份未记录. Companion never infers past identities from current profiles.
 
+Prompts and replies support Markdown headings, lists, quotes, code blocks and tables. Links appear as text and images as descriptions. The viewer loads no external content. Copy and export preserve the original Markdown.
+
 Use ⌘F to search messages, names or aliases. Filter by local date, input method, role, provider and model, or archive status. The session list and conversation have separate page controls. Search covers every page in the selected archive scope. Use ↑ and ↓ to switch sessions and ‹ and › to jump between matching turns.
 
 ![The first and third turns contain 湖边. A blue line marks the selected third turn.](../images/history-search-3.8.9.png)
@@ -67,6 +69,10 @@ Both text inputs clear the sent draft once the local service accepts it. Pressin
 | Drag and resize | Drag a blank part of the panel or drag the character. Enable 滚轮缩放开关 to zoom with the scroll wheel. The app remembers position and panel visibility. |
 
 Right-click the pet and open 朗读设置 to stop reading the current reply, switch to text only or mute temporarily. Text replies and tool tasks continue when you stop reading. Choose 中断任务 in the right-click menu to request cancellation. Completed actions cannot be undone.
+
+In pet mode, click 查看任务 in the progress bubble to open the dialog. The top bar shows the latest task’s status and elapsed time. Click it to see recent tasks. Hidden captions stay hidden. In window mode, the task panel opens in the lower right. You can also choose 任务面板… from the menu bar in either mode.
+
+The app keeps the last eight tasks in memory until you switch conversations or restart. It shows elapsed time, the categories of the last 12 tool calls and the error count. After 30 seconds without a progress update, it prompts you to check the conversation. 回复已完成 confirms only that a reply arrived. If the connection drops, the result is unknown or a tool reports an error, use 核对对话历史 and check what actually happened before repeating an action.
 
 Mute for 30 minutes, one hour or until midnight. The mute survives restarts. When it expires or you end it early, the previous settings return. To adjust the volume, change the speed or preview a voice, open 语音与主动交流 → 音色与播放 in the menu bar.
 
@@ -131,17 +137,21 @@ Removed speech recognition and lightweight speech packages stay removed during s
 
 ## Let the pet start a conversation
 
-Enable 允许主动问候 under 语音与主动交流 → 主动问候 in the menu bar. 问候记录 shows the daily delivery count, the current wait reason and the last six results. The menu only shows timestamps and reasons.
+Enable 允许主动问候 under 语音与主动交流 → 主动问候 in the menu bar. 问候记录 shows daily model calls and deliveries, the reason for waiting, pause or retry times and the last six results. The menu omits conversation text.
 
 - **Timing**. Window mode settings control the idle delay (at least 30 seconds), daily time, quiet hours, daily limit (1–8, default 3) and minimum interval (10–240 minutes, default 30). The daily window lasts one hour and ends at midnight at the latest. Unlocking at 09:20 can still qualify for a 09:00 greeting. Locking, typing, playback, quiet hours and 15 minutes away pause greetings. The pet waits 15 seconds after you return.
-- **Conversation**. The selected model can use time, screened recent dialogue, style and earlier feelings. It may follow up on an afternoon plan in the evening without assuming it happened. It can also choose silence. Only coarse inactivity signals are used. No screen content or keystrokes are read.
-- **Pacing**. With no reply, idle greetings stop for the day. Daily greetings remain eligible. A late response slows the pace. The owner can say 我在忙 or 别打扰我 to pause for two hours and 我忙完了 to resume early.
-- **Usage**. Spoken greetings count after playback finishes. Text-only greetings count when displayed. Each greeting counts once. Failures use increasing retry delays. A decision to stay quiet defers the next check by 45 minutes. Each evaluation can call the model up to twice and may incur charges even when the pet stays quiet.
-- **Speakers**. Greetings are owner-only by default. Enable 也向成员和访客问候（仅公共话题） for generic greetings without owner memory, persona, greeting history or weather. Everyone shares one daily limit.
+- **Conversation**. The selected model can use time, screened recent dialogue, style and earlier feelings. It may follow up on an afternoon plan in the evening without assuming it happened. It can also choose silence. Greetings pause after about 45 seconds of sustained activity or when a window covers a display. A borderless window may count as full screen. The local check uses idle time, lock state and window geometry. It reads no screen content or keystrokes.
+- **Pauses and preferences**. The owner can say 我在忙 to pause for two hours, 今天不要打扰我 to pause until local midnight and 恢复问候 to resume early. 以后工作时少打扰 saves a preference to wait whenever there has been recent keyboard or mouse activity. 取消工作时少打扰 turns it off.
+- **Pacing**. With no reply, idle greetings stop for the day. Daily greetings remain eligible. With adaptive pacing on, ten minutes without a reply temporarily slows greetings. Two consecutive missed replies or early playback stops shorten greetings for up to a day. Two timely replies restore normal pacing. A single stop has no lasting effect. You can turn off adaptation in window mode.
+- **Usage**. The daily model call budget (1–24, default 6) resets at local midnight. Each evaluation makes up to two requests. Failed calls, retries and silent decisions consume the budget and may incur charges. Local checks cost no calls. Each greeting counts once after playback finishes or text appears in text-only mode. Either limit stops evaluations for the day. Failures increase the retry delay. A silent decision defers the next check by 45 minutes.
+- **Reminders**. A request such as 下午三点提醒我 will report that no reminder was created because a timed reminder service is unavailable. Use an alarm or calendar for time-sensitive reminders.
+- **Speakers**. Greetings are owner-only by default. Enable 也向成员和访客问候（仅公共话题） for generic greetings without owner memory, persona, greeting history or weather. Everyone shares both daily limits.
 
 设置天气城市… is empty by default. If you enter a city, [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives its name and the [weather service](https://open-meteo.com/en/docs) receives the city center coordinates. Only conditions and temperature enter the model request. Device location is unnecessary. Clear the field to disable weather.
 
 ## Character management
+
+Changing appearance preserves the current conversation. During a task or playback, the last selection takes effect when the turn ends.
 
 Open **桌宠与窗口 → 角色管理…** from the menu bar cat icon. Click an installed character’s name to preview it. To use it on the desktop, click **切换** (Switch) in its row and check that the 使用中 (In use) badge moves to it. You can also right-click the pet and choose 切换角色.
 
@@ -194,6 +204,7 @@ Open 区域与动作, select a body part, click 框选 and drag a rectangle. Cho
 - Open 语音与主动交流 → 音色与播放 → 播报音色 in the menu bar to choose Serena, Vivian or lightweight MeloTTS. The choice persists across restarts. Natural voices require macOS 15 or newer. While downloading or if synthesis fails before playback, Companion uses MeloTTS. A partially played sentence keeps its captions without repeating audio.
 - **Voice enrollment.** Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… → 登记本人, enter your preferred form of address and read the three prompts. Obtain consent before enrolling anyone else. Use 测试声纹 to test recognition. If short utterances are unreliable, choose 补录短句 to record three more examples. If normal speech is often marked as a visitor, choose 编辑 → 补录日常说话 and record three phrases at your usual microphone distance. Your original voice and short clips are preserved as encrypted templates. The test panel reports voiced duration and similarity. A similarity score is not a probability.
 - Use 追加短句 for common short phrases and 追加日常说话 for typical speech. Each category keeps the last nine encrypted templates. Newly enrolled short clips also get a simulated-noise template. Existing profiles remain valid. Keychain waits time out after 30 seconds with a notice. A failed voice service never submits the turn as a guest.
+- If macOS asks for access to `DSH Companion Safe Storage`, verify the app’s source first. This key protects voiceprints. Microphone access is a separate permission. [Locally signed builds](install.md#optional-local-self-signing) can reuse an encrypted cache across updates.
 - **Typed speaker.** The default is 本人 (myself). Choose a specific person to use their form of address, or 自动 (automatic) to follow recent speaker recognition. Check the displayed name. An uncertain match can appear as 待识别 (pending) or 访客 (guest). Changing speakers can switch sessions. Voice recognition can be wrong and should never be used to authorize operations.
 
 Serena keeps short clauses together even when the expression changes. Tags no longer change playback speed. When a busy Mac synthesizes more slowly than playback, buffering can add a few seconds before speech starts to reduce gaps within a sentence. Prosody still varies with the local model.

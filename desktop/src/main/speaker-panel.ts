@@ -20,8 +20,14 @@ import {
   UNKNOWN,
 } from '../../../plugin/speakers.mjs';
 import { ensureSpeakerModel } from '../../../portable/resources.mjs';
+import { matchingCodec } from './speaker-cache.mjs';
 
 const codec = {
+  forMatch(people) {
+    if (!app.isPackaged) return codec;
+    const helper = join(process.resourcesPath, 'companion', 'voice', 'speaker-cache');
+    return matchingCodec(process.env.COMPANION_ROOT!, people, codec, helper);
+  },
   seal(v: number[]) {
     if (!safeStorage.isEncryptionAvailable()) throw Error('KEYCHAIN');
     return safeStorage.encryptString(JSON.stringify(v)).toString('base64');

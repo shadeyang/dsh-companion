@@ -385,7 +385,7 @@ export class WindowManager {
 
   private shouldIgnoreMouse(ignore: boolean): boolean {
     if (this.forcedPassthrough) return true;
-    if (this.disconnectedMode) return !this.hoveringComponents.has('input-subtitle');
+    if (this.disconnectedMode) return !this.hoveringComponents.has('input-subtitle') && !this.hoveringComponents.has('task-panel');
     return ignore;
   }
 

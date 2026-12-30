@@ -1,3 +1,4 @@
+import { PetTaskBar, useShowTasks } from '../ui/task-panel';
 import { stopReading } from '@/utils/reading';
 import { SpeakerPicker } from '@/components/ui/speaker-picker';
 import { useVAD } from '@/context/vad-context';
@@ -197,6 +198,8 @@ export function InputSubtitle() {
     };
   }, [isPet, handleClose, handleOpen]);
 
+  useShowTasks(handleOpen);
+
   if (!isVisible) return null;
 
   return (
@@ -227,6 +230,7 @@ export function InputSubtitle() {
       onMouseLeave={handleMouseLeave}
     >
       <div data-companion-anchor="" className="pet-dialog">
+        <PetTaskBar />
         {showMessages && (
           <div className="pet-transcript" data-caption-group={compact ? '' : undefined}>
             {turn?.input && (

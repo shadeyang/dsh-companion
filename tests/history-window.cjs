@@ -33,7 +33,12 @@ async function fixture(resources, test) {
       join(dir, uid + '.json' + (archived ? '.archived' : '')),
       JSON.stringify({ uid, messages }),
     )
-  const folder = resources ? join(resources, 'companion') : join(__dirname, '../portable')
+  const folder = resources ? join(resources, 'companion') : root
+  if (!resources) {
+    require('node:child_process').execFileSync('bash', ['scripts/build-history', folder], {
+      cwd: join(__dirname, '..'),
+    })
+  }
   const win = new BrowserWindow({
     width: 938,
     height: 655,
@@ -130,7 +135,7 @@ module.exports = async function historyWindow(resources, preview) {
         b = 'session-' + randomUUID()
       const member = { role: 'member', name: '小林', alias: '林同学' }
       const rows = [
-        ...messages(1, '周末去哪里散步？', '可以沿湖走一圈，途中有两处观景台。', {
+        ...messages(1, '周末去哪里散步？', '## 观景台\n可以沿湖走一圈，途中有两处**观景台**。\n\n- 提醒\n\n```js\nlet x = 1\n```\n\n|位置|\n|---|\n|西岸|\n\n<img src=x onerror=alert(1)>\n\n![预览](https://example.org/x) [链接](javascript:alert(1))', {
           role: 'owner',
           method: 'fixed',
         }),
@@ -141,7 +146,7 @@ module.exports = async function historyWindow(resources, preview) {
           { ...member, method: 'voiceprint' },
           'voice',
         ),
-        ...messages(3, '那我们就从湖边出发吧。', '好，记得带上相机，傍晚的湖面会很漂亮。', {
+        ...messages(3, '那我们就从湖边出发吧。', '好，记得带上相机，傍晚的**湖面**会很漂亮。', {
           ...member,
           method: 'auto',
         }),
@@ -162,6 +167,14 @@ module.exports = async function historyWindow(resources, preview) {
         ),
         [rows[0].content, rows[2].content, rows[4].content],
       )
+      assert(await run(`['h2', 'strong', 'ul li', 'pre code', 'table td', '.md-link']
+        .every(selector => document.querySelector('.content ' + selector)) &&
+        !document.querySelector('.content img, .content [href], .content [onerror]')`))
+      await change('search', '湖面')
+      await until("document.querySelector('.found .content strong mark')?.textContent === '湖面'")
+      await change('search', '')
+      await until("!document.querySelector('.content mark')")
+      console.log('PASS history formats Markdown, highlights matches and keeps embedded content inert')
       if (preview) await preview(win)
       await change('search', '林同学')
       await until("document.querySelector('.match-count')?.textContent === '1 / 2'")

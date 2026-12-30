@@ -1,4 +1,6 @@
 import { openSpeakers } from './speaker-panel';
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import {
   app,
@@ -16,6 +18,22 @@ import { identityMenu, editCity } from './identity';
 import { Management, resourceMenu } from './management';
 import { historySaved, openHistory } from './history';
 import trayIcon from '../../resources/tray-icon.png?asset';
+
+// Focus changes and multiple pet windows can share one local presence sample.
+let fullscreenSample: { until: number; value: Promise<boolean> } | undefined;
+function inFullscreen() {
+  const now = performance.now();
+  if (!fullscreenSample || now >= fullscreenSample.until) {
+    const helper = join(process.resourcesPath, 'companion', 'voice', 'fullscreen');
+    const value = new Promise<boolean>((resolve) => {
+      execFile(helper, { timeout: 1500 }, (error, result) => {
+        resolve(error ? BrowserWindow.getAllWindows().some((w) => w.isFullScreen()) : result.trim() === '1');
+      });
+    });
+    fullscreenSample = { until: now + 4000, value };
+  }
+  return fullscreenSample.value;
+}
 
 // Resource progress and tool permission windows have their own lifecycle.
 const petWindows = () =>
@@ -240,6 +258,10 @@ export class MenuManager {
       this.management.statusItem(),
       { type: 'separator' },
       ...(pet ? [{ label: '显示或隐藏对话框', click: send('toggle-input-subtitle') }] : []),
+      { label: '任务面板…', click: () => petWindows().forEach((win) => {
+        win.show();
+        win.webContents.send('show-task-panel');
+      }) },
       { label: '查询对话历史…', click: () => void openHistory() },
       this.models.menu(),
       { type: 'separator' },
@@ -264,6 +286,7 @@ export class MenuManager {
     const items: MenuItemConstructorOptions[] = [
       { label: '麦克风开关', click: send('mic-toggle') },
       { label: '中断任务', click: send('interrupt') },
+      ...(this.currentMode === 'window' ? [{ label: '任务面板…', click: send('show-task-panel') }] : []),
       { label: '朗读设置', submenu: this.readingShortcuts() },
       this.models.menu(),
     ];
@@ -293,6 +316,9 @@ export class MenuManager {
   }
 
   private setupContextMenu(): void {
+    ipcMain.on('task-history-open', (event) => {
+      if (petWindows().some((w) => w.webContents === event.sender)) void openHistory();
+    });
     ipcMain.on('history-saved', (event, uid) => {
       if (petWindows().some((w) => w.webContents === event.sender)) historySaved(uid);
     });
@@ -304,11 +330,13 @@ export class MenuManager {
     ipcMain.handle('reading-visible', (event) =>
       petWindows().some((w) => w.webContents === event.sender && w.isVisible() && !w.isMinimized()),
     );
-    ipcMain.handle('companion-activity', (event) => {
+    ipcMain.handle('companion-activity', async (event) => {
       if (!petWindows().some((w) => w.webContents === event.sender)) return 'unknown';
       if (powerMonitor.getSystemIdleState(1) === 'locked') return 'locked';
       const idle = powerMonitor.getSystemIdleTime();
-      return idle < 12 ? 'active' : idle >= 900 ? 'away' : idle >= 180 ? 'resting' : 'unknown';
+      if (idle >= 900) return 'away';
+      if (await inFullscreen()) return 'fullscreen';
+      return idle < 12 ? 'active' : idle >= 180 ? 'resting' : 'unknown';
     });
     ipcMain.on('companion-feature-state', (event, duplex, proactive, publicGreetings) => {
       if (!petWindows().some((w) => w.webContents === event.sender)) return;

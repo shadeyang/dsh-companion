@@ -10,6 +10,7 @@ export const messageText = (content) =>
 export function progressTracker(callback) {
   let count = 0,
     pending = 0,
+    errors = 0,
     category = 'other'
   const approvals = new Set()
   const names = new Map([
@@ -26,7 +27,10 @@ export function progressTracker(callback) {
       pending++
       count++
       category = names.get(data.name) || 'other'
-    } else if (type === 'tool/result') pending = Math.max(0, pending - 1)
+    } else if (type === 'tool/result') {
+      pending = Math.max(0, pending - 1)
+      if (data.message?.isError === true) errors++
+    } else if (type === 'tool/ptc-dispatch' && data.isError === true) errors++
     if (type === 'approval/asked' && data.id) approvals.add(data.id)
     if (type === 'approval/decided') approvals.delete(data.id)
     const stage =
@@ -35,7 +39,7 @@ export function progressTracker(callback) {
         : pending || type.startsWith('tool/ptc-')
           ? 'tool'
           : 'model'
-    callback(stage, { category, count, pending })
+    callback(stage, { category, count, pending, errors })
   }
 }
 // Commit visible output once. Only visible text deltas go to the optional speech stream. Reasoning and service events stay in DSH.
@@ -117,8 +121,9 @@ export async function ask(ctx, agent, text, signal, onText, character, options =
     await agent.whenIdle()
     await ctx.sessions.flush(agent.session)
     signal.throwIfAborted()
+    if (reason?.kind === 'aborted') throw new Error('TURN_ABORTED')
     if (reason?.kind !== 'completed' || !answer.trim())
-      throw new Error(reason?.error?.code || failure || 'EMPTY_ANSWER')
+      throw new Error(reason?.error?.code || failure || (reason?.kind === 'error' ? 'TURN_FAILED' : 'EMPTY_ANSWER'))
     return answer
   } finally {
     pet?.stop()

@@ -63,11 +63,23 @@ function Agent({ onSave, onCancel }: AgentProps): JSX.Element {
             </Flex>
           )}
           <NumberField
-            label="每日问候上限（1–8 次）"
+            label="每日问候送达上限（1–8 次）"
             value={settings.dailyLimit}
             min={1}
             max={8}
             onChange={(value) => change({ dailyLimit: Number(value) })}
+          />
+          <NumberField
+            label="每日问候模型调用上限（1–24 次）"
+            value={settings.dailyCallLimit}
+            min={1}
+            max={24}
+            onChange={(value) => change({ dailyCallLimit: Number(value) })}
+          />
+          <SwitchField
+            label="根据回应和停止朗读情况放慢节奏、缩短问候"
+            checked={settings.adaptive}
+            onChange={(value) => change({ adaptive: value })}
           />
           <NumberField
             label="最短间隔（10–240 分钟）"
@@ -103,7 +115,7 @@ function Agent({ onSave, onCancel }: AgentProps): JSX.Element {
           <Text fontSize="sm">
             起止相同表示不限时。仅在桌宠可见、没有对话或语音活动时尝试。
             定时问候可在当日一小时内补发。没回应时当天不再发起空闲问候。
-            所有说话人共用上限，生成失败不扣次数。
+            所有说话人共用上限。生成失败、选择安静和重试均计入调用，播完或静音显示才计入送达。
           </Text>
         </>
       )}

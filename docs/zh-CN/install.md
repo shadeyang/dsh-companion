@@ -116,6 +116,7 @@ codesign -d -r- "run/build.noindex/mac-arm64/DSH Companion.app"
 - 首次设置会生成一张约十年有效的自签名证书 `DSH Companion Local Code Signing`。脚本将私钥以不可导出的方式导入当前登录钥匙串，删除临时文件，向当前用户申请仅用于代码签名的信任。macOS 可能要求确认信任或允许系统签名工具使用私钥。只在本人发起设置或构建时确认。这项信任适用于该证书签署的代码，请保护好开发账户。
 - 后续构建会核对钥匙串与 `~/Library/Application Support/DSH Companion/Signing/local-signing.cer` 中的公开证书。主程序、辅助进程、框架和语音组件由内向外签名。最后一条命令应显示应用标识与固定证书的要求。证书失效、配置不完整或签名不匹配会中止构建。信任请求中断时可重新运行设置命令，复用已生成的证书。
 - 更换签名身份后，系统可能再次询问是否允许访问 `DSH Companion Safe Storage`。如确认来自自己的构建，可在系统对话框选择「始终允许」。[Electron 钥匙串访问](https://www.electronjs.org/docs/latest/api/safe-storage)仍由 macOS 控制。自签名不能保证所有版本都免提示。不要删除声纹加密密钥。
+- 固定本机签名的版本首次识别时需读取原声纹，可能提示授权。随后用独立的钥匙串密钥（`DSH Companion Voice Cache`）加密识别缓存，后续重装可复用。编辑或删除声纹会清除缓存。辅助程序、签名或声纹档案变化时，可能需要重新授权。若要手动清除缓存，请退出应用后删除 `~/.dsh-companion/speakers.cache`，保留原档案及钥匙串密钥。
 - 需要撤销时，在「钥匙串访问」的「登录」钥匙串中找到上述证书，将「信任」中的代码签名恢复为系统默认值。保留私钥和公开证书可供重新启用。换电脑时重新生成本机身份。不要提交证书、私钥、钥匙串或本机配置。
 - [自签名](https://support.apple.com/zh-cn/guide/keychain-access/kyca8916/mac)仅适用于本地开发。公开发布预编译 App 时，应使用自己的 Developer ID Application 证书并进行 Apple 公证。请勿要求下载者信任个人证书或关闭系统保护。
 

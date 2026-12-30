@@ -353,6 +353,7 @@ test('old exhausted attempts no longer block, failures back off across restarts 
   now += 15 * 60000
   await live(s, peer, now)
   assert.equal(s.state.retryAt - now, 45 * 60000)
+  assert.equal(s.summary(peer).calls, 3)
   assert.equal(sent.length, 0)
   assert.equal(s.summary(peer, now).count, 0)
   now += 45 * 60000
@@ -469,4 +470,185 @@ test('silence request, delayed response, away and return adjust timing without l
     await s.tick([peer], now + i * 1000)
   }
   assert.equal(sent.length, 2)
+})
+
+const observe = (s, peer, now, settings = {}, seconds = 30) => {
+  for (let i = seconds; i >= 0; i -= 5)
+    s.presence(peer, { ...opt, activity: 'unknown', ...settings }, now - i * 1000)
+  return s.tick([peer], now)
+}
+
+test('local pauses expire at midnight or after two hours, independently of owner preferences', async (t) => {
+  const { root, peer } = fixture(t)
+  let now = +new Date(2026, 11, 30, 18),
+    requests = 0
+  const create = () =>
+    new Schedule(
+      root,
+      new Initiative(root, async () => {
+        requests++
+        return 'SILENT'
+      }),
+      () => now,
+    )
+  let s = create()
+  assert.equal(s.touch(peer, '朋友说“今天不要打扰我”是什么意思？'), undefined)
+  assert.match(s.touch(peer, '请今天不要打扰我。'), /明天00:00/)
+  const midnight = +new Date(2026, 11, 31)
+  assert.equal(s.state.pauseUntil, midnight)
+  assert.match(s.touch(peer, '以后工作时少打扰'), /开启/)
+  assert.match(s.touch(peer, '下午三点提醒我喝水'), /没有创建提醒/)
+  assert.match(s.touch(peer, '提醒我明天15:00去开会'), /没有创建提醒/)
+  s = create()
+  now = midnight - 1000
+  await observe(s, peer, now)
+  assert.match(s.status, /00:00/)
+  now = midnight
+  await live(s, peer, now)
+  assert.equal(s.summary(peer).pause, undefined)
+  assert.match(s.status, /工作时少打扰/)
+  s.touch(peer, '我在忙')
+  assert.equal(s.state.pauseUntil, now + 7200000)
+  peer.dialogue.record.uid = guestUid(root, 'unknown')
+  assert.equal(s.touch(peer, '恢复问候'), undefined)
+  assert.equal(s.touch(peer, '取消工作时少打扰'), undefined)
+  assert.ok(s.summary(peer).pause)
+  peer.dialogue.record.uid = 'session-a'
+  s.touch(peer, '恢复问候')
+  assert.equal(s.summary(peer).focus, true)
+  assert.equal(s.summary(peer).pause, undefined)
+  assert.equal(requests, 0)
+  s.touch(peer, '取消工作时少打扰')
+  await live(s, peer, now)
+  assert.equal(requests, 1)
+})
+
+test('fullscreen, sustained input, away, locked, night and busy peers block before generation', async (t) => {
+  const { root, peer } = fixture(t)
+  let now = +new Date(2026, 11, 30, 23),
+    calls = 0
+  const s = new Schedule(
+    root,
+    new Initiative(root, async () => {
+      calls++
+      return 'SILENT'
+    }),
+    () => now,
+  )
+  for (const [settings, reason] of [
+    [{ activity: 'fullscreen' }, /全屏/],
+    [{ activity: 'active' }, /持续操作/],
+    [{ activity: 'away' }, /回来/],
+    [{ activity: 'locked' }, /锁定/],
+    [{ quietStart: 22, quietEnd: 8 }, /免打扰/],
+  ]) {
+    now += 60000
+    await observe(s, peer, now, settings, 50)
+    assert.match(s.status, reason)
+  }
+  peer.busy = true
+  await observe(s, peer, now)
+  assert.match(s.status, /对话/)
+  assert.equal(calls, 0)
+  assert.equal(s.summary(peer).calls, 0)
+  peer.busy = false
+  await Promise.all([s.tick([peer]), s.tick([peer])])
+  assert.equal(calls, 1)
+})
+
+test('rejected drafts cannot spend beyond budget, with restart and midnight reset', async (t) => {
+  const { root, peer } = fixture(t)
+  let now = +new Date(2026, 11, 31, 23, 59),
+    calls = 0,
+    receipt
+  const initiative = new Initiative(root, async () =>
+    ++calls === 1 ? '好的，我看到你了。' : '这片叶子像小船。',
+  )
+  const options = { dailyCallLimit: 1 }
+  let s = new Schedule(root, initiative, () => now)
+  await observe(s, peer, now, options)
+  assert.match(s.status, /调用预算/)
+  s = new Schedule(root, initiative, () => now)
+  await observe(s, peer, now, options)
+  assert.equal(calls, 1)
+  assert.equal(s.summary(peer).calls, 1)
+  assert.equal(s.summary(peer).count, 0)
+  now += 86400000
+  assert.equal(s.summary(peer).calls, 0)
+  peer.turn = ({ acknowledge }) => {
+    peer.ackTimer = true
+    receipt = acknowledge
+  }
+  await observe(s, peer, now, options)
+  assert.equal(calls, 2)
+  assert.equal(s.summary(peer).count, 0)
+  now += 61000
+  receipt('displayed')
+  receipt('played')
+  assert.equal(s.summary(peer).calls, 0)
+  assert.equal(s.summary(peer).count, 1)
+})
+
+test('repeated early stops shorten greetings temporarily, explicit settings win', async (t) => {
+  const { root, peer } = fixture(t)
+  let now = +new Date(2026, 11, 29, 10)
+  const prompts = []
+  const s = new Schedule(
+    root,
+    new Initiative(root, async (_, data) => {
+      prompts.push(data.对话节奏)
+      return '叶尖挂了一颗水珠。'
+    }),
+    () => now,
+  )
+  peer.turn = ({ acknowledge }) => acknowledge('stopped')
+  await observe(s, peer, now)
+  assert.equal(s.summary(peer).brief, false)
+  now += 16 * 60000
+  await observe(s, peer, now)
+  assert.equal(s.summary(peer).brief, true)
+  now += 16 * 60000
+  await observe(s, peer, now)
+  assert.match(s.status, /放慢/)
+  now += 6 * 60000
+  await observe(s, peer, now, {}, 360)
+  assert.match(prompts.at(-1), /30字/)
+  now += 16 * 60000
+  await observe(s, peer, now, { adaptive: false })
+  assert.doesNotMatch(prompts.at(-1), /30字/)
+  assert.equal(prompts.length, 4)
+  assert.equal(s.summary(peer).count, 0)
+})
+
+test('missed responses count once per delivery and two timely responses restore normal cadence', async (t) => {
+  const { root, peer } = fixture(t)
+  let now = +new Date(2026, 11, 29, 10)
+  const day = 86400000
+  const s = new Schedule(
+    root,
+    {
+      compose: async () => ({ text: '树枝冒出嫩芽了。', raw: '树枝冒出嫩芽了。' }),
+    },
+    () => now,
+  )
+  const daily = { daily: true, dailyTime: '10:00' }
+  for (let n = 1; n <= 2; n++) {
+    await observe(s, peer, now, daily)
+    now += 11 * 60000
+    await observe(s, peer, now, daily)
+    await s.tick([peer])
+    assert.equal(s.state.streak, n)
+    assert.match(s.status, /等你回应|间隔/)
+    now += day - 11 * 60000
+  }
+  assert.equal(s.summary(peer).brief, true)
+  await observe(s, peer, now, daily)
+  s.touch(peer, '你好')
+  assert.equal(s.summary(peer).brief, true)
+  now += 31 * 60000
+  await observe(s, peer, now, {}, 360)
+  s.touch(peer, '嗯')
+  assert.equal(s.state.streak, 2)
+  assert.equal(s.state.feedback, 'reply')
+  assert.equal(s.state.briefUntil, 0)
 })

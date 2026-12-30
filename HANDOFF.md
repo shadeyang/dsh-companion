@@ -4,6 +4,18 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
+## 3.9.1 记录（2026-12-30）
+
+本次推送包含 v3.9.0 和 v3.9.1，应用版本为 3.9.1。详见[更新记录](CHANGELOG.md)和[验收记录](docs/zh-CN/roadmap.md#evidence)。推送到 main 后由 [Release 工作流](https://github.com/shadeyang/dsh-companion/actions/workflows/release.yml)自动构建，发布结果以工作流为准。
+
+- 桌宠从气泡打开对话框顶栏，窗口保留右下角面板。历史支持 Markdown。固定签名的本机构建可复用加密声纹缓存，自动构建的临时签名包仍沿用原授权流程。
+- 已备份、安装并核对 DSH 连接、配置、历史和声纹档案。289 项自动测试、47 项 Serena 桌面检查、类型与源码检查通过。使用隔离钥匙串项和模拟声纹验证了跨构建识别。
+- 后续实测真实模型任务、中断、字幕显隐和历史排版。首次使用语音时可能需要授权，下一次使用相同辅助程序重装后复核提示。下一候选项为 [v3.9.2 记忆管理](docs/zh-CN/roadmap.md#v392)。
+
+## 3.9.0 记录（2026-12-29）
+
+[主动陪伴进化](docs/zh-CN/roadmap.md#v390)已实现本地避让、临时暂停与工作偏好、反馈调节、调用与送达分开限额、问候记录说明，并修复任务中换装导致会话中断的问题。已备份 v3.8.9 并签名安装，重启状态正常。282 项自动测试、两套语音各 44 项隔离桌面检查、类型与源码检查通过，详见[验收记录](docs/zh-CN/roadmap.md#evidence)。定时服务待确认，当前明确提示未创建。随 v3.9.1 一并交付，待实际使用中复核问候和换装。
+
 ## 3.8.9 记录（2026-12-29）
 
 [历史会话增强](docs/zh-CN/roadmap.md#v389)已实现增量刷新、分页与跨页搜索、分范围复制和整段 Markdown 导出。DSH 下一轮会重新路由说话人，保留只读入口。「主动问候」筛选已接入近期送达记录，缺少正文时只显示时间。复制改由主进程写入，系统剪贴板读回验证通过。分区点击的临时表情已改为渐退，待机接手时跳过多余的自动眨眼帧。274 项自动测试、42 项隔离桌面检查、类型与源码检查通过，性能与动作实测见[验收记录](docs/zh-CN/roadmap.md#evidence)。已分别备份 v3.8.8 和修复前的 v3.8.9，重新签名安装，服务与配置核对正常。

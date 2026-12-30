@@ -14,7 +14,18 @@ const modes: Record<string, string> = {
   'danger-full-access': 'Full Access',
 };
 const roles: Record<string, string> = { owner: '本人', member: '已登记成员', visitor: '访客' };
-type Greetings = { status: string; count: number; limit: number; log: string[] };
+type Greetings = {
+  status: string;
+  count: number;
+  limit: number;
+  calls?: number;
+  budget?: number;
+  pause?: string;
+  retry?: string;
+  focus?: boolean;
+  brief?: boolean;
+  log: string[];
+};
 type Access = {
   id?: string;
   role: string;
@@ -345,6 +356,13 @@ export class Management {
       label: `问候记录 · 今日 ${state.count}/${state.limit}`,
       submenu: [
         { label: state.status, enabled: false },
+        ...[
+          state.budget && `今日模型调用 ${state.calls}/${state.budget} · 已送达 ${state.count}/${state.limit}`,
+          state.pause && `暂停至 ${state.pause} · 可说“恢复问候”`,
+          state.retry && `最早于 ${state.retry} 再判断`,
+          state.focus && '工作时少打扰已开启',
+          state.brief && '暂时缩短问候',
+        ].flatMap((label) => label ? [{ label, enabled: false }] : []),
         { type: 'separator' },
         ...(state.log.length ? state.log : ['暂无记录']).map((label) => ({ label, enabled: false })),
       ],

@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+out="$1"
+cp portable/{history.html,history-preload.cjs} "$out/"
+NODE_PATH="$PWD/desktop/node_modules" desktop/node_modules/.bin/esbuild portable/history-markdown.js \
+  --bundle --platform=browser --minify --outfile="$out/history-markdown.js"

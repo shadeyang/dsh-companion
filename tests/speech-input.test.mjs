@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { EventEmitter } from 'node:events'
 import { createRequire } from 'node:module'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, writeFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Soul } from '../plugin/soul.mjs'
 import { Peer } from '../plugin/peer.mjs'
+import { Schedule } from '../plugin/schedule.mjs'
 import {
   checkClip,
   transcription,
@@ -259,6 +261,16 @@ test('automatic greeting delivery uses only its own playback acknowledgement', a
   })
   peer.stop()
   assert.deepEqual(outcomes, ['played', 'interrupted'])
+  await peer.turn({
+    text: '下午好。',
+    push: true,
+    proactive: true,
+    acknowledge: (x) => outcomes.push(x),
+  })
+  const stop = { type: 'stop-reading', stream_id: peer.turnId }
+  peer.receive(stop)
+  peer.receive(stop)
+  assert.deepEqual(outcomes, ['played', 'interrupted', 'stopped'])
 })
 
 test('text-only delivery needs a matching display receipt and resets to voice next turn', async (t) => {
@@ -335,12 +347,122 @@ test('stopping a pending preview prevents late clips and fallback synthesis', as
   const resume = Promise.withResolvers()
   peer.natural = { stream: () => resume.promise }
   let fallback = false
-  peer.media = { request() { fallback = true } }
+  peer.media = {
+    request() {
+      fallback = true
+    },
+  }
   const pending = peer.receive({ type: 'voice-preview', request_id: 'cancel' })
   assert.ok(peer.preview)
   peer.receive({ type: 'stop-preview' })
   resume.resolve(false)
   await pending
   assert.equal(fallback, false)
-  assert.equal(sent.some((x) => x.type === 'voice-preview'), false)
+  assert.equal(
+    sent.some((x) => x.type === 'voice-preview'),
+    false,
+  )
+})
+
+test('local greeting instructions use the regular caption stream without calling DSH', async (t) => {
+  const { peer, sent } = await playing(t)
+  peer.schedule = new Schedule(peer.root)
+  peer.receive({ type: 'reading-mode', text_only: true })
+  let requests = 0
+  peer.dialogue.request = async () => {
+    requests++
+  }
+  peer.dialogue.inputId = 'previous-id'
+  for (const [text, expected] of [
+    ['今天不要打扰我', /明天00:00/],
+    ['下午三点提醒我', /没有创建提醒/],
+  ]) {
+    sent.length = 0
+    await peer.turn({ text })
+    assert.equal(requests, 0)
+    assert.equal(peer.dialogue.inputId, null)
+    assert.match(JSON.stringify(sent.filter((m) => m.type === 'reply-text')), expected)
+    peer.receive({ type: 'frontend-text-displayed', stream_id: peer.turnId })
+  }
+})
+
+for (const imported of [false, true]) {
+  test(`changing appearance preserves a running turn, speaker and greetings (soul=${imported})`, async (t) => {
+    const { peer, sent } = await playing(t)
+    const finish = () =>
+      peer.receive({ type: 'frontend-playback-complete', stream_id: peer.turnId })
+    finish()
+    peer.soul = new Soul(peer.root)
+    if (imported) {
+      mkdirSync(peer.soul.folder, { recursive: true })
+      writeFileSync(peer.soul.seed, JSON.stringify({ version: 1, persona: '原始分身', cards: [] }))
+    }
+    peer.character.filename = 'Mao.yaml'
+    peer.assets.characters.push({ ...peer.character, name: 'B', filename: 'B.yaml', model: {} })
+    peer.schedule = new Schedule(peer.root)
+    peer.schedule.touch(peer, '以后工作时少打扰')
+    const { uid } = peer.dialogue.record
+    const started = Promise.withResolvers()
+    const answer = Promise.withResolvers()
+    let calls = 0
+    peer.dialogue.request = async (_, signal) => {
+      calls++
+      started.resolve(signal)
+      return answer.promise
+    }
+    const job = peer.turn({ text: '继续当前任务' })
+    const signal = await started.promise
+    peer.receive({ type: 'switch-config', file: 'B.yaml' })
+    assert.equal(signal.aborted, false)
+    answer.resolve('当前任务已完成。')
+    await job
+    assert.equal(peer.character.name, 'Mao')
+    finish()
+    assert.equal(peer.character.name, 'B')
+    peer.receive({ type: 'switch-config', file: 'Mao.yaml' })
+    assert.equal(peer.character.name, 'Mao')
+    assert.equal(peer.dialogue.record.uid, uid)
+    assert.equal(calls, 1)
+    assert.match(JSON.stringify(peer.dialogue.record.messages), /当前任务已完成/)
+    assert.equal(peer.schedule.state.focus, true)
+    assert.equal(peer.soul.enabled(), imported)
+    if (imported) assert.equal(peer.soul.state().seed.persona, '原始分身')
+    assert.equal(sent.filter((m) => m.type === 'config-switched').length, 2)
+    await peer.switchSpeaker('unknown', false)
+    assert.notEqual(peer.dialogue.record.uid, uid)
+    await peer.switchSpeaker('owner', false)
+    assert.equal(peer.dialogue.record.uid, uid)
+  })
+}
+
+test('task events are scoped, sanitized and complete only with a visible answer', async (t) => {
+  const { peer, sent } = await playing(t)
+  peer.dialogue.request = async (_, signal, feed, selection, name, options) => {
+    const tool = { count: 1, pending: 1, category: 'private-name', arguments: 'secret' }
+    options.onProgress('tool', tool)
+    options.onProgress('tool', tool)
+    options.onProgress('done', tool)
+    options.onProgress('model', { ...tool, pending: 0, errors: 1 })
+    return '请核对。'
+  }
+  await peer.turn({ text: '检查' })
+  const frames = sent.filter((m) => m.type === 'task-progress')
+  assert.deepEqual(frames.map((m) => m.stage), ['start', 'tool', 'model', 'done'])
+  assert.ok(frames.every((m) => m.stream_id === peer.turnId))
+  assert.equal(frames[1].category, 'other')
+  assert.equal(frames[2].errors, 1)
+  assert.doesNotMatch(JSON.stringify(frames), /private|secret/)
+  for (const [error, outcome] of [['', 'unknown'], ['INCOMPLETE_STREAM', 'unknown'],
+    ['TOOL_IDLE', 'unknown'], ['ECONNRESET', 'disconnected'], ['TURN_ABORTED', 'interrupted'],
+    ['TURN_FAILED', 'failed']]) {
+    peer.stop()
+    sent.length = 0
+    peer.dialogue.request = async () => {
+      if (error) throw new Error(error)
+      return '  '
+    }
+    await peer.turn({ text: '检查' })
+    assert.equal(sent.find((m) => m.type === 'stream-reset')?.reason, outcome, error)
+    assert.ok(!sent.some((m) => m.stage === 'done'))
+  }
 })

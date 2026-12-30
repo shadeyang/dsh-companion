@@ -1,4 +1,7 @@
 .pet-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 16px);
   width: 100%;
   min-width: 0;
   overflow: hidden;
@@ -60,7 +63,12 @@
 .pet-dialog [data-companion-reply] > * + * {
   margin-top: 6px;
 }
+.pet-transcript {
+  min-height: 0;
+  overflow-y: auto;
+}
 .pet-controls {
+  flex: none;
   background: rgba(0, 0, 0, 0.48);
   padding: 6px 10px 10px;
 }

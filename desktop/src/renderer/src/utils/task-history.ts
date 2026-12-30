@@ -1,0 +1,162 @@
+// Keep only public operation categories and timings in this renderer, scoped to one conversation.
+const activities = new Map([
+  ['system', '查询系统状态'],
+  ['read', '读取文件'],
+  ['write', '更新文件'],
+  ['computer', '操作电脑'],
+  ['command', '执行命令'],
+]);
+type Outcome = 'completed' | 'failed' | 'interrupted' | 'disconnected' | 'unknown' | 'tool-error';
+type Frame = {
+  stage?: string;
+  history_uid?: string;
+  count?: number;
+  category?: string;
+  pending?: number;
+  errors?: number;
+};
+export type Task = {
+  id: string;
+  started: number;
+  last: number;
+  ended?: number;
+  outcome?: Outcome;
+  cancelling: boolean;
+  stage: 'model' | 'tool' | 'approval';
+  count: number;
+  pending: number;
+  errors: number;
+  operations: string[];
+};
+
+const outcomes: Record<Outcome, string> = {
+  completed: '回复已完成',
+  'tool-error': '工具报错',
+  failed: '任务失败',
+  interrupted: '本轮已中断',
+  disconnected: '连接断开',
+  unknown: '结果未知',
+};
+
+export function taskLabel(task: Task) {
+  if (task.outcome) return outcomes[task.outcome];
+  if (task.cancelling) return '已请求取消';
+  if (task.stage === 'approval') return '等待授权';
+  if (task.stage === 'tool' && task.pending === 1 && task.count === 1)
+    return task.operations[0] ?? '执行中';
+  return '执行中';
+}
+
+function numberOr(value: number | undefined, fallback: number) {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+export class TaskHistory {
+  private uid?: string;
+  private tasks: Task[] = [];
+  private listeners = new Set<() => void>();
+  snapshot = () => this.tasks;
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+
+  active() {
+    const latest = this.tasks[0];
+    return latest?.outcome ? undefined : latest;
+  }
+
+  private publish(tasks: Task[]) {
+    this.tasks = tasks;
+    this.listeners.forEach((fn) => fn());
+  }
+
+  scope(uid?: string) {
+    if (!uid || this.uid === uid) return;
+    this.uid = uid;
+    this.publish([]);
+  }
+
+  progress(id: string, frame: Frame, now = Date.now()) {
+    const { stage } = frame;
+    if (stage === 'start') {
+      if (this.tasks.some((task) => task.id === id)) return;
+      this.scope(frame.history_uid);
+      this.finish(this.active()?.id, 'unknown', now);
+      this.publish([
+        {
+          id,
+          started: now,
+          last: now,
+          stage: 'model',
+          cancelling: false,
+          count: 0,
+          pending: 0,
+          errors: 0,
+          operations: [],
+        },
+        ...this.tasks.slice(0, 7),
+      ]);
+      return;
+    }
+
+    const task = this.active();
+    if (!task || task.id !== id) return;
+    if (stage === 'done') {
+      const result =
+        task.pending || task.stage === 'approval'
+          ? 'unknown'
+          : task.errors
+            ? 'tool-error'
+            : 'completed';
+      this.finish(id, result, now);
+      return;
+    }
+    if (stage !== 'model' && stage !== 'tool' && stage !== 'approval') return;
+    const count = numberOr(frame.count, task.count);
+    const pending = numberOr(frame.pending, task.pending);
+    const errors = numberOr(frame.errors, task.errors);
+    if (count < task.count || errors < task.errors) return;
+    if (
+      count === task.count &&
+      pending === task.pending &&
+      errors === task.errors &&
+      stage === task.stage
+    )
+      return;
+    const operations =
+      count > task.count
+        ? [...task.operations.slice(-11), activities.get(frame.category ?? '') ?? '调用工具']
+        : task.operations;
+    this.publish([
+      { ...task, last: now, stage, count, pending, errors, operations },
+      ...this.tasks.slice(1),
+    ]);
+  }
+
+  requestCancel(id?: string) {
+    const task = this.active();
+    if (task && task.id === id && !task.cancelling)
+      this.publish([{ ...task, cancelling: true }, ...this.tasks.slice(1)]);
+  }
+
+  finish(id: string | undefined, outcome: Outcome, now = Date.now()) {
+    const task = this.active();
+    if (!task || task.id !== id) return;
+    this.publish([{ ...task, outcome, ended: now }, ...this.tasks.slice(1)]);
+  }
+
+  reset(id?: string, reason?: string) {
+    if (!reason) return; // A speech retry also resets the stream, without ending the turn.
+    this.finish(
+      id,
+      reason === 'failed' || reason === 'interrupted' || reason === 'disconnected'
+        ? reason
+        : 'unknown',
+    );
+  }
+}
+
+export const taskHistory = new TaskHistory();

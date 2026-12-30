@@ -195,6 +195,17 @@ test('tray opens the history browser without changing mode and keeps settings gr
     '问候记录 · 等待服务',
     '设置天气城市…',
   ])
+  settings.greetings = {
+    count: 1, limit: 3, calls: 6, budget: 6, status: '今日调用预算已用完', log: [],
+    pause: '明天 00:00', retry: '16:30', focus: true,
+  }
+  assert.deepEqual(labels(settings.greetingItem().submenu).slice(0, 5), [
+    '今日调用预算已用完',
+    '今日模型调用 6/6 · 已送达 1/3',
+    '暂停至 明天 00:00 · 可说“恢复问候”',
+    '最早于 16:30 再判断',
+    '工作时少打扰已开启',
+  ])
   assert.equal(playback[1].enabled, true)
   playback[1].click()
   group(playback, '朗读音量')[1].click()

@@ -1,4 +1,5 @@
 'use client';
+import { taskHistory, taskLabel, type Task } from '@/utils/task-history';
 
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Box, Flex, Text, Spinner } from '@chakra-ui/react';
@@ -46,15 +47,6 @@ const popOut = keyframes`
   }
 `;
 
-type Task = {
-  id: string;
-  started: number;
-  last: number;
-  stage: string;
-  count: number;
-  category: string;
-  pending: number;
-};
 type Notice = {
   id: number;
   type: BubbleToastType;
@@ -77,10 +69,9 @@ function publish() {
 let sequence = 0;
 let notice: Notice | null = null;
 let disconnected: Notice | null = null;
-let task: Task | null = null;
 
 // 原提示优先。提示显示期间仍接收任务进度，恢复时只显示尚未结束的最新状态。
-const current = () => notice ?? disconnected ?? task;
+const current = () => notice ?? disconnected;
 
 export function showBubbleToast(
   title: string,
@@ -118,41 +109,6 @@ export function voiceHint(text: string) {
   showBubbleToast(text, 'info', 2200);
 }
 
-export function taskProgress(
-  id?: string,
-  frame?: {
-    stage?: string;
-    count?: number;
-    category?: string;
-    pending?: number;
-  },
-) {
-  if (!id || !frame || frame.stage === 'done') {
-    if (!task || (id && task.id !== id)) return;
-    task = null;
-  } else {
-    const now = Date.now();
-    task = {
-      id,
-      started: task?.id === id ? task.started : now,
-      last: now,
-      stage: frame.stage || 'model',
-      count: frame.count || 0,
-      category: frame.category || 'other',
-      pending: frame.pending || 0,
-    };
-  }
-  publish();
-}
-const activities: Record<string, string> = {
-  system: '查询系统状态',
-  read: '读取文件',
-  write: '更新文件',
-  computer: '操作电脑',
-  command: '执行命令',
-  other: '调用工具',
-};
-
 function clock(seconds: number) {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
@@ -169,16 +125,10 @@ function ProgressText({ item }: { item: Task }) {
       clearInterval(timer);
     };
   }, []);
-  const elapsed = Math.max(0, Math.floor((time - item.started) / 1000));
+  const elapsed = Math.max(0, Math.floor(((item.ended ?? time) - item.started) / 1000));
   const wait = Math.floor((time - item.last) / 1000);
-  const phase =
-    item.stage === 'approval'
-      ? '等待授权'
-      : item.stage === 'model'
-        ? '整理结果'
-        : activities[item.category] || activities.other;
-
-  const parallel = item.pending > 1;
+  const phase = taskLabel(item);
+  const parallel = !item.outcome && item.pending > 1;
   const status = parallel ? `同时进行 ${item.pending} 项` : `已调用 ${item.count} 次`;
   const duration =
     elapsed < 60 ? `${elapsed} 秒` : `${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒`;
@@ -188,7 +138,7 @@ function ProgressText({ item }: { item: Task }) {
     parts.push(compact ? brief : status);
   }
   parts.push(compact ? clock(elapsed) : duration);
-  if (wait >= 15) parts.push(compact ? `等待 ${clock(wait)}` : `距上次进展 ${wait} 秒`);
+  if (!item.outcome && wait >= 15) parts.push(compact ? `等待 ${clock(wait)}` : `距上次进展 ${wait} 秒`);
   return <>{parts.join(' · ')}</>;
 }
 
@@ -197,7 +147,7 @@ function BubbleToast({ item, visible }: { item: Task | Notice; visible: boolean 
   const type = progress ? 'info' : item.type;
   const config = typeConfig[type];
   const catalog = !progress ? item.catalog : undefined;
-  const interactive = !!catalog && visible;
+  const interactive = (progress || !!catalog) && visible;
   useEffect(() => {
     if (interactive) return () => window.api?.updateComponentHover?.('model-alert', false);
   }, [interactive]);
@@ -305,7 +255,11 @@ function BubbleToast({ item, visible }: { item: Task | Notice; visible: boolean 
                 {action} ▾
               </Text>
             )}
-            {interactive && <ModelSelect alert state={catalog} title={action} />}
+            {progress && (
+              <button type="button" style={{ flexShrink: 0, fontSize: 12, color: '#16675f', cursor: 'pointer' }}
+                onClick={() => window.dispatchEvent(new Event('show-task-panel'))}>查看任务</button>
+            )}
+            {catalog && interactive && <ModelSelect alert state={catalog} title={action} />}
           </Flex>
         </Box>
       </Box>
@@ -334,7 +288,27 @@ export function BubbleToastContainer(): JSX.Element | null {
   }, [catalog]);
   // Reappear after transient connection and task notices. Only a confirmed
   // available selection clears the warning. The menu remains usable as well.
-  const active = transient ?? alert;
+  const [task] = useSyncExternalStore(taskHistory.subscribe, taskHistory.snapshot);
+  const [visibleId, setVisibleId] = useState<string>();
+  useEffect(() => {
+    if (!task) return;
+    if (task.ended !== undefined) {
+      if (!task.count || task.outcome === 'interrupted') return;
+      setVisibleId(task.id);
+      const timer = setTimeout(() => setVisibleId(undefined), 3000);
+      return () => clearTimeout(timer);
+    }
+    if (task.count || task.stage !== 'model' || task.cancelling) {
+      setVisibleId(task.id);
+      return;
+    }
+    // Short ordinary replies need no extra notification.
+    const timer = setTimeout(() => setVisibleId(task.id), Math.max(0, task.started + 3000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [task]);
+  const progress = task && task.id === visibleId
+    && (!task.outcome || (task.count > 0 && task.outcome !== 'interrupted')) ? task : null;
+  const active = transient ?? progress ?? alert;
   const [last, setLast] = useState(active);
 
   // 让最后一条消息走完收起动画。任务计时和状态更新不重新触发弹出动画。

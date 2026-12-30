@@ -63,6 +63,7 @@ export interface MessageEvent {
   count?: number;
   category?: string;
   pending?: number;
+  errors?: number;
   stream_id?: string;
   input_kind?: 'voice' | 'text';
   reason?: string;

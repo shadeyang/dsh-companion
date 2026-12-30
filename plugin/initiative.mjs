@@ -125,7 +125,7 @@ export function startTopic(peer, state, recent, weather, choose = randomInt) {
       ? new GroupMemory(peer.soul.root, validEvent).ownerExcerpt(now)
       : undefined
   const current = feelings.at(-1)
-  const previous = recent.slice(-2)
+  const previous = recent.slice(-4)
   const avoid = new Set(previous.flatMap((r) => [...subjects(r.text), ...(r.subjects || [])]))
   const usedRecently = (words) => subjects(words).some((t) => avoid.has(t))
   const memorySeen = (time) => recent.some((r) => r.retry || r.time >= time)
@@ -232,7 +232,11 @@ export function startTopic(peer, state, recent, weather, choose = randomInt) {
     交流风格: styleCues(soul),
     桌宠语气: tone,
     交流范围: other ? '公共闲聊，不使用私人称呼、记忆或地点' : '只使用给出的非敏感线索',
-    对话节奏: state.slow ? '对方上次回应较晚，尽量不追问' : '自然交流，不要求回答',
+    对话节奏: state.brief
+      ? '只说一句，不超过30字，不追问'
+      : state.slow
+        ? '对方上次回应较晚，尽量不追问'
+        : '自然交流，不要求回答',
     时间: new Date(now).toLocaleString('zh-CN', {
       weekday: 'long',
       hour: '2-digit',
@@ -313,7 +317,7 @@ export class Initiative {
     this.ask = ask
     this.weather = weather
   }
-  async compose(peer, state, history, signal) {
+  async compose(peer, state, history, signal, charge = () => true) {
     peer.refreshCharacter?.()
     const other = guestSession(peer.dialogue?.record?.uid)
     const city = other ? '' : weatherCity(this.root)
@@ -329,6 +333,7 @@ export class Initiative {
       if (data.避免重复.length)
         data.避重要求 = '不要再聊避免重复列表中的任何主题，包括用不同措辞表达相同的关心。'
       signal.throwIfAborted()
+      if (!charge()) return { exhausted: true }
       const result = await this.ask('greeting', data, signal)
       signal.throwIfAborted()
       if (!other && city !== weatherCity(this.root)) return
@@ -338,7 +343,8 @@ export class Initiative {
       if (
         /SILENT/iu.test(raw) ||
         raw.length > 155 ||
-        text.length > 90 ||
+        text.length > (state.brief ? 30 : 90) ||
+        (state.brief && /[?？]/.test(text)) ||
         !suitable(text, validEvent) ||
         /上次聊到过|今天还想接着聊吗|要不要一起放松一下|[\[\]【】]|^好的[,，]|我看到你|我看见你|你正在/.test(
           text,
@@ -350,7 +356,7 @@ export class Initiative {
       if (
         !duplicate(text, recent) &&
         !recent
-          .slice(-2)
+          .slice(-4)
           .some((r) => topics.some((t) => subjects(r.text).includes(t) || r.subjects?.includes(t)))
       )
         return {

@@ -107,6 +107,7 @@ function scores(people, vector, codec) {
 // alone, and no relaxed decision if two enrolled voices are nearly tied.
 export function matchSpeaker(root, vector, codec, { voiced = 16000, recentId = null } = {}) {
   const people = roster(root)
+  if (people.length && codec.forMatch) codec = codec.forMatch(people)
   const ranked = scores(people, vector, codec)
   const [first, second] = ranked
   const unknown = { id: UNKNOWN, score: first?.score || 0 }
@@ -352,6 +353,12 @@ export function updateSpeaker(root, edit, codec) {
 function persist(root, people) {
   const path = file(root),
     temp = path + '.' + randomUUID()
+  // Never retain a cache of withdrawn voiceprints after an edit or deletion.
+  try {
+    unlinkSync(join(root, 'speakers.cache'))
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
   if (!people.length) {
     unlinkSync(path)
     return

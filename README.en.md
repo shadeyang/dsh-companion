@@ -41,8 +41,8 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 
 | Goal | How to start |
 | --- | --- |
-| Browse past conversations | Choose 查询对话历史… from the menu bar cat icon. Press ⌘F to search across pages, copy a message or matching turns, or export a full session as Markdown. Choose 主动问候 to see recent greetings. |
-| Change models and follow a task | Select a model in the chat panel for the next message. Progress and approval prompts appear beside the character. |
+| Browse past conversations | Choose 查询对话历史… from the menu bar cat icon. History renders Markdown. Press ⌘F to search across pages, copy matching turns or export the original Markdown. Choose 主动问候 to see recent greetings. |
+| Change models and follow a task | Select a model in the chat panel for the next message. Click 查看任务 in the progress bubble and expand the top bar for the last eight tasks in this conversation. In window mode, use the bottom-right panel. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |
@@ -52,7 +52,7 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Continue a group conversation | Enable 群聊记忆 · 包括访客 in the menu bar to share filtered messages, replies and events from current and older conversations with all speakers, including unidentified visitors. |
 | Set DSH permissions | Open DSH 权限 in the menu bar to inspect the session and set separate defaults for the owner, enrolled members and visitors. |
 | Identify speakers | Open 语音与主动交流 → 语音输入与声纹 → 声纹与称呼… to enroll a speaker. For typed messages, choose yourself, a named speaker, or automatic selection based on speech. |
-| Start a conversation | Enable greetings under 语音与主动交流 → 主动问候. The selected model can draw on recent conversation. Weather is optional and off by default. |
+| Start a conversation | Enable greetings under 语音与主动交流 → 主动问候. Greetings pause during tasks and full-screen use. Say 今天不要打扰我 to pause until midnight or 恢复问候 to resume sooner. |
 | Inspect learned habits | Open 分身与记忆 → 查看和管理记忆… to review habits, feelings and learning notes or schedule reviews. |
 | Move a persona | Import your own encrypted backup under 分身与记忆. A fresh installation has no personal profile. |
 

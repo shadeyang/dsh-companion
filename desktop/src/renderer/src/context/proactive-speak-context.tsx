@@ -18,6 +18,8 @@ interface ProactiveSpeakSettings {
   idleSecondsToSpeak: number;
   onIdle: boolean;
   dailyLimit: number;
+  dailyCallLimit: number;
+  adaptive: boolean;
   cooldownMinutes: number;
   allowOthers: boolean;
   daily: boolean;
@@ -36,6 +38,8 @@ const defaultSettings: ProactiveSpeakSettings = {
   idleSecondsToSpeak: 1800,
   onIdle: true,
   dailyLimit: 3,
+  dailyCallLimit: 6,
+  adaptive: true,
   cooldownMinutes: 30,
   allowOthers: false,
   daily: false,

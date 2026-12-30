@@ -60,7 +60,7 @@ export async function desktop(run, body, signal = AbortSignal.timeout(5000), onT
           if (res.statusCode !== 200 || value.error) throw new Error(value.error || 'HOST_ERROR')
           resolve(value)
         } catch (e) {
-          reject(e)
+          reject(e instanceof SyntaxError ? Error('INVALID_STREAM') : e)
         }
       },
     )

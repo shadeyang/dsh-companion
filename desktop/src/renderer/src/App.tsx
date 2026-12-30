@@ -1,3 +1,4 @@
+import { TaskPanel } from "./components/ui/task-panel";
 /* eslint-disable no-shadow */
 // import { StrictMode } from 'react';
 import { Box, Flex, ChakraProvider, defaultSystem } from "@chakra-ui/react";
@@ -142,6 +143,7 @@ function AppContent(): JSX.Element {
       {mode === "window" && (
         <>
           {isElectron && <TitleBar />}
+          <TaskPanel />
           {/* Apply styles by spreading */}
           <Flex {...layoutStyles.appContainer}>
             <Box

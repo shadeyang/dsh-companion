@@ -43,7 +43,7 @@ for (const path of paths) {
   )
     failures.push(path)
   else if (
-    /(^|\/)(?:run|backups|out|dist|verification|release|node_modules|\.env[^/]*|\.dsh[^/]*|\.credentials[^/]*|credentials\.json|speakers\.json|seed\.json|live2dcubismcore\.[^/]*)($|\/)|\.(?:onnx|dylib|moc3|zip|dshsoul|pem|p12|key|p8|pfx|der|cer|cert|crt|csr|keychain|keychain-db|wav|pcm|mp3|mp4|log|bin|tsbuildinfo|map)$/i.test(
+    /(^|\/)(?:run|backups|out|dist|verification|release|node_modules|\.env[^/]*|\.dsh[^/]*|\.credentials[^/]*|credentials\.json|speakers\.(?:json|cache[^/]*)|seed\.json|live2dcubismcore\.[^/]*)($|\/)|\.(?:onnx|dylib|moc3|zip|dshsoul|pem|p12|key|p8|pfx|der|cer|cert|crt|csr|keychain|keychain-db|wav|pcm|mp3|mp4|log|bin|tsbuildinfo|map)$/i.test(
       path,
     )
   )

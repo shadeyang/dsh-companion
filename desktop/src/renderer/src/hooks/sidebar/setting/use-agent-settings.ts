@@ -52,6 +52,7 @@ export function useAgentSettings({ onSave, onCancel }: UseAgentSettingsProps = {
         86400,
         Math.max(30, Math.round(tempSettings.idleSecondsToSpeak) || 1800),
       ),
+      dailyCallLimit: Math.min(24, Math.max(1, Math.round(tempSettings.dailyCallLimit) || 6)),
       dailyLimit: Math.min(8, Math.max(1, Math.round(tempSettings.dailyLimit) || 3)),
       cooldownMinutes: Math.min(240, Math.max(10, Math.round(tempSettings.cooldownMinutes) || 30)),
       dailyTime: tempSettings.dailyTime || '09:00',

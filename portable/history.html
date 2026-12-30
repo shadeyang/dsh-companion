@@ -3,7 +3,7 @@
   <meta charset="utf-8" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'"
   />
   <title>对话历史</title>
   <style>
@@ -245,11 +245,33 @@
     .content {
       line-height: 1.7;
       font-size: var(--reading);
-      white-space: pre-wrap;
       overflow-wrap: anywhere;
       margin-bottom: 12px;
       user-select: text;
+      overflow-x: auto;
+      white-space: normal;
     }
+    .content :is(p, pre, blockquote, ul, ol, table, h1, h2, h3, h4, h5, h6) {
+      margin: 0.5em 0;
+    }
+    .content :is(p, li, pre, code, h1, h2, h3, h4, h5, h6) {
+      white-space: pre-wrap;
+    }
+    .content > :first-child { margin-top: 0; }
+    .content > :last-child { margin-bottom: 0; }
+    .content :is(h1, h2, h3, h4, h5, h6) { font-size: 1.06em; line-height: 1.45; }
+    .content h1 { font-size: 1.35em; }
+    .content h2 { font-size: 1.2em; }
+    .content :is(ul, ol) { padding-left: 1.6em; }
+    .content blockquote { padding-left: 0.8em; border-left: 3px solid var(--line); color: var(--sub); }
+    .content :is(pre, code) { background: var(--bar); border-radius: 5px; }
+    .content pre { padding: 0.75em; }
+    .content code { font: 0.94em/1.55 ui-monospace, monospace; padding: 0.12em 0.3em; }
+    .content pre code { padding: 0; }
+    .content .md-link { color: var(--blue); text-decoration: underline; }
+    .content table { border-collapse: collapse; }
+    .content :is(th, td) { padding: 0.25em 0.6em; border: 1px solid var(--line); text-align: left; }
+    .content th { background: var(--bar); }
     footer {
       justify-content: space-between;
       border-top: 1px solid var(--line);
@@ -556,6 +578,7 @@
       <button id="font-default" title="恢复为 13px">默认</button>
     </div>
   </footer>
+  <script src="./history-markdown.js"></script>
   <script>
     const $ = (id) => document.getElementById(id)
     const sizeKey = 'companion.history.fontSize'
@@ -618,6 +641,15 @@
       node.append(value.slice(pos))
       return node
     }
+    function markdown(value) {
+      const node = el('div', 'content')
+      try {
+        node.append(...window.historyMarkdown(value, text))
+        return node
+      } catch {
+        return text(node, value)
+      }
+    }
     function button(label, click, cls = '') {
       const b = el('button', cls, label)
       b.onclick = click
@@ -660,7 +692,7 @@
         section.append(info)
         if (content) {
           info.append(action('复制问候', () => copy('reply', 0)))
-          section.append(text(el('div', 'content'), content))
+          section.append(markdown(content))
         }
         return section
       }
@@ -685,7 +717,7 @@
               copy(reply ? 'reply' : 'input', replyIndex),
             ),
           )
-        section.append(line, text(el('div', 'content'), value || '未记录'))
+        section.append(line, markdown(value || '未记录'))
       }
       message(r.who, r.start, r.input)
       r.replies.forEach((reply, i) => message('回复', reply.at, reply.content, i))

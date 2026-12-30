@@ -6,7 +6,9 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { setImmediate as next } from 'node:timers/promises'
 import { presentation, Segments, VoiceStream } from '../plugin/voice.mjs'
-import { ask } from '../plugin/turn.mjs'
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { ask, progressTracker } from '../plugin/turn.mjs'
 import { desktop } from '../plugin/desktop-client.mjs'
 const model = { emotionMap: { neutral: 0, joy: 2, sadness: 4, surprise: 1, shy: 6, anger: 3 } }
 function parse(text, w) {
@@ -166,4 +168,67 @@ test('fragments traverse the desktop socket before final reply, truncated respon
   assert.deepEqual(await pending, { reply: '早' })
   await assert.rejects(call(), /INCOMPLETE_STREAM/)
   assert.equal(calls, 2)
+})
+
+const ts = createRequire(import.meta.url)('../desktop/node_modules/typescript')
+const tasks = {}
+Function('exports', ts.transpileModule(readFileSync('desktop/src/renderer/src/utils/task-history.ts', 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+}).outputText)(tasks)
+
+test('task panel retains only public activity, ignores heartbeats and preserves tool errors after a reply', () => {
+  const history = new tasks.TaskHistory()
+  history.progress('a', { stage: 'start', history_uid: 'session' }, 10)
+  assert.equal(tasks.taskLabel(history.active()), '执行中')
+  let now = 11
+  const event = progressTracker((stage, info) => history.progress('a', { stage, ...info }, now++))
+  event('model')
+  assert.equal(history.active().last, 10)
+  event('tool/call', { name: 'read', arguments: 'secret' })
+  event('tool/call', { name: 'private-tool' })
+  event('approval/asked', { id: 'private-id' })
+  assert.equal(tasks.taskLabel(history.active()), '等待授权')
+  event('approval/decided', { id: 'private-id' })
+  event('tool/result', { message: { isError: true, content: 'secret' } })
+  event('tool/result', { message: { isError: false } })
+  assert.deepEqual(history.active().operations, ['读取文件', '调用工具'])
+  assert.equal(history.active().errors, 1)
+  history.progress('a', { stage: 'done' }, 100)
+  history.reset('a', 'failed')
+  assert.equal(history.snapshot()[0].outcome, 'tool-error')
+  assert.equal(history.snapshot()[0].ended, 100)
+  assert.doesNotMatch(JSON.stringify(history.snapshot()), /private|secret/)
+})
+
+test('task cancellation, disconnect, retries and late frames cannot fabricate a successful result', () => {
+  const history = new tasks.TaskHistory()
+  const start = (id) => history.progress(id, { stage: 'start', history_uid: 'one' })
+  start('a')
+  history.reset('a')
+  history.requestCancel('a')
+  history.progress('a', { stage: 'tool', count: 1 })
+  assert.equal(tasks.taskLabel(history.active()), '已请求取消')
+  history.reset('a', 'interrupted')
+  start('b')
+  history.requestCancel('a')
+  history.progress('a', { stage: 'done' })
+  history.reset('a', 'failed')
+  assert.equal(tasks.taskLabel(history.active()), '执行中')
+  history.finish('b', 'disconnected')
+  history.progress('b', { stage: 'done' })
+  start('c')
+  history.progress('c', { stage: 'tool', pending: 1, count: 1 })
+  history.progress('c', { stage: 'done' })
+  start('d')
+  history.reset('d', 'failed')
+  start('e')
+  start('f')
+  history.progress('f', { stage: 'done' })
+  history.finish('f', 'unknown')
+  assert.deepEqual(history.snapshot().map((x) => x.outcome),
+    ['completed', 'unknown', 'failed', 'unknown', 'disconnected', 'interrupted'])
+  for (let i = 0; i < 20; i++) start('new-' + i)
+  assert.equal(history.snapshot().length, 8)
+  history.scope('two')
+  assert.deepEqual(history.snapshot(), [])
 })

@@ -1,6 +1,6 @@
 import { presence } from '@/utils/live2d-presence';
 import { spokenTurn } from '@/utils/spoken-turn';
-import { taskProgress } from '@/components/ui/bubble-toast';
+import { taskHistory } from '@/utils/task-history';
 import { useAiState } from '@/context/ai-state-context';
 import { useWebSocket } from '@/context/websocket-context';
 import { useChatHistory } from '@/context/chat-history-context';
@@ -22,7 +22,7 @@ export const useInterrupt = () => {
 
     presence.cancel();
     spokenTurn.interrupt();
-    taskProgress();
+    if (sendSignal) taskHistory.requestCancel(spokenTurn.snapshot()?.id);
     stopCurrentAudioAndLipSync();
 
     audioTaskQueue.clearQueue();

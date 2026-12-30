@@ -20,7 +20,20 @@ import { join } from 'node:path'
 
 const validText = (text) => typeof text === 'string' && !!text.trim() && text.length <= 4096
 
+const categories = new Set(['system', 'read', 'write', 'command', 'computer'])
+const counter = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0
+function taskOutcome(error) {
+  const code = error?.code || error?.message
+  if (code === 'TURN_ABORTED') return 'interrupted'
+  if (['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ERR_STREAM_PREMATURE_CLOSE', 'TRANSPORT'].includes(code))
+    return 'disconnected'
+  if (['TIMEOUT', 'ETIMEDOUT', 'MODEL_IDLE', 'TOOL_IDLE', 'TURN_LIMIT', 'EMPTY_ANSWER', 'INCOMPLETE_STREAM', 'INVALID_STREAM'].includes(code))
+    return 'unknown'
+  return 'failed'
+}
+
 const labels = {
+  TURN_ABORTED: '本轮已中断，已执行的操作不会撤销。',
   ACCESS_UNAVAILABLE:
     'DSH 无法确认当前身份的权限，已停止发送。请刷新状态栏权限菜单或重启 DSH 桌面端。',
   SPEAKER_UPDATE: '请重新打开 DSH 桌面端，载入声纹隔离功能后再试。',
@@ -165,7 +178,9 @@ export class Peer {
         Object.hasOwn(labels, err.message) ? err.message : err.name,
       )
       this.send('error', {
-        message: labels[err.message] || '操作失败，请查看服务日志',
+        message: labels[err.message] || (['disconnected', 'unknown'].includes(taskOutcome(err))
+          ? '未能确认结果，请先核对对话历史和实际操作。'
+          : '操作失败，请查看服务日志'),
         ...(err.message === 'MODEL_UNAVAILABLE' ? { modelUnavailable: true } : {}),
       })
     })
@@ -185,6 +200,16 @@ export class Peer {
     this.ackTimer = undefined
     this.send('control', { text: 'conversation-chain-end', stream_id: this.turnId })
     this.turnId = undefined
+    const next = this.pendingCharacter
+    this.pendingCharacter = undefined
+    if (next && this.ws.readyState === 1) this.changeCharacter(next)
+  }
+  changeCharacter(next) {
+    if (next === this.character) return
+    this.schedule?.cancel?.(this)
+    this.character = next
+    this.configure()
+    this.send('config-switched')
   }
   cancelVoice() {
     this.samples = []
@@ -305,10 +330,12 @@ export class Peer {
       case 'switch-config': {
         const next = this.assets.characters.find((c) => c.filename === m.file)
         if (!next) return this.send('error', { message: '角色不存在' })
-        this.stop()
-        this.character = next
-        this.configure()
-        return this.send('config-switched')
+        // Keep the current model through the last playback receipt. Last choice wins.
+        if (this.busy || this.ackTimer) {
+          this.pendingCharacter = next
+          return
+        }
+        return this.changeCharacter(next)
       }
       case 'voice-preview':
         return this.previewVoice(m.request_id)
@@ -317,19 +344,19 @@ export class Peer {
         return
       case 'interrupt-signal': {
         if (m.stream_id && m.stream_id !== this.turnId)
-          return this.send('interrupt-result', { text: '该任务已结束' })
+          return this.send('interrupt-result', { stream_id: m.stream_id, text: '该任务已结束' })
         const text = this.busy && !this.generated
           ? '已请求取消任务，已执行的操作不会撤销'
-          : this.turnId ? '任务已完成，已停止朗读' : '没有正在执行的任务'
+          : this.turnId ? '已收到回复，已停止朗读' : '没有正在执行的任务'
         this.stats.interrupts++
         this.stop()
-        return this.send('interrupt-result', { text })
+        return this.send('interrupt-result', { stream_id: m.stream_id, text })
       }
       case 'stop-reading':
         if (this.turnId && m.stream_id === this.turnId) {
           this.readingStopped = true
           this.voiceStream?.stopReading()
-          if (this.ackTimer) this.end('interrupted')
+          if (this.ackTimer) this.end('stopped')
         }
         return
       case 'reading-mode':
@@ -435,6 +462,7 @@ export class Peer {
       let awaiting = false
       try {
         const { text, match } = input
+        let localReply
         let target = OWNER,
           speakerInfo
         if (match) {
@@ -462,7 +490,11 @@ export class Peer {
         if (!input.push && !input.proactive) {
           await this.switchSpeaker(target, !!match, match ? undefined : text)
           signal.throwIfAborted()
-          this.schedule?.touch(this, text.trim())
+          localReply = this.schedule?.touch(this, text.trim())
+          if (localReply) {
+            this.dialogue.inputId = null
+            this.dialogue.lastUsed = null
+          }
           if (this.streaming)
             this.send('turn-input', {
               stream_id,
@@ -499,7 +531,10 @@ export class Peer {
         if (this.turnTextOnly || this.readingStopped) pipe?.stopReading()
         if (pipe) this.send('force-new-message')
         if (!input.push) deadline = watchTurn(ctl)
+        const tracked = this.streaming && !input.push && !input.proactive && localReply == null
+        if (tracked) this.send('task-progress', { stream_id, stage: 'start', history_uid: this.dialogue.record.uid })
         let toolCount = 0
+        let previous
         const progress = (stage, info) => {
           if (signal.aborted || ticket !== this.generation) return
           deadline?.progress(stage)
@@ -508,19 +543,23 @@ export class Peer {
             toolCount = info.count
             pipe?.flushStep()
           }
-          if (this.streaming && (info?.count || stage === 'approval' || stage === 'tool')) {
-            this.send('task-progress', {
-              stream_id,
-              stage,
-              count: info?.count || 0,
-              pending: info?.pending || 0,
-              category: info?.category || 'other',
-            })
+          if (!tracked || !['model', 'tool', 'approval'].includes(stage)) return
+          const frame = {
+            stage,
+            count: counter(info?.count),
+            pending: counter(info?.pending),
+            errors: counter(info?.errors),
+            category: categories.has(info?.category) ? info.category : 'other',
           }
+          // Keep watchdog heartbeats private. Only changed public state is progress.
+          if (previous && Object.keys(frame).every((key) => previous[key] === frame[key])) return
+          previous = frame
+          this.send('task-progress', { stream_id, ...frame })
         }
         const answer = input.push
           ? text
-          : await this.dialogue.request(
+          : localReply ??
+            await this.dialogue.request(
               text.trim(),
               signal,
               pipe?.feed.bind(pipe),
@@ -537,8 +576,7 @@ export class Peer {
             )
         deadline?.stop()
         signal.throwIfAborted()
-        this.generated = true
-        if (this.streaming) this.send('task-progress', { stream_id, stage: 'done' })
+        if (typeof answer !== 'string' || !answer.trim()) throw new Error('EMPTY_ANSWER')
         const reply = presentation(answer, model)
         if (!reply.text) throw new Error('EMPTY_ANSWER')
         if (!input.push) {
@@ -550,6 +588,8 @@ export class Peer {
           })
           this.send('history-saved', { history_uid: this.dialogue.record.uid })
         } else this.stats.pushes++
+        this.generated = true
+        if (tracked) this.send('task-progress', { stream_id, stage: 'done' })
         let duration
         if (pipe) {
           duration = await pipe.finish(answer)
@@ -583,7 +623,7 @@ export class Peer {
       } catch (err) {
         if (ticket === this.generation) {
           if (!signal.aborted) ctl.abort(err)
-          if (this.streaming) this.send('stream-reset', { stream_id, reason: 'failed' })
+          if (this.streaming) this.send('stream-reset', { stream_id, reason: taskOutcome(signal.reason || err) })
           throw signal.reason || err
         }
       } finally {
@@ -592,7 +632,7 @@ export class Peer {
         this.voiceStream = undefined
         this.playback = undefined
         this.busy = false
-        if (!awaiting && ticket === this.generation) this.end(this.readingStopped ? 'interrupted' : 'unconfirmed')
+        if (!awaiting && ticket === this.generation) this.end(this.readingStopped ? 'stopped' : 'unconfirmed')
       }
     })
   }

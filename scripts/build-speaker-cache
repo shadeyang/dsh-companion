@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+identity="$1"
+dest="$2"
+[[ "$identity" =~ ^[A-F0-9]{40}$ ]] || exit 1
+# Pin the parent at build time. Do not accept a caller-supplied requirement.
+sed "s/@IDENTITY@/$identity/g" media/speaker-cache.swift | \
+  /usr/bin/swiftc -target arm64-apple-macosx12.0 -O -module-name VoiceCache - -o "$dest"
+/usr/bin/codesign --force --options runtime --sign "$identity" --timestamp=none "$dest"
+/usr/bin/codesign --verify --strict -R="certificate leaf = H\"$identity\"" "$dest"
