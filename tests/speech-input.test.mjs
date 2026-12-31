@@ -376,7 +376,7 @@ test('local greeting instructions use the regular caption stream without calling
   peer.dialogue.inputId = 'previous-id'
   for (const [text, expected] of [
     ['今天不要打扰我', /明天00:00/],
-    ['下午三点提醒我', /没有创建提醒/],
+    ['下午三点提醒我', /选择列表并确认后/],
   ]) {
     sent.length = 0
     await peer.turn({ text })

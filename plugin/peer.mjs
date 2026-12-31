@@ -1,3 +1,4 @@
+import { appointment, followups } from './appointments.mjs'
 import { admitTask, recentTasks } from './task-journal.mjs'
 import { clearApprovals } from './approval-bridge.mjs'
 import { checkClip, transcription, uncertainVoice, unclearHint } from './speech-input.mjs'
@@ -57,6 +58,10 @@ const labels = {
   ARCHIVED: '该会话在 DSH 已归档，请先取消归档',
   POLICY_UNAVAILABLE: '工具授权策略未加载，为保护你的文件，已暂停操作。请重新打开 DSH Companion。',
   HOST_UNAVAILABLE: 'DSH 桌面端正在启动或插件不可用，请稍后重试',
+  HOST_ERROR: 'DSH 桌面端处理失败，请先核对会话记录。',
+  UNKNOWN_SESSION: '未找到对应的模型会话，请检查会话记录。',
+  SESSION_NOT_FOUND: '未找到对应的模型会话，请检查会话记录。',
+  EMPTY_ANSWER: '本次没有收到有效回复，请先核对会话记录。',
   OTHER_PRESET: '此会话已切换到其他 DSH 预设，请新建桌宠会话',
   WRONG_WORKSPACE: '工作区不匹配，已停止发送',
   SESSION_BUSY: '该会话正在使用中',
@@ -154,7 +159,7 @@ export class Peer {
     )
     const { uid, messages } = this.dialogue.record
     this.anonymous = target === UNKNOWN ? uid : null
-    this.send('speaker-session', { history_uid: uid, messages, text: typed })
+    this.send('speaker-session', { history_uid: uid, messages, text: typed, owner: target === OWNER })
   }
   refreshCharacter() {
     const next = this.assets.characters.find((c) => c.name === this.character.name)
@@ -310,6 +315,7 @@ export class Peer {
         })
       case 'fetch-backgrounds':
         return this.send('background-files', { files: this.assets.backgrounds })
+      case 'followups':
       case 'task-status': {
         const uid = this.dialogue.record.uid
         let speaker
@@ -320,6 +326,15 @@ export class Peer {
             if (selected && selected === current) speaker = current
           }
         } catch { /* Fail closed on an unreadable speaker registry. */ }
+        if (m.type === 'followups') {
+          const result = { query: m.query, history_uid: uid }
+          try {
+            if (speaker === OWNER) return this.send('followups', {
+              ...result, rows: followups(this.dialogue.dir, uid, m.action),
+            })
+          } catch { /* No private data or filesystem errors in receipts. */ }
+          return this.send('followups', { ...result, error: true })
+        }
         const reviewed = Array.isArray(m.reviewed) ? m.reviewed.slice(0, 8) : undefined
         const tasks = speaker === OWNER ? recentTasks(this.dialogue.dir, reviewed) : []
         return this.send('task-status', { query: m.query, history_uid: uid, speaker, tasks })
@@ -441,21 +456,42 @@ export class Peer {
         return this.checkVoice(samples)
       }
       case 'ai-speak-signal':
+        if (this.companionQuiet) return
         return this.turn({ text: '请主动和我打个招呼，聊一个轻松的话题。', proactive: true })
       case 'text-input': {
         // turn() cancels the current work synchronously. Reject before entering it.
         const id = m.request_id
+        const unsupported = ['image', 'images', 'attachment', 'attachments', 'content'].some(k => k in m)
         if (id === undefined) {
+          if (unsupported || m.followup) return this.send('error', { message: labels.BAD_INPUT })
           if (!validText(m.text)) return this.send('error', { message: labels.BAD_INPUT })
           return this.turn({ text: m.text, person: m.person })
         }
         if (typeof id !== 'string' || !id || id.length > 64)
           return this.send('error', { message: labels.BAD_INPUT })
         const receipt = (status) => this.send('text-receipt', { request_id: id, status })
-        if (!validText(m.text)) return receipt('invalid')
+        if (unsupported || !validText(m.text)) return receipt('invalid')
+        if (m.followup) {
+          const uid = this.dialogue.record.uid
+          try {
+            if (this.checkingVoice || this.switchingSpeaker || m.followup.uid !== uid ||
+                (m.person === 'auto' ? this.lastVoice : m.person) !== OWNER ||
+                sessionSpeaker(this.root, uid).id !== OWNER ||
+                !followups(this.dialogue.dir, uid).some(row => row.id === m.followup.id &&
+                  row.at === m.followup.at && row.at <= Date.now() && row.text === m.followup.text))
+              return receipt('invalid')
+          } catch { return receipt('invalid') }
+        }
         const selection = this.choice.selected
         if (!sameModel(selection, m.selection)) return receipt('model-changed')
-        const queued = this.turn({ text: m.text, person: m.person, selection, requestId: id })
+        const queued = this.turn({
+          text: m.text, person: m.person, selection, requestId: id,
+          ...(m.followup ? { followupQuestion: m.followup.text } : {}),
+        })
+        if (m.followup) {
+          try { followups(this.dialogue.dir, m.followup.uid, { op: 'remove', id: m.followup.id }) }
+          catch { /* Admission already succeeded. Never retry the turn. */ }
+        }
         receipt('accepted')
         return queued
       }
@@ -513,6 +549,7 @@ export class Peer {
       let awaiting = false
       try {
         const { text, match } = input
+        let preview
         let localReply
         let target = OWNER,
           speakerInfo
@@ -547,12 +584,20 @@ export class Peer {
           }
           signal.throwIfAborted()
           this.currentTask?.attach(this.dialogue.record.uid)
+          const plan = appointment(text)
           const forget = /^(?:请|请你|帮我)?(?:忘掉|忘记)关于(.{1,80}?)的记忆[。！!]?$/u.exec(text.trim())
           if (forget?.[1].trim()) {
             if (target === OWNER) {
               this.send('memory-search', { text: forget[1].trim() })
               localReply = '请在分身记忆里核对匹配项，确认隐藏或删除。目前没有改动，原对话会保留。'
             } else localReply = '只有本人可以管理私人记忆。'
+          } else if (plan) {
+            if (target !== OWNER) localReply = '只有本人可以设置约定或提醒。这次没有创建提醒。'
+            else {
+              preview = plan
+              localReply = plan.kind === 'followup' ? '请核对问句和时间，确认后才会保存约定。'
+                : '请核对内容和时间，选择列表并确认后，我会添加一次系统提醒。'
+            }
           } else localReply = this.schedule?.touch(this, text.trim())
           if (localReply) {
             this.dialogue.inputId = null
@@ -630,7 +675,9 @@ export class Peer {
           ? text
           : localReply ??
             await this.dialogue.request(
-              text.trim(),
+              input.followupQuestion
+                ? `你按约定问我「${input.followupQuestion}」\n我的回答是「${text.trim()}」`
+                : text.trim(),
               signal,
               pipe?.feed.bind(pipe),
               selection,
@@ -652,6 +699,7 @@ export class Peer {
         if (!input.push) {
           this.stats.turns++
           const inputId = this.dialogue.remember(text, reply.text, speaker, {
+            followup: !!input.followupQuestion,
             timestamp: submitted,
             speakerInfo,
             kind: input.proactive ? 'proactive' : match ? 'voice' : 'text',
@@ -661,6 +709,7 @@ export class Peer {
           this.currentTask?.finish(outcome, inputId)
           this.currentTask = undefined
           this.send('history-saved', { history_uid: this.dialogue.record.uid })
+          if (preview) this.send('plan-preview', { history_uid: this.dialogue.record.uid, ...preview })
         } else this.stats.pushes++
         this.generated = true
         if (tracked) this.send('task-progress', { stream_id, stage: 'done' })

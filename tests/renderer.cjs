@@ -44,6 +44,24 @@ app
     ipcMain.handle('get-platform', () => process.platform)
     ipcMain.handle('get-config-files', () => [])
     ipcMain.handle('get-libs-path', () => join(resources, 'app.asar.unpacked/out/renderer/libs'))
+    const { execFileSync } = require('node:child_process')
+    const reminderWrites = []
+    let reminderStatus = 'denied'
+    ipcMain.handle('local-reminder', (_, request) => {
+      if (request.op === 'authorize') return reminderStatus === 'denied' ? { status: 'denied' } :
+        { status: 'ready', grant: 17, lists: [
+          { account: 'Mac', name: '本地', local: true },
+          { account: 'iCloud', name: '个人', local: false },
+        ] }
+      if (request.op !== 'save') throw Error('unexpected reminder request')
+      reminderWrites.push(request)
+      return { status: reminderStatus }
+    })
+    ipcMain.handle('local-vision', (_, bytes) => {
+      if (!(bytes instanceof Uint8Array)) throw Error('missing image bytes')
+      return { text: execFileSync(join(resources, 'companion/voice/recognize'), [],
+        { input: Buffer.from(bytes), encoding: 'utf8' }) }
+    })
     ipcMain.handle('companion-microphone', () => true)
     const selected = { provider: 'test', model: 'test' }
     ipcMain.handle('chat-models', () => ({
@@ -112,8 +130,24 @@ app
       send(raw){
         const message=JSON.parse(raw)
         window.sentTypes.push(message.type)
+        if(window.captureText && message.type==='text-input'){
+          window.verifiedText=message
+          queueMicrotask(()=>this.onmessage(JSON.stringify({type:'text-receipt',request_id:message.request_id,status:'accepted'})))
+          return
+        }
         if(message.type==='voice-session')window.voiceSessions.push(message.active)
-        if(message.type==='presence')window.presence.push(message.ready)
+        if(message.type==='presence'){
+          window.quiet=message.companionQuiet
+          window.presence.push(message.ready)
+        }
+        if(message.type==='followups'){
+          window.planQuery=message
+          if(window.fakePlans){
+            if(message.action?.op==='remove')window.fakePlans=fakePlans.filter(row=>row.id!==message.action.id)
+            queueMicrotask(()=>this.onmessage(JSON.stringify({...message,rows:fakePlans})))
+            return
+          }
+        }
         this.transport.send(raw)
       }
     }
@@ -242,9 +276,151 @@ app
         await run('testTap(.5,.5,0,2)')
         await until('document.activeElement.matches("[data-chat-input]")', 15)
         console.log('PASS pet left click, right click, transparent canvas and double-click chat focus')
+        const fixture = execFileSync('/usr/bin/swift', [join(__dirname, 'vision-fixture.swift')])
+        await run(`(()=>{
+          window.captureText=true
+          const files=new DataTransfer()
+          files.items.add(new File([Uint8Array.from(atob('${fixture.toString('base64')}'),c=>c.charCodeAt(0))],
+            'private-file.png',{type:'image/png'}))
+          document.querySelector('[data-chat-input]').dispatchEvent(new ClipboardEvent('paste',{clipboardData:files,bubbles:true}))
+        })()`)
+        await until('document.querySelector(".composer-panel textarea")?.value.includes("8426")', 120)
+        await run(`(()=>{
+          const change=(el,value)=>{
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,value)
+            el.dispatchEvent(new Event('input',{bubbles:true}))
+          }
+          const ocr=document.querySelector('.composer-panel textarea')
+          if(!ocr.value.includes('73529') || !ocr.value.includes('连接失败'))throw Error('Vision fixture failed')
+          change(ocr,'错误 73529')
+          change(document.querySelector('[data-chat-input]'),'怎么处理？')
+        })()`)
+        await run('document.querySelector("[data-companion-send]").click()')
+        await until('!!window.verifiedText && !document.querySelector(".composer-panel img")', 30)
+        const frame = await run('window.captureText=false; window.verifiedText')
+        if (frame.text !== '怎么处理？\n\n错误 73529' ||
+          Object.keys(frame).sort().join(',') !== 'person,request_id,selection,text,type') throw Error('unexpected OCR payload')
+        console.log('PASS packaged Vision, edited text only, no image or deleted fields')
+        await until('!!window.planQuery && !!document.querySelector(".composer-tools [aria-label=我的约定与专注]")', 40)
+        page.send('companion-focus', 'start', 25)
+        await until('window.quiet===true', 20)
+        await run('document.querySelector(".composer-tools [aria-label=我的约定与专注]").click()')
+        await until('document.querySelector(".composer-panel")?.textContent.includes("专注至")', 20)
+        if (await run('/收起|设置专注时长/.test(document.querySelector(".composer-panel").textContent)'))
+          throw Error('unexpected inline controls')
+        page.send('companion-locked', true)
+        await until('!document.querySelector(".composer-panel")?.textContent.includes("专注至")', 20)
+        page.send('companion-locked', false)
+        await until('document.querySelector(".composer-panel")?.textContent.includes("已暂停")', 20)
+        page.send('companion-focus', 'end')
+        await run('document.querySelector(".composer-tools [aria-label=我的约定与专注]").click()')
+        await until('window.quiet===false', 20)
+        const reminderButton = label => `Array.from(document.querySelectorAll('.composer-panel button')).find(b=>b.textContent==='${label}')`
+        const previewReminder = () => run(`testSocket.onmessage(JSON.stringify({type:'plan-preview', history_uid:planQuery.history_uid,
+          kind:'reminder', at:Date.now()+120000, text:'取快递'}))`)
+        await previewReminder()
+        await until('!!'+reminderButton('授权并检查列表'), 20)
+        await run(reminderButton('授权并检查列表')+'.click()')
+        await until('document.querySelector(".composer-panel")?.textContent.includes("未创建提醒")', 20)
+        if (reminderWrites.length) throw Error('write after denial')
+        for (reminderStatus of ['saved', 'unknown']) {
+          if (reminderStatus === 'unknown') await previewReminder()
+          await until('!!'+reminderButton('授权并检查列表'), 20)
+          await run(reminderButton('授权并检查列表')+'.click()')
+          await until('!!document.querySelector(".composer-panel select")', 20)
+          const saveButton = reminderButton('确认写入一次')
+          if (!await run(saveButton+'.disabled')) throw Error('missing list choice')
+          await run(`(()=>{
+            const select=document.querySelector('.composer-panel select')
+            select.value='1'
+            select.dispatchEvent(new Event('change',{bubbles:true}))
+          })()`)
+          await until('!!document.querySelector(".private-list input")', 20)
+          if (!await run(saveButton+'.disabled')) throw Error('unconfirmed sync list')
+          await run('document.querySelector(".private-list input").click()')
+          await until('!'+saveButton+'.disabled',20)
+          await run(`(()=>{const save=${saveButton};save.click();save.click()})()`)
+          const expected = reminderStatus === 'saved' ? '已添加到提醒事项' : '写入结果未知'
+          await until(`document.querySelector(".composer-panel")?.textContent.includes('${expected}')`, 20)
+          if (!await run('document.querySelector(".composer-panel").textContent.includes("iCloud / 个人")'))
+            throw Error('missing receipt destination')
+          await run(reminderButton('关闭')+'.click()')
+        }
+        if (reminderWrites.length !== 2 || reminderWrites.some(r=>r.grant!==17 || r.index!==1 ||
+          !r.privateList || r.text!=='取快递' || r.at%60000 || !r.zone)) throw Error('wrong reminder write')
+        console.log('PASS owner controls, focus quiet, lock pause, reminder denial, confirmation and unknown receipt')
         const visible = '!!document.querySelector("[data-chat-input]")'
         page.send('pet-dialog-mode', { visible: false, auto: true })
         await until('!' + visible, 15)
+        page.send('companion-focus', 'custom')
+        await until('document.activeElement.matches("dialog.focus-dialog[open] input")', 20)
+        if (await run(visible)) throw Error('duration editor opened chat')
+        const setDuration = n => run(`(()=>{
+          const input=document.querySelector(".focus-dialog input")
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'${n}')
+          input.dispatchEvent(new Event('input',{bubbles:true}))
+        })()`)
+        await setDuration(181)
+        await until('document.querySelector(".focus-dialog button[type=submit]").disabled', 10)
+        await setDuration(1)
+        await run('document.querySelector(".focus-dialog button[type=submit]").click()')
+        await until('!document.querySelector(".focus-dialog") && quiet', 20)
+        await run('window.realClock=Date.now; Date.now=()=>realClock()+61000; true')
+        page.send('companion-focus', 'pause')
+        await until('document.querySelector("[data-plan-bubble=focus]")?.textContent==="继续专注结束"', 20)
+        await run('Date.now=realClock; delete window.realClock')
+        if (await run(visible)) throw Error('focus expiry opened chat')
+        const clickAction = text => run(`(()=>{
+          const button=[...document.querySelectorAll('[data-plan-bubble] button')].find(b=>b.textContent==='${text}')
+          const {x,y,width,height}=button.getBoundingClientRect()
+          if(document.elementFromPoint(x+width/2,y+height/2)!==button)throw Error('unreachable: ${text}')
+          button.click()
+        })()`)
+        await run(`window.fakePlans=['练琴','唱歌','游泳'].map((text,i)=>({id:String(i),text,at:i+1}))
+          testSocket.onmessage(JSON.stringify({...planQuery,rows:fakePlans}))`)
+        const due = 'document.querySelector("[data-plan-bubble=followup]")?.textContent==="回复改天结束忽略"'
+        await until(due, 20)
+        await until('document.querySelectorAll("[data-plan-bubble]").length===2', 15)
+        await pause(550)
+        await clickAction('结束')
+        await until('!document.querySelector("[data-plan-bubble=focus]") && ' + due, 15)
+        console.log('PASS separate duration dialog, validation and concurrent focus and followup bubbles')
+        if (await run(visible)) throw Error('followup opened chat')
+        await pause(550)
+        await clickAction('改天')
+        await until('document.querySelector(".composer-panel")?.textContent.includes("确认保存") && !document.querySelector("[data-plan-bubble]")', 20)
+        await run(reminderButton('取消') + '.click()')
+        await until(due, 15)
+        await run('window.inputSubtitle.close()')
+        await until('!' + visible, 15)
+        await pause(550)
+        await clickAction('忽略')
+        await until('document.querySelector("[data-plan-bubble]")?.closest("[data-bubble-toast]").textContent.includes("唱歌")', 20)
+        await pause(550)
+        await clickAction('结束')
+        await until('fakePlans.length===2 && document.querySelector("[data-plan-bubble]")?.closest("[data-bubble-toast]").textContent.includes("游泳")', 20)
+        if (await run(visible)) throw Error('dismissal opened chat')
+        await pause(550)
+        await clickAction('回复')
+        await until(`document.activeElement.matches("[data-chat-input]") && document.activeElement.value==="" &&
+          document.querySelector('[aria-label="正在回复约定"] p')?.textContent==="游泳" &&
+          document.querySelector("[data-companion-send]")?.disabled`, 20)
+        await run(`(()=>{
+          window.captureText=true
+          delete window.verifiedText
+          const el=document.activeElement
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'游了半小时')
+          el.dispatchEvent(new Event('input',{bubbles:true}))
+        })()`)
+        await run('document.querySelector("[data-companion-send]").click()')
+        await until(`!!window.verifiedText && !document.querySelector('[aria-label="正在回复约定"]')`, 25)
+        const response = await run('window.captureText=false; delete window.fakePlans; window.verifiedText')
+        if (response.text!=='游了半小时' || response.followup?.text!=='游泳' || response.followup.id!=='2')
+          throw Error('followup question was sent as user input or lost')
+        console.log('PASS reply quotes only the selected question, starts empty and sends the answer separately')
+        await run('window.inputSubtitle.close()')
+        await until('!' + visible, 15)
+        console.log('PASS followup bubble reschedules, ignores, ends and opens chat only on request')
         page.send('pet-hover', true)
         await pause(100)
         if (await run(visible)) throw Error('Hover opened the dialog')
@@ -254,6 +430,34 @@ app
         page.send('pet-hover', false)
         await pause(530)
         if (!(await run(visible)) || !watching) throw Error('Lost dialog on blur')
+        await run(`window.fakePlans=[]
+          testSocket.onmessage(JSON.stringify({type:'plan-preview', history_uid:planQuery.history_uid,
+            kind:'followup', text:'练琴了吗？'}))`)
+        const timeControl = label => `document.querySelector('.plan-time [aria-label="${label}"]')`
+        await until('!!' + timeControl('选择日期'), 20)
+        await run(timeControl('选择日期') + '.click()')
+        await until('!!' + timeControl('下个月'), 20)
+        await run(timeControl('下个月') + '.click(); window.dispatchEvent(new Event("blur"))')
+        await pause(550)
+        if (!(await run(visible)) || !watching) throw Error('Calendar dismissed focus-following dialog')
+        await run(`(()=>{
+          const day = document.querySelector('.plan-calendar button[aria-pressed]:enabled')
+          window.plannedDate = day.getAttribute('aria-label')
+          day.click()
+        })()`)
+        for (const [field, value] of [['时','9'],['分','08']]) {
+          await run(`(()=>{
+            const input = ${timeControl(field)}
+            input.focus()
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'${value}')
+            input.dispatchEvent(new Event('input',{bubbles:true}))
+            input.blur()
+          })()`)
+        }
+        await run(reminderButton('确认保存') + '.click()')
+        await until('planQuery.action?.op==="create" && planQuery.action.at===new Date(plannedDate+"T09:08").getTime()', 20)
+        await run('delete window.fakePlans; delete window.plannedDate')
+        console.log('PASS focus-following appointment calendar, month navigation and exact local save time')
         await run('document.querySelector("[data-chat-input]").click()')
         if (!(await run(visible))) throw Error('Lost dialog on input click')
         page.send('pet-dialog-dismiss')

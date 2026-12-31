@@ -46,6 +46,7 @@ function evaluate(opts, state, idle, now) {
     m < 60 &&
     elapsed >= 0 &&
     elapsed < 60 &&
+    opts.skippedDay !== today &&
     state.dailyDay !== today
   if (!daily) {
     if (opts.onIdle === false)
@@ -189,12 +190,20 @@ export class Schedule {
     }
   }
   presence(peer, opts, now = this.clock()) {
+    if (opts?.companionQuiet || peer.companionQuiet) {
+      const d = new Date(now)
+      const [h, m] = String(opts?.dailyTime).split(':').map(Number)
+      const delta = d.getHours() * 60 + d.getMinutes() - h * 60 - m
+      if (delta >= 0 && delta < 60) peer.skippedDay = day(d)
+    }
+    peer.companionQuiet = opts?.companionQuiet === true
     peer.greetingLimit = limit(opts)
     peer.greetingBudget = budget(opts)
     peer.adaptive = opts?.adaptive !== false
     peer.availableUntil = peer.streaming && opts?.ready === true ? now + 13000 : 0
     if (
       !peer.streaming ||
+      peer.companionQuiet ||
       opts?.allowProactiveSpeak !== true ||
       opts.ready !== true ||
       opts.activity === 'locked'
@@ -234,6 +243,7 @@ export class Schedule {
       until: now + 13000,
       activity: opts.activity,
       opts: {
+        skippedDay: peer.skippedDay,
         allowProactiveSpeak,
         onIdle,
         idleSecondsToSpeak,

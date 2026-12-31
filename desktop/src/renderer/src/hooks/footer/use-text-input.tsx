@@ -1,11 +1,15 @@
+import { captureModel } from '@/components/ui/chat-model-picker';
+import { useDraft, content, canSend, clearDraft } from '@/services/composer';
+import { usePlans, loadPlans } from '@/services/plans';
 import { typedSpeaker } from '@/components/ui/speaker-picker';
 import { showBubbleToast } from '@/components/ui/bubble-toast';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { wsService } from '@/services/websocket-service';
 import { useChatHistory } from '@/context/chat-history-context';
 import { useVAD } from '@/context/vad-context';
 
 const failures = {
+  changed: '未发送，请重新核对内容、会话和身份',
   invalid: '未发送，请输入 1 至 4096 个字符',
   offline: '未发送，请在本机服务连接恢复后重新发送',
   unavailable: '未发送，请选择可用的 DSH 模型后重试',
@@ -15,21 +19,24 @@ const failures = {
 };
 
 export function useTextInput() {
-  const [inputText, setInputText] = useState('');
+  const inputText = useDraft(d => d.question);
   const [isComposing, setIsComposing] = useState(false);
-  const revision = useRef(0);
+
   const { appendHumanMessage } = useChatHistory();
   const { stopMic } = useVAD();
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    revision.current += 1;
-    setInputText(e.target.value);
+    useDraft.setState({ question: e.target.value });
   };
 
   const handleSend = async () => {
-    if (isComposing || !inputText.trim()) return;
-    const snapshot = revision.current;
-    const result = await wsService.textSubmission.submit(inputText, typedSpeaker());
+    const draft = useDraft.getState();
+    if (isComposing || !canSend(draft)) return;
+    const text = content(draft);
+    const person = typedSpeaker();
+    const valid = () => draft === useDraft.getState() && person === typedSpeaker() &&
+      (!draft.reply || draft.reply.uid === usePlans.getState().owner);
+    const result = await wsService.textSubmission.submit(text, person, valid, draft.reply, captureModel());
     if (result === 'pending') return;
     if (result !== 'accepted') {
       if (result === 'unknown') showBubbleToast(failures.unknown, 'warning', 8000);
@@ -37,8 +44,9 @@ export function useTextInput() {
       return;
     }
 
-    appendHumanMessage(inputText.trim());
-    if (snapshot === revision.current) setInputText('');
+    if (person === typedSpeaker()) appendHumanMessage(text.trim());
+    if (valid()) clearDraft();
+    if (draft.reply) loadPlans();
     stopMic();
   };
 

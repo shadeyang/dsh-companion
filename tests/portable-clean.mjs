@@ -1,3 +1,4 @@
+import { checkImageAdmission } from './image-admission.mjs'
 // Run the packaged DSH plugin in an isolated profile. No user credentials or real conversations.
 import { service } from '../portable/host.mjs'
 import {
@@ -22,7 +23,7 @@ import { tmpdir, homedir } from 'node:os'
 import { createServer } from 'node:net'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import WebSocket from 'ws'
 
 const app = resolve(
@@ -46,6 +47,11 @@ const svc = service({ home, root, payload, cli, port })
 const options = { root, payload, offline: process.env.COMPANION_TEST_ASSETS }
 try {
   assert(cli, 'Install DeepSeek Harness before testing the service')
+  const schedule = join(home, 'test-schedule')
+  execFileSync('/usr/bin/swiftc', ['media/ReminderSchedule.swift', 'tests/reminder-schedule.swift', '-o', schedule])
+  execFileSync(schedule, { stdio: 'inherit' })
+  const result = execFileSync(join(payload, 'voice/reminders'), { input: '{"op":"invalid"}' })
+  assert.equal(JSON.parse(result).status, 'invalid')
   mkdirSync(profile, { recursive: true })
   writeFileSync(join(profile, 'package.json'), '{}')
   await prepareCharacters(options)
@@ -89,6 +95,7 @@ try {
   try {
     const [data] = await once(ws, 'message', { signal: AbortSignal.timeout(8000) })
     assert.equal(JSON.parse(data).conf_name, 'Mao')
+    await checkImageAdmission(ws, payload)
     await ensureBackground(options)
     assert(JSON.parse(data).model_info.interaction.actions.NodYes)
     await installCharacter(options, 'Haru')

@@ -1,3 +1,4 @@
+import { followups } from './appointments.mjs'
 import { forgetTasks } from './task-journal.mjs'
 import { applyAccess } from './access.mjs'
 import { workspace } from './workspace.mjs'
@@ -78,7 +79,8 @@ export class Dialogue {
     if (inUse.has(id) || !existsSync(this.path(id))) return false
     inUse.add(id)
     try {
-      await desktop(this.run, { op: 'archive', id })
+      const record = JSON.parse(readFileSync(this.path(id), 'utf8'))
+      if (this.shouldResume(record)) await desktop(this.run, { op: 'archive', id })
     } finally {
       inUse.delete(id)
     }
@@ -90,9 +92,11 @@ export class Dialogue {
     if (!existsSync(file)) return false
     renameSync(file, file + '.archived')
     forgetTasks(this.dir, id)
+    try { followups(this.dir) } catch { /* Also pruned before every read. */ }
     return true
   }
   async refresh(record) {
+    if (!this.shouldResume(record)) return
     const result = await desktop(this.run, { op: 'read', id: record.uid })
     if (!result?.messages.length) return
     // DSH can insert tool steps or desktop messages. Never transfer input
@@ -112,12 +116,31 @@ export class Dialogue {
         if (candidates.length !== 1) return msg
         const match = candidates[0]
         local.splice(local.indexOf(match), 1)
-        return { ...match, ...msg, id: msg.id, timestamp: match.timestamp }
+        return { ...match, ...msg, content: exact?.followup ? match.content : msg.content,
+          timestamp: match.timestamp }
       }
       const original = record.messages[i]
       const content = presentation(msg.content).text
       return { ...(original?.role === 'ai' ? original : {}), ...msg, content }
     })
+  }
+  shouldResume({ uid: id, messages }) {
+    if (!this.hasHistory(id)) return false
+    // Local previews also create a history file, before the first DSH turn.
+    // Keep legacy histories and known model turns on the resume path.
+    if (messages.some(m => m.role === 'human' && (m.model || m.provider || !m.inputKind)))
+      return true
+    // A previous turn may have reached DSH without a final reply.
+    const root = process.env.COMPANION_SESSIONS
+    if (!root) return false
+    try {
+      return readdirSync(root, { withFileTypes: true }).some(
+        ws => ws.isDirectory() && existsSync(join(root, ws.name, id)),
+      )
+    } catch (error) {
+      if (error.code === 'ENOENT') return false
+      throw error
+    }
   }
   async request(text, signal, onText, selected, character, options = {}) {
     this.lastAccess = null
@@ -125,7 +148,7 @@ export class Dialogue {
     this.inputId = null
     const selection = route(selected)
     const { uid: id } = this.record
-    const resume = existsSync(this.path(id))
+    const resume = this.shouldResume(this.record)
     const result = await desktop(
       this.run,
       {
@@ -190,6 +213,7 @@ export class Dialogue {
     if (turn) {
       input.timestamp = turn.timestamp
       input.inputKind = turn.kind
+      if (turn.followup) input.followup = true
       if (turn.speakerInfo) input.speakerInfo = turn.speakerInfo
       if (this.inputId) input.id = this.inputId
       if (this.lastUsed) {

@@ -142,39 +142,43 @@ function ProgressText({ item }: { item: Task }) {
   return <>{parts.join(' · ')}</>;
 }
 
-function BubbleToast({ item, visible }: { item: Task | Notice; visible: boolean }) {
+export function BubbleToast({ item, visible, children }: {
+  item: Task | Notice;
+  visible: boolean;
+  children?: React.ReactNode;
+}) {
   const progress = 'stage' in item;
   const type = progress ? 'info' : item.type;
   const config = typeConfig[type];
   const catalog = !progress ? item.catalog : undefined;
-  const interactive = (progress || !!catalog) && visible;
+  const interactive = (progress || !!catalog || !!children) && visible;
+  const hoverId = children ? 'plan-alert-' + item.id : 'model-alert';
   useEffect(() => {
-    if (interactive) return () => window.api?.updateComponentHover?.('model-alert', false);
-  }, [interactive]);
+    if (interactive) return () => window.api?.updateComponentHover?.(hoverId, false);
+  }, [interactive, hoverId]);
   const action = catalog?.busy ? '切换中…' : catalog?.models.length ? '重新选择' : '刷新列表';
   return (
     <Box
       data-bubble-toast={progress ? 'progress' : type}
-      position="fixed"
-      right="12px"
-      bottom="12px"
+      position="relative"
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       transformOrigin="right bottom"
       w="max-content"
-      maxW="calc(100vw - 24px)"
+      maxW={children ? "min(340px, calc(100vw - 24px))" : "calc(100vw - 24px)"}
       opacity={!visible ? 0 : 1}
       animation={
         !visible ? `${popOut} 0.3s ease-out forwards` : `${bounceIn} 0.5s ease-out forwards`
       }
-      zIndex={500}
+      zIndex={children ? 1050 : 500}
       pointerEvents={interactive ? 'auto' : 'none'}
       onMouseEnter={
-        interactive ? () => window.api?.updateComponentHover?.('model-alert', true) : undefined
+        interactive ? () => window.api?.updateComponentHover?.(hoverId, true) : undefined
       }
       onMouseLeave={
-        interactive ? () => window.api?.updateComponentHover?.('model-alert', false) : undefined
+        interactive ? () => window.api?.updateComponentHover?.(hoverId, false) : undefined
       }
       title={!progress && catalog ? item.title : undefined}
-      role={catalog ? 'status' : undefined}
+      role={catalog || children ? 'status' : undefined}
     >
       {/* 气泡尖角 - 使用伪元素 */}
       <Box
@@ -234,6 +238,8 @@ function BubbleToast({ item, visible }: { item: Task | Notice; visible: boolean 
               fontSize="xs"
               fontWeight="500"
               data-bubble-title=""
+              maxH={children ? '32vh' : undefined}
+              overflowY={children ? 'auto' : undefined}
               minW={0}
               whiteSpace={progress || catalog ? 'nowrap' : 'normal'}
               overflowWrap="anywhere"
@@ -261,13 +267,14 @@ function BubbleToast({ item, visible }: { item: Task | Notice; visible: boolean 
             )}
             {catalog && interactive && <ModelSelect alert state={catalog} title={action} />}
           </Flex>
+          {children}
         </Box>
       </Box>
     </Box>
   );
 }
 
-export function BubbleToastContainer(): JSX.Element | null {
+export function BubbleToastContainer({ children }: { children?: React.ReactNode }) {
   const transient = useSyncExternalStore(subscribe, current);
   const catalog = useChatModels();
   const alert = useMemo<Notice | null>(() => {
@@ -333,11 +340,17 @@ export function BubbleToastContainer(): JSX.Element | null {
   }, [active]);
 
   const item = active ?? last;
-  return item ? (
-    <BubbleToast
-      key={'stage' in item ? 'task-' + item.id : 'notice-' + item.id}
-      item={item}
-      visible={!!active}
-    />
-  ) : null;
+  return (
+    <Flex position="absolute" right="12px" bottom="12px" direction="column" align="end"
+      gap="14px" pointerEvents="none">
+      {children}
+      {item && (
+        <BubbleToast
+          key={'stage' in item ? 'task-' + item.id : 'notice-' + item.id}
+          item={item}
+          visible={!!active}
+        />
+      )}
+    </Flex>
+  );
 }

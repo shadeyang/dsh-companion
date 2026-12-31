@@ -93,6 +93,10 @@ test('peer rejects invalid input and stale models without interrupting current w
     peer.receive({ type: 'text-input', text })
     assert.equal(replies.pop().type, 'error')
   }
+  for (const key of ['image', 'images', 'attachment', 'attachments', 'content']) {
+    peer.receive({ ...frame, text: 'ok', [key]: 'unsupported' })
+    assert.equal(replies.pop().status, 'invalid')
+  }
   peer.receive({ ...frame, text: 'ok', selection: { ...selected, provider: 'different' } })
   assert.equal(replies.pop().status, 'model-changed')
 })
@@ -123,4 +127,20 @@ test('lost receipt or disconnect after admission never replays a turn', async (t
     assert.equal(env.sent.length, 1)
     assert.deepEqual(turns, [{ text: '测试', person: 'owner', selection: selected, requestId: env.sent[0].request_id }])
   }
+})
+
+test('editing OCR or changing identity while the model is checked blocks transmission', async () => {
+  const { client, sent } = setup()
+  let current = true
+  const result = client.submit('问题\n\n核对后的文字', 'owner', () => current)
+  current = false
+  assert.equal(await result, 'changed')
+  assert.deepEqual(sent, [])
+})
+
+test('a different model from the visible picker blocks submission', async () => {
+  const { client, sent } = setup()
+  assert.equal(await client.submit('问题', 'owner', () => true, undefined,
+    route => route.model === 'another'), 'model-changed')
+  assert.deepEqual(sent, [])
 })

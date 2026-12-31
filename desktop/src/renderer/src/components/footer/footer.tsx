@@ -1,3 +1,5 @@
+import { ComposerTools, ComposerPanel } from '../ui/composer-panel';
+import { canSend, useDraft, imageHandlers } from '@/services/composer';
 import { stopReading } from '@/utils/reading';
 import { LuVolumeX } from 'react-icons/lu';
 import { SpeakerPicker } from '@/components/ui/speaker-picker';
@@ -103,12 +105,15 @@ const MessageInput = memo(
   }: MessageInputProps) => {
     const { t } = useTranslation();
 
+    const hasDraft = useDraft(canSend);
     return (
       <InputGroup flex={1} minW={0}>
-        <Box data-companion-anchor="" position="relative" width="100%">
+        <Box data-companion-anchor="" {...imageHandlers} position="relative" width="100%">
+          <ComposerPanel windowMode/>
           <Box className="companion-choices" px="1" mb="1">
             <ChatModelPicker />
             <SpeakerPicker />
+            <ComposerTools/>
           </Box>
           <Box display="flex" alignItems="center" bg="gray.700" borderRadius="12px" pr="2">
             <Textarea data-chat-input
@@ -124,9 +129,9 @@ const MessageInput = memo(
               aria-label="发送消息"
               title="发送消息"
               size="sm"
-              color={value.trim() ? 'gray.900' : 'whiteAlpha.600'}
-              bg={value.trim() ? '#afdfff' : 'whiteAlpha.100'}
-              disabled={!value.trim()}
+              color={hasDraft ? 'gray.900' : 'whiteAlpha.600'}
+              bg={hasDraft ? '#afdfff' : 'whiteAlpha.100'}
+              disabled={!hasDraft}
               onClick={onSend}
             >
               <LuArrowUp size={18} />

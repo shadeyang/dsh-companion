@@ -5,6 +5,13 @@ import type { ModelRoute, ModelState } from "../../../../preload/chat-models";
 
 const key = ({ provider, model }: ModelRoute) => JSON.stringify([provider, model]);
 
+let displayed: ModelState | undefined;
+export function captureModel() {
+  const before = displayed;
+  return (route: ModelRoute) => [before, displayed].every(state =>
+    !state || (!state.busy && !state.error && !!state.selected && key(state.selected) === key(route)));
+}
+
 export function useChatModels() {
   const [state, setState] = useState<ModelState>({
     models: [],
@@ -31,6 +38,10 @@ export function useChatModels() {
 
 export function ChatModelPicker() {
   const state = useChatModels();
+  useEffect(() => {
+    displayed = state;
+    return () => { if (displayed === state) displayed = undefined; };
+  }, [state]);
   const { selected, models, source, busy, error } = state;
   const current = selected && models.find((m) => key(m) === key(selected));
   const title = busy

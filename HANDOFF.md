@@ -4,6 +4,13 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
+## 3.10 至 3.11.4 记录（2026-12-31）
+
+- 用户已验收 v3.11.4 的截图识字、系统提醒写入和到期通知、约定跟进、专注计时。已备份 3.11.3 并原位安装本机签名的 arm64 包。操作见[使用指南](docs/zh-CN/usage.md#系统提醒与约定)。
+- 跟随焦点模式下用内嵌日历设置时间。模拟服务复现并修复了仅有本地约定时误恢复模型会话的问题。回复气泡引用原问句，历史保留本人答案。专注与跟进气泡可并列显示。
+- `npm test` 332 项和 `npm run test:desktop` 63 项通过，类型、源码、签名及 SHA-256 检查通过。详见[验收记录](docs/zh-CN/roadmap.md#evidence)。
+- 用户已授权提交并推送到 main，自动发布结果以 GitHub Actions 的 Release 工作流为准。原图发送未开放，待新消息接口支持后再验证插件、CLI 与模型的实际回执。
+
 ## 3.9.6 记录（2026-12-30）
 
 - 12 月 31 日跟进合盖后任务终止。本机连接已移到预加载层的 Node.js WebSocket，修订版已备份安装。模拟冻结、离线和唤醒后同一任务完成一次，桌面回归通过。下一步用无副作用的任务实测合盖，若再断开，核对任务状态、服务报错和睡眠时间，区分本机断线与远端中断。不要自动重发。

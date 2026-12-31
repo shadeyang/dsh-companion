@@ -68,6 +68,7 @@ class TaskReview {
       const pending = taskHistory.snapshot().filter(task => task.id === task.requestId);
       if (pending.length) this.unconfirmed = pending;
     }
+    this.reset();
   }
 
   scope(uid: string) {
@@ -118,6 +119,7 @@ class TaskReview {
     if (status.speaker === 'owner') taskHistory.restore(status.tasks, unconfirmed);
     else if (!status.speaker) taskHistory.clear();
     this.attention();
+    return true;
   }
 }
 

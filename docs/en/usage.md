@@ -140,6 +140,12 @@ Choose 语音与朗读 → 音色与播放 → 播报音色 → MeloTTS in the m
 
 Unfamiliar words may get a pronunciation estimated from spelling. Brands, names and unusual abbreviations can still sound wrong. Serena and Vivian use their own English pronunciations. To report a mistake, include the original sentence, the voice and the intended reading.
 
+## Ask about a screenshot
+
+Choose 框选截图识字 beside the input and select a region. Allow screen capture when macOS prompts you. You can also paste or drop one static PNG or JPEG up to 16 MiB and 32 megapixels.
+
+Vision extracts text on your Mac. Check the preview, remove sensitive details and enter your question. The question and edited text share a 4,096-character limit. The image stays on your Mac. If recognition fails, type the text or try another image. Choose 移除 to clear both the image and extracted text.
+
 ## Single-line captions
 
 Click the captions icon next to Close to enable single-line captions. During playback, captions display one sentence at a time. Each sentence starts at the left edge and stays still if it fits. Only an overflowing sentence scrolls left as it plays. The position is estimated from playback progress. Turn captions off to see the full reply.
@@ -181,10 +187,31 @@ Enable 允许主动问候 under 主动问候 in the menu bar. 问候记录 shows
 - **Pauses and preferences**. The owner can say 我在忙 to pause for two hours, 今天不要打扰我 to pause until local midnight and 恢复问候 to resume early. 以后工作时少打扰 saves a preference to wait whenever there has been recent keyboard or mouse activity. 取消工作时少打扰 turns it off.
 - **Pacing**. With no reply, idle greetings stop for the day. Daily greetings remain eligible. With adaptive pacing on, ten minutes without a reply temporarily slows greetings. Two consecutive missed replies or early playback stops shorten greetings for up to a day. Two timely replies restore normal pacing. A single stop has no lasting effect. You can turn off adaptation in window mode.
 - **Usage**. The daily model call budget (1–24, default 6) resets at local midnight. Each evaluation makes up to two requests. Failed calls, retries and silent decisions consume the budget and may incur charges. Local checks cost no calls. Each greeting counts once after playback finishes or text appears in text-only mode. Either limit stops evaluations for the day. Failures increase the retry delay. A silent decision defers the next check by 45 minutes.
-- **Reminders**. A request such as 下午三点提醒我 will report that no reminder was created because a timed reminder service is unavailable. Use an alarm or calendar for time-sensitive reminders.
 - **Speakers**. Greetings are owner-only by default. Enable 也向成员和访客问候（仅公共话题） for generic greetings without owner memory, persona, greeting history or weather. Everyone shares both daily limits.
 
 设置天气城市… is empty by default. If you enter a city, [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) receives its name and the [weather service](https://open-meteo.com/en/docs) receives the city center coordinates. Only conditions and temperature enter the model request. Device location is unnecessary. Clear the field to disable weather.
+
+## Reminders and follow-ups
+
+### Get a macOS alert
+
+As the owner, enter 明天下午三点提醒我取快递 to schedule a pickup reminder for 3 pm tomorrow. Check the time and text. For relative times such as 2 分钟后, the app rounds up to the next minute.
+
+Choose 授权并检查列表 and allow Reminders access. Select a personal list. If it syncs, check that it is private. Click 确认写入一次. After the app confirms the entry, choose 打开提醒事项 to review, reschedule, cancel or complete it. If the result is uncertain, check the list before trying again.
+
+macOS schedules the alert even if you quit the pet. Check **System Settings → Notifications → Reminders** and your macOS Focus settings if alerts do not appear.
+
+### Resume a conversation from a bubble
+
+As the owner, enter 明天下午三点再问我练琴怎么样 to arrange a follow-up about piano practice. Select a date in the chat calendar, enter the hour and minute, then confirm the question. The calendar works in follow-focus mode. Toggle 我的约定与专注 to manage your plans.
+
+When the app is running and the pet is visible to the owner, the question appears in a bubble. Choose 回复 to see it above an empty input, then type and send your answer. Choose 改天 to reschedule, 结束 to delete the plan or 忽略 to dismiss the prompt. Deleting the original conversation cancels its follow-ups.
+
+## Start a focus timer
+
+As the owner, right-click the pet and choose 开始专注. Select 5, 15, 30 or 60 minutes, or choose 自定义时长… and enter a whole number from 1 to 180 in the separate dialog.
+
+You can pause, resume or end the timer early. The break bubble lets you repeat the same duration or finish. Greetings pause while follow-ups, tasks and approval prompts remain available. Resume manually after sleep or screen lock. Quitting the app or switching speakers ends the timer.
 
 ## Character management
 

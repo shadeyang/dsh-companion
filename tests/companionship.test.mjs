@@ -652,3 +652,19 @@ test('missed responses count once per delivery and two timely responses restore 
   assert.equal(s.state.feedback, 'reply')
   assert.equal(s.state.briefUntil, 0)
 })
+
+test('focus suppresses idle and scheduled requests without replaying a missed greeting', async t => {
+  const { root, peer, sent } = fixture(t)
+  let calls = 0
+  let now = new Date(2026, 11, 28, 9, 5).getTime()
+  const schedule = new Schedule(root, { compose: async () => { calls++ } }, () => now)
+  for (const companionQuiet of [true, true, false]) {
+    const prefs = { ...opt, onIdle: companionQuiet, daily: true, dailyTime: '09:00', companionQuiet }
+    schedule.presence(peer, prefs, now - 7000)
+    schedule.presence(peer, prefs, now)
+    await schedule.tick([peer], now)
+    now += 60000
+  }
+  assert.equal(calls, 0)
+  assert.equal(sent.length, 0)
+})

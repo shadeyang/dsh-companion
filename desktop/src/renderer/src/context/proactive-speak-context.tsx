@@ -1,3 +1,4 @@
+import { installPlans, usePlans } from '@/services/plans';
 import {
   createContext,
   useContext,
@@ -85,6 +86,8 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
       ipc?.removeAllListeners('companion-feature');
     };
   }, [settings, autoStopMic, setAutoStopMic]);
+  useEffect(installPlans, []);
+  const companionQuiet = usePlans(s => !!(s.focus || s.due || s.preview || s.list || s.custom || s.saving));
   useEffect(() => {
     if (wsState !== 'OPEN') return undefined;
     let current = 0;
@@ -100,7 +103,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
         !document.querySelector('[contenteditable=true]:focus') &&
         !document.querySelector<HTMLInputElement>('input:focus,textarea:focus')?.value.trim();
       let activity = 'unknown';
-      if (ready && settings.allowProactiveSpeak) {
+      if (ready && !companionQuiet && settings.allowProactiveSpeak) {
         try {
           activity = await window.electron?.ipcRenderer.invoke('companion-activity');
         } catch {}
@@ -109,6 +112,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
         sendMessage({
           ...settings,
           type: 'presence',
+          companionQuiet,
           activity,
           ready: ready && activity !== 'locked',
         });
@@ -133,7 +137,7 @@ export function ProactiveSpeakProvider({ children }: { children: ReactNode }) {
       offVisibility?.();
       events.forEach((e) => document.removeEventListener(e, presence));
     };
-  }, [settings, voiceActive, aiState, sendMessage, wsState]);
+  }, [settings, voiceActive, aiState, sendMessage, wsState, companionQuiet]);
 
   const updateSettings = useCallback(
     (newSettings: ProactiveSpeakSettings) => {

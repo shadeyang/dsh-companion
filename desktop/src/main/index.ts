@@ -1,6 +1,7 @@
 import { openMemorySearch } from './identity';
 import { setupSpeakers } from './speaker-panel';
 /* eslint-disable no-shadow */
+import { installVision } from './vision';
 import { app, ipcMain, globalShortcut, BrowserWindow } from 'electron';
 import { electronApp, optimizer } from '@electron-toolkit/utils';
 import { WindowManager } from './window-manager';
@@ -144,6 +145,7 @@ app.whenReady().then(async () => {
     if (!window.isDestroyed()) window.webContents.send('end-voice-session');
   });
   installMicPolicy(window);
+  installVision(window);
   serveApprovals(process.env.COMPANION_ROOT!, setupSpeakers(window),
     (speaker, uid) => menuManager.pendingApproval(speaker, uid));
   menuManager.createTray();

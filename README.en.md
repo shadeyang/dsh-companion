@@ -46,6 +46,9 @@ On macOS 15 and newer, Qwen3-TTS downloads about 1.83 GB in the background. Choo
 | Position the pet | Leave part of the pet offscreen. It returns automatically when completely out of view. Choose a display or reset the layout under 桌宠与窗口. |
 | Browse past conversations | Choose 查询对话历史… from the menu bar cat icon. History renders Markdown. Press ⌘F to search across pages, copy matching turns or export the original Markdown. Choose 主动问候 to see recent greetings. |
 | Change models and follow a task | Select a model in the menu bar or chat panel for the next message. Click 查看任务 in the progress bubble and expand the top bar for the last eight tasks in this conversation. In window mode, use the bottom-right panel. |
+| [Ask about a screenshot](docs/en/usage.md#ask-about-a-screenshot) | Select a screen region, paste an image or drop it into chat. Review the text extracted on your Mac. Only the edited text and your question are sent. |
+| [Reminders and follow-ups](docs/en/usage.md#reminders-and-follow-ups) | Confirm a one-time alert in macOS Reminders or arrange to resume a conversation from a pet bubble. |
+| [Start a focus timer](docs/en/usage.md#start-a-focus-timer) | Right-click the pet and pick a duration. Greetings pause until the timer ends. |
 | Talk and interrupt | Click the microphone. Speech recognition and synthesis run locally. Captions lead slightly while mouth movement follows playback. |
 | Follow captions | Toggle captions next to Close. Only the current sentence scrolls if it overflows. Hide both rows with the eye button or wait five minutes without a caption update. |
 | Pronunciation | Mandarin readings follow context. MeloTTS reads terms such as GitHub and workspace as words and spells out API. See [English speech](docs/en/usage.md#english-speech). |

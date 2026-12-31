@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import {
   app,
   powerMonitor,
+  shell,
   Tray,
   nativeImage,
   Menu,
@@ -16,7 +17,9 @@ import {
 } from 'electron';
 import { ChatModels } from './chat-models';
 import { identityMenu, editCity } from './identity';
-import { Management, resourceMenu } from './management';
+import { helper } from './vision';
+import { ReminderConfirmation } from './reminder-confirmation';
+import { canManageMemory, Management, resourceMenu } from './management';
 import { historySaved, openHistory } from './history';
 import trayIcon from '../../resources/tray-icon.png?asset';
 
@@ -211,6 +214,7 @@ export class MenuManager {
     ];
   }
 
+  private focus?: { until: number; remaining: number; duration: number };
   private attention?: { speaker: string; uid: string; unread: boolean };
   private approvals = new Set<{ speaker: string; uid: string }>();
 
@@ -319,6 +323,37 @@ export class MenuManager {
     ]);
   }
 
+  private focusMenu(sender: Electron.WebContents): MenuItemConstructorOptions[] {
+    if (this.attention?.speaker !== 'owner') return [];
+    const action = (label: string, command: string, minutes?: number) => ({
+      label,
+      click: () => {
+        const win = this.windows.getWindow();
+        if (!win || win.webContents !== sender || this.attention?.speaker !== 'owner') return;
+        if (command === 'custom') {
+          win.setFocusable(true);
+          win.focus();
+        }
+        sender.send('companion-focus', command, minutes);
+      },
+    });
+    const f = this.focus;
+    const ms = f?.until ? Math.max(0, f.until - Date.now()) : f?.remaining ?? 0;
+    const seconds = Math.ceil(ms / 1000);
+    const time = Math.floor(seconds / 60) + ' 分 ' + seconds % 60 + ' 秒';
+    return [{
+      label: !f ? '开始专注' : ms ? (f.until ? '专注中 · ' : '已暂停 · ') + time : '专注已结束',
+      submenu: !f ? [
+        ...[5, 15, 30, 60].map(n => action(n === 60 ? '1 小时' : n + ' 分钟', 'start', n)),
+        action('自定义时长…', 'custom'),
+      ] : [
+        ms ? (f.until ? action('暂停', 'pause') : action('继续', 'resume'))
+          : action('继续专注', 'start', f.duration),
+        action('结束', 'end'),
+      ],
+    }];
+  }
+
   getContextMenuItems(event: Electron.IpcMainEvent): MenuItemConstructorOptions[] {
     const send = (channel: string) => () => event.sender.send(channel);
     const pet = this.currentMode === 'pet';
@@ -326,6 +361,7 @@ export class MenuManager {
       { label: '麦克风开关', click: send('mic-toggle') },
       { label: '停止本轮朗读', click: this.readingAction('stop') },
       { label: '中断任务', click: send('interrupt') },
+      ...this.focusMenu(event.sender),
       { type: 'separator' },
       { label: '查询对话历史…', click: () => void openHistory() },
       pet ? this.windows.dialogMenu() : { label: '任务面板…', click: send('show-task-panel') },
@@ -336,17 +372,34 @@ export class MenuManager {
 
   private setupContextMenu(): void {
     const observed = new WeakSet<Electron.WebContents>();
+    const reminders = new ReminderConfirmation(
+      async uid => await canManageMemory() && this.attention?.speaker === 'owner' && this.attention.uid === uid,
+      async request => JSON.parse(await helper('reminders', Buffer.from(JSON.stringify(request)), 90000)),
+    );
+    ipcMain.handle('local-reminder', ({ sender, senderFrame }, request) => {
+      const win = this.windows.getWindow();
+      if (win?.webContents !== sender || senderFrame !== sender.mainFrame || !win.isVisible() ||
+          this.attention?.speaker !== 'owner' || request?.uid !== this.attention.uid) return { status: 'owner' };
+      if (request?.op === 'open') return shell.openPath('/System/Applications/Reminders.app');
+      return reminders.handle(request);
+    });
+    ipcMain.on('focus-state', ({ sender }, focus) => {
+      if (this.windows.getWindow()?.webContents === sender) this.focus = focus;
+    });
     ipcMain.on('task-attention', ({ sender }, state) => {
       if (this.windows.getWindow()?.webContents !== sender) return;
       if (!observed.has(sender)) {
         observed.add(sender);
         const clear = () => {
+          this.focus = undefined;
+          reminders.reset();
           this.attention = undefined;
           this.updateTrayMenu();
         };
         sender.on('did-start-loading', clear);
         sender.once('destroyed', clear);
       }
+      if (this.attention?.uid !== state?.uid || state?.speaker !== 'owner') reminders.reset();
       this.attention = typeof state?.speaker === 'string' && typeof state.uid === 'string'
         ? { speaker: state.speaker, uid: state.uid, unread: state.unread === true } : undefined;
       this.updateTrayMenu();

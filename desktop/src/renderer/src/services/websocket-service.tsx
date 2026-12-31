@@ -1,3 +1,5 @@
+import { clearDraft, useDraft } from './composer';
+import { scopePlans, receivePlans, openPreview, usePlans, focusAction, loadPlans } from './plans';
 import { taskReview } from './task-review';
 import { silent } from '@/utils/reading';
 /* eslint-disable no-use-before-define */
@@ -350,7 +352,19 @@ class WebSocketService {
           this.clearProbe();
           if (message.type === 'connection-ok') return;
           if (message.type === 'speaker-state' && message.task_status) taskReview.connect(socket);
-          if (message.type === 'task-status') return taskReview.receive(message);
+          if (message.type === 'task-status') {
+            if (taskReview.receive(message)) {
+              if (message.speaker === 'owner') scopePlans(message.history_uid, socket);
+              else {
+                scopePlans();
+                if (message.speaker) focusAction('end');
+              }
+            }
+            return;
+          }
+          if (message.type === 'followups') return receivePlans(message);
+          if (message.type === 'plan-preview') return openPreview(message);
+          if (message.type === 'history-deleted') loadPlans();
           if (message.type === 'text-receipt') {
             this.textSubmission.receive(socket, message.request_id, message.status);
             return;
@@ -365,10 +379,14 @@ class WebSocketService {
             return;
           }
           this.messageSubject.next(message);
-          if (['speaker-session', 'history-data', 'new-history-created'].includes(message.type))
-            taskReview.scope(message.history_uid);
-          if (message.type === 'task-progress' && message.stage === 'start') {
-            taskReview.started(message.request_id);
+          if (message.type === 'speaker-session') {
+            if (message.owner === false) focusAction('end');
+            if (useDraft.getState().image) clearDraft();
+          }
+          const started = message.type === 'task-progress' && message.stage === 'start';
+          if (started) taskReview.started(message.request_id);
+          if (started || ['speaker-session', 'history-data', 'new-history-created'].includes(message.type)) {
+            if (message.history_uid !== usePlans.getState().owner) scopePlans();
             taskReview.scope(message.history_uid);
           }
           if (message.type === 'history-deleted' || message.type === 'stream-reset')
@@ -385,6 +403,7 @@ class WebSocketService {
 
       socket.onclose = () => {
         this.textSubmission.disconnected(socket);
+        if (this.ws === socket) scopePlans();
         taskReview.disconnect(socket);
         if (this.ws !== socket) return;
         window.api?.setDisconnectedMode(true);
@@ -395,6 +414,7 @@ class WebSocketService {
 
       socket.onerror = () => {
         this.textSubmission.disconnected(socket);
+        if (this.ws === socket) scopePlans();
         taskReview.disconnect(socket);
         if (this.ws !== socket) return;
         this.currentState = 'CLOSED';
@@ -440,6 +460,7 @@ class WebSocketService {
     this.reconnectAttempts = 0;
     if (this.ws) {
       this.textSubmission.disconnected(this.ws);
+      scopePlans();
       taskReview.disconnect(this.ws);
     }
     this.ws?.close();

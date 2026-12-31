@@ -1,8 +1,8 @@
-import type { ModelState } from '../../../preload/chat-models';
+import type { ModelState, ModelRoute } from '../../../preload/chat-models';
 
 type Connection = Pick<WebSocket, 'readyState' | 'send'>;
 type Receipt = 'accepted' | 'invalid' | 'model-changed';
-type Result = Receipt | 'pending' | 'offline' | 'model-busy' | 'unavailable' | 'unknown';
+type Result = Receipt | 'changed' | 'pending' | 'offline' | 'model-busy' | 'unavailable' | 'unknown';
 
 // A receipt confirms queue admission only. Never carry a pending send across connections.
 export class TextSubmission {
@@ -27,7 +27,9 @@ export class TextSubmission {
     if (this.pending?.socket === socket) this.pending.finish('unknown');
   }
 
-  async submit(draft: string, person: string): Promise<Result> {
+  async submit(draft: string, person: string, current = () => true,
+    followup?: { uid: string; id: string; text: string; at: number },
+    matches?: (route: ModelRoute) => boolean): Promise<Result> {
     if (this.submitting) return 'pending';
     const text = draft.trim();
     if (!text || draft.length > 4096) return 'invalid';
@@ -42,6 +44,8 @@ export class TextSubmission {
       )) return 'unavailable';
       if (this.socket() !== socket || socket.readyState !== WebSocket.OPEN) return 'offline';
 
+      if (matches && !matches(selected)) return 'model-changed';
+      if (!current()) return 'changed';
       const id = crypto.randomUUID();
       return await new Promise<Result>((resolve) => {
         const finish = (status: Result) => {
@@ -55,7 +59,7 @@ export class TextSubmission {
         this.pending = { socket, id, finish };
         try {
           socket.send(JSON.stringify({
-            type: 'text-input', request_id: id, selection: selected, person, text,
+            type: 'text-input', request_id: id, selection: selected, person, text, followup,
           }));
         } catch {
           finish('offline');

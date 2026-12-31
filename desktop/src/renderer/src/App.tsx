@@ -18,6 +18,7 @@ import { CameraProvider } from "./context/camera-context";
 import { ChatHistoryProvider } from "./context/chat-history-context";
 import { CharacterConfigProvider } from "./context/character-config-context";
 import { Toaster } from "./components/ui/toaster";
+import { FocusDialog, PlanBubble } from "./components/ui/plan-feedback";
 import { BubbleToastContainer } from "./components/ui/bubble-toast";
 import { VADProvider } from "./context/vad-context";
 import { Live2D } from "./components/canvas/live2d";
@@ -63,17 +64,24 @@ function AppContent(): JSX.Element {
   document.body.style.width = '100%';
 
   useEffect(() => {
+    const openChat = () => {
+      if (mode === 'pet') (window as any).inputSubtitle?.open();
+      else setIsFooterCollapsed(false);
+    };
     const focusChat = () => {
       // Commit the input before focusing, even when a frame is already pending.
-      flushSync(() => {
-        if (mode === 'pet') (window as any).inputSubtitle?.open();
-        else setIsFooterCollapsed(false);
-      });
+      flushSync(openChat);
       document.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
     };
     const ipc = window.electron?.ipcRenderer;
     ipc?.on('focus-chat', focusChat);
-    return () => { ipc?.removeListener('focus-chat', focusChat); };
+    window.addEventListener('show-companion-plans', openChat);
+    window.addEventListener('reply-to-plan', focusChat);
+    return () => {
+      ipc?.removeListener('focus-chat', focusChat);
+      window.removeEventListener('show-companion-plans', openChat);
+      window.removeEventListener('reply-to-plan', focusChat);
+    };
   }, [mode, setIsFooterCollapsed]);
 
   // Apply drag region styles for pet mode only
@@ -236,7 +244,8 @@ function AppWithGlobalStyles(): JSX.Element {
                               <BrowserProvider>
                                 <WebSocketHandler>
                                   <Toaster />
-                                  <BubbleToastContainer />
+                                  <BubbleToastContainer><PlanBubble /></BubbleToastContainer>
+                                  <FocusDialog />
                                   <ProactiveSpeakProvider><AppContent /></ProactiveSpeakProvider>
                                 </WebSocketHandler>
                               </BrowserProvider>

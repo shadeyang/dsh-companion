@@ -27,6 +27,8 @@ mac:
   category: public.app-category.utilities
   extendInfo:
     LSUIElement: true
+    NSRemindersUsageDescription: 读取可写列表，向你选择的列表添加一次性提醒并核对提醒时间。
+    NSRemindersFullAccessUsageDescription: 系统要求完整访问提醒事项。仅查看可写列表、写入和核对你确认的单次提醒。
     NSMicrophoneUsageDescription: 本地识别你的语音，转写文字会发给当前选中的 DSH 模型。可拒绝并使用文字聊天。
 npmRebuild: false
 publish: null

@@ -222,6 +222,8 @@ export function apply(ctx, { root }) {
   }
   async function handle(body, signal, onText, onProgress) {
     const { op, id, text, resume } = body
+    if (op === 'ask' && ['image', 'images', 'attachment', 'attachments', 'content'].some(k => k in body))
+      fail('BAD_REQUEST')
     if (op === 'models') return standaloneCatalog(ctx.llm)
     if (op === 'companion-complete') return complete(ctx.llm, body, signal)
     // Administrative checks on the existing authenticated local socket. Only DSH

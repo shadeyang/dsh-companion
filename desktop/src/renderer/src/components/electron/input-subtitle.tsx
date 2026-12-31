@@ -1,3 +1,5 @@
+import { ComposerTools, ComposerPanel } from '../ui/composer-panel';
+import { canSend, useDraft, imageHandlers } from '@/services/composer';
 import { PetTaskBar, useShowTasks } from '../ui/task-panel';
 import { stopReading } from '@/utils/reading';
 import { SpeakerPicker } from '@/components/ui/speaker-picker';
@@ -125,8 +127,8 @@ export function InputSubtitle() {
         : aiState === 'interrupted' && turn?.interrupted
           ? '已打断'
           : '';
-  const hasDraft = !!inputValue.trim();
-  const stopOnly = busy && !inputValue;
+  const hasDraft = useDraft(canSend);
+  const stopOnly = busy && !inputValue && !hasDraft;
   const action = stopOnly ? '中断任务' : busy ? '打断并发送' : '发送消息';
   const progressLabel = turn?.interrupted
     ? '已打断'
@@ -199,7 +201,6 @@ export function InputSubtitle() {
   }, [isPet, handleClose, handleOpen]);
 
   useShowTasks(handleOpen);
-
   if (!isVisible) return null;
 
   return (
@@ -229,7 +230,7 @@ export function InputSubtitle() {
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
-      <div data-companion-anchor="" className="pet-dialog">
+      <div data-companion-anchor="" {...imageHandlers} className="pet-dialog">
         {/* The turn expires with the reply. The caption toggle only controls the transcript. */}
         {turn && <PetTaskBar key={turn.id} turnId={turn.id} />}
         {showMessages && (
@@ -415,7 +416,9 @@ export function InputSubtitle() {
               <LuX size={16} />
             </button>
           </div>
+          <ComposerPanel/>
           <div className="pet-composer">
+            <ComposerTools/>
             <div className="pet-draft">
               <textarea data-chat-input
                 ref={inputRef}

@@ -168,9 +168,32 @@ function menuManager(electron = {}) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText
   const out = {}
-  Function('require', 'exports', js)((name) => name === 'electron' ? electron : {}, out)
+  const reminders = {}
+  Function('exports', ts.transpileModule(readFileSync('desktop/src/main/reminder-confirmation.ts', 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText)(reminders)
+  Function('require', 'exports', js)((name) => {
+    if (name === 'electron') return electron
+    if (name === './reminder-confirmation') return reminders
+    return {}
+  }, out)
   return Object.create(out.MenuManager.prototype)
 }
+
+test('focus menu lists increasing durations and opens custom duration last', () => {
+  const menu = menuManager()
+  const sent = []
+  const sender = { send: (...args) => sent.push(args) }
+  menu.attention = { speaker: 'owner' }
+  menu.windows = { getWindow: () => ({ webContents: sender, focus() {}, setFocusable() {} }) }
+  const choices = menu.focusMenu(sender)[0].submenu
+  assert.deepEqual(choices.map(item => item.label), ['5 分钟', '15 分钟', '30 分钟', '1 小时', '自定义时长…'])
+  choices.forEach(item => item.click())
+  assert.deepEqual(sent, [
+    ...[5, 15, 30, 60].map(n => ['companion-focus', 'start', n]),
+    ['companion-focus', 'custom', undefined],
+  ])
+})
 
 test('right click is interaction only, management stays on the tray', () => {
   const menu = menuManager()

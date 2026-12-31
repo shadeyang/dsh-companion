@@ -10,4 +10,6 @@ cp "$sherpa"/lib/{libsherpa-onnx-c-api,libonnxruntime.1.17.1}.dylib "$dest/"
 /usr/bin/swiftc -target arm64-apple-macosx12.0 -O media/semantic.swift -o "$dest/semantic"
 /usr/bin/swiftc -target arm64-apple-macosx12.0 -O media/fullscreen.swift -o "$dest/fullscreen"
 cp run/sdk/sherpa_onnx-1.10.46.dist-info/LICENSE run/payload/licenses/sherpa-onnx.txt
+/usr/bin/swiftc -target arm64-apple-macosx12.0 -O media/recognize.swift -o "$dest/recognize"
+/usr/bin/swiftc -target arm64-apple-macosx12.0 -O media/ReminderSchedule.swift media/reminders.swift -o "$dest/reminders"
 for file in "$dest"/*; do /usr/bin/codesign --force --sign - "$file"; done

@@ -47,12 +47,13 @@ if [[ "$identity" != "-" ]]; then
   bash scripts/build-speaker-cache "$identity" "$voice/speaker-cache"
 fi
 # A host-native Electron or helper can sign successfully but fail on the target.
+helpers=("$voice"/{semantic,voice,fullscreen,recognize,reminders})
 for binary in "$app/Contents/MacOS/DSH Companion" "$electron/Electron Framework" \
   "$frameworks"/*.app/Contents/MacOS/* "$electron"/Libraries/*.dylib \
-  "$electron/Helpers/chrome_crashpad_handler" "$voice"/../pet-click.node "$voice"/*.dylib "$voice"/{semantic,voice,fullscreen}; do
+  "$electron/Helpers/chrome_crashpad_handler" "$voice"/../pet-click.node "$voice"/*.dylib "${helpers[@]}"; do
   /usr/bin/lipo "$binary" -verify_arch arm64 || { echo "Missing arm64 in $binary"; exit 1; }
 done
-for part in "$voice"/../pet-click.node "$voice"/*.dylib "$voice"/{semantic,voice,fullscreen} \
+for part in "$voice"/../pet-click.node "$voice"/*.dylib "${helpers[@]}" \
   "$electron"/Libraries/*.dylib "$electron/Helpers/chrome_crashpad_handler" \
   "$frameworks/Squirrel.framework/Versions/A/Resources/ShipIt" \
   "$frameworks"/*.framework "$frameworks"/*.app "$app";do
@@ -66,6 +67,11 @@ test -x "$app/Contents/Resources/companion/voice/voice"
 test -x "$app/Contents/Resources/companion/voice/semantic"
 test -x "$app/Contents/Resources/companion/voice/fullscreen"
 test "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" = true
+test -x "$app/Contents/Resources/companion/voice/recognize"
+test -x "$voice/reminders"
+for key in NSRemindersUsageDescription NSRemindersFullAccessUsageDescription; do
+  plutil -extract "$key" raw "$app/Contents/Info.plist" >/dev/null
+done
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 zip="release/DSH-Companion-$version-arm64.zip"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$zip"

@@ -1,0 +1,133 @@
+.composer-tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: #d6eaff;
+}
+.composer-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 30px;
+  cursor: pointer;
+}
+.composer-panel:empty {
+  display: none;
+}
+.composer-panel {
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #eef5ff;
+  background: #202732;
+  max-height: min(42vh, 310px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-app-region: no-drag;
+  line-height: 1.55;
+}
+.composer-panel.window-panel {
+  position: absolute;
+  bottom: 100%;
+  width: 100%;
+  z-index: 10;
+}
+.composer-panel div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 3px 0;
+}
+.composer-panel img {
+  width: 76px;
+  max-height: 55px;
+  object-fit: contain;
+}
+.composer-panel select,
+.composer-panel input,
+.composer-panel textarea {
+  display: block;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: white;
+  background: #141921;
+  border: 1px solid #475466;
+  color-scheme: dark;
+  margin: 5px 0;
+}
+.composer-panel div button {
+  width: auto;
+  padding: 3px 8px;
+  cursor: pointer;
+  background: #344457;
+  color: #cae7ff;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.composer-panel button:disabled,
+.composer-tools button:disabled {
+  opacity: 0.55;
+}
+.composer-panel section {
+  border-top: 1px solid #ffffff20;
+  padding-top: 5px;
+}
+
+.composer-panel [hidden] {
+  display: none;
+}
+
+.composer-panel .private-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.composer-panel .private-list input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.composer-panel [role='alert'] {
+  color: #ffd3ad;
+}
+
+.composer-panel .plan-time {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.composer-panel .plan-time > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 5px 10px;
+}
+.composer-panel .plan-time input {
+  width: 3.2em;
+  text-align: center;
+}
+.composer-panel .plan-time input[aria-invalid='true'] {
+  border-color: #ff9898;
+}
+.composer-panel .plan-calendar {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+.composer-panel .plan-calendar > div {
+  grid-column: 1 / -1;
+  justify-content: space-between;
+}
+.composer-panel .plan-calendar button {
+  padding: 2px 5px;
+}
+.composer-panel .plan-calendar button[aria-pressed='true'] {
+  background: #a7d8ff;
+  color: #141921;
+}
