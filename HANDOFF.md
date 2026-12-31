@@ -4,6 +4,13 @@
 
 Used by Codex, WorkBuddy or another coding agent to resume the same task after a switch. Update this file before handing off. Never store secrets, certificates, personal data or private local paths here.
 
+## 3.9.6 记录（2026-12-30）
+
+- 12 月 31 日跟进合盖后任务终止。本机连接已移到预加载层的 Node.js WebSocket，修订版已备份安装。模拟冻结、离线和唤醒后同一任务完成一次，桌面回归通过。下一步用无副作用的任务实测合盖，若再断开，核对任务状态、服务报错和睡眠时间，区分本机断线与远端中断。不要自动重发。
+- 断线后只核对，不重发。已实现本人最近 8 条任务的状态记录、按消息 ID 定位历史、任务面板「待核对」和隐藏桌宠时的菜单栏提示。修复空白对话重连更换会话 ID 导致未确认提交消失的问题。
+- 317 项自动测试、类型检查、构建、隔离应用及两轮桌面检查通过。已备份旧版并安装，服务已连接，任务查询能力和原有数据已核对。详见[验收记录](docs/zh-CN/roadmap.md#evidence)。
+- 12 月 31 日用户已验收 3.9.6 并授权提交和推送。v3.9.5 遗留的长时常驻及语音释放仍可继续复核。
+
 ## 3.9.5 记录（2026-12-30）
 
 - 已在保持可见动画质量的前提下优化绘制、语音识别模型驻留、音频输出及状态轮询。局部画布和静态网格缓存暂缓，测量与原因见[验收记录](docs/zh-CN/roadmap.md#evidence)。

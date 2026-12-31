@@ -211,11 +211,33 @@ export class MenuManager {
     ];
   }
 
+  private attention?: { speaker: string; uid: string; unread: boolean };
+  private approvals = new Set<{ speaker: string; uid: string }>();
+
+  pendingApproval(speaker: string, uid: string) {
+    const approval = { speaker, uid };
+    this.approvals.add(approval);
+    this.updateTrayMenu();
+    return () => {
+      if (this.approvals.delete(approval)) this.updateTrayMenu();
+    };
+  }
+
+  private pending() {
+    const state = this.attention;
+    return !!state?.speaker && (state.unread || [...this.approvals].some(
+      (a) => a.speaker === state.speaker && a.uid === state.uid,
+    ));
+  }
+
   updateTrayMenu(): void {
     if (!this.tray) return;
     // console.log('Updating tray menu, current mode:', this.currentMode)
 
-    this.tray.setToolTip(this.versionLabel());
+    const win = this.windows.getWindow();
+    const marked = this.pending() && (!win?.isVisible() || win.isMinimized());
+    if (process.platform === 'darwin') this.tray.setTitle(marked ? '•' : '');
+    this.tray.setToolTip(this.versionLabel() + (marked ? ' · 待处理' : ''));
     this.tray.setContextMenu(this.buildTrayMenu());
   }
 
@@ -275,7 +297,7 @@ export class MenuManager {
         ? { label: '隐藏桌宠', click: () => this.windows.getWindow()?.hide() }
         : { label: '显示桌宠', click: () => this.windows.show() },
       { label: '查询对话历史…', click: () => void openHistory() },
-      { label: '任务面板…', click: () => {
+      { label: !visible && this.pending() ? '任务面板… · 待处理' : '任务面板…', click: () => {
         this.windows.show();
         this.windows.getWindow()?.webContents.send('show-task-panel');
       } },
@@ -313,8 +335,27 @@ export class MenuManager {
   }
 
   private setupContextMenu(): void {
-    ipcMain.on('task-history-open', (event) => {
-      if (petWindows().some((w) => w.webContents === event.sender)) void openHistory();
+    const observed = new WeakSet<Electron.WebContents>();
+    ipcMain.on('task-attention', ({ sender }, state) => {
+      if (this.windows.getWindow()?.webContents !== sender) return;
+      if (!observed.has(sender)) {
+        observed.add(sender);
+        const clear = () => {
+          this.attention = undefined;
+          this.updateTrayMenu();
+        };
+        sender.on('did-start-loading', clear);
+        sender.once('destroyed', clear);
+      }
+      this.attention = typeof state?.speaker === 'string' && typeof state.uid === 'string'
+        ? { speaker: state.speaker, uid: state.uid, unread: state.unread === true } : undefined;
+      this.updateTrayMenu();
+    });
+    ipcMain.on('task-history-open', (event, target) => {
+      if (!petWindows().some((w) => w.webContents === event.sender)) return;
+      if (!target) void openHistory();
+      else if (/^session-[a-f0-9-]{36}$/.test(target.uid) && /^[\w.:-]{1,128}$/.test(target.inputId))
+        void openHistory({ uid: target.uid, inputId: target.inputId });
     });
     ipcMain.on('history-saved', (event, uid) => {
       if (petWindows().some((w) => w.webContents === event.sender)) historySaved(uid);

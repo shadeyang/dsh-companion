@@ -121,6 +121,6 @@ test('lost receipt or disconnect after admission never replays a turn', async (t
     env.socket = { ...env.socket }
     t.mock.timers.tick(60000)
     assert.equal(env.sent.length, 1)
-    assert.deepEqual(turns, [{ text: '测试', person: 'owner', selection: selected }])
+    assert.deepEqual(turns, [{ text: '测试', person: 'owner', selection: selected, requestId: env.sent[0].request_id }])
   }
 })

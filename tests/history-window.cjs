@@ -128,6 +128,21 @@ async function fixture(resources, test) {
 }
 
 module.exports = async function historyWindow(resources, preview) {
+  await fixture(resources, async ({ win, save, run, until, load }) => {
+    const uid = 'session-' + randomUUID()
+    const rows = Array.from({ length: 45 }, (_, i) => {
+      const pair = messages(i, '重复提交', '测试回复 ' + i)
+      pair[0].id = 'input-' + i
+      return pair
+    }).flat()
+    save(uid, rows)
+    await load()
+    win.webContents.send('history-locate', { uid, inputId: 'input-41' })
+    await until("document.querySelector('.turn.found')?.dataset.turn === '41'")
+    assert(await run("document.querySelector('.turn.found').textContent.includes('测试回复 41')"))
+    console.log('PASS history opens the exact task turn despite identical text')
+  })
+
   await fixture(
     resources,
     async ({ win, save, notify, run, until, load, change, click, exported, transfers }) => {

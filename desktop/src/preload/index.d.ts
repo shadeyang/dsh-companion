@@ -4,7 +4,7 @@ declare global {
   interface Window {
     electron: ElectronAPI
     api: import('./chat-models').ModelAPI & {
-      companionProtocol: string
+      openCompanionSocket: typeof import('./companion-socket').openCompanionSocket
       onCompanionLocked: (callback: (paused: boolean) => void) => () => void
       onRenderVisibility: (callback: (visible: boolean) => void) => () => void
       setDisconnectedMode: (disconnected: boolean) => void

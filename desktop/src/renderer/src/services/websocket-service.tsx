@@ -1,3 +1,4 @@
+import { taskReview } from './task-review';
 import { silent } from '@/utils/reading';
 /* eslint-disable no-use-before-define */
 import { TextSubmission } from './text-submission';
@@ -129,14 +130,47 @@ const getTranslation = () => {
   return i18n.t.bind(i18n);
 };
 
+class CompanionSocket {
+  readyState: number = WebSocket.CONNECTING;
+  onopen?: () => void;
+  onmessage?: (event: { data: string }) => void;
+  onerror?: () => void;
+  onclose?: () => void;
+
+  private transport = window.api!.openCompanionSocket((event, data) => {
+    if (event === 'close') {
+      this.readyState = WebSocket.CLOSED;
+      this.onclose?.();
+    } else if (event === 'error') {
+      this.onerror?.();
+    } else if (event === 'open' && this.readyState === WebSocket.CONNECTING) {
+      this.readyState = WebSocket.OPEN;
+      this.onopen?.();
+    } else if (event === 'message' && this.readyState === WebSocket.OPEN) {
+      this.onmessage?.({ data: data! });
+    }
+  });
+
+  send(text: string) {
+    this.transport.send(text);
+  }
+
+  close() {
+    if (this.readyState >= WebSocket.CLOSING) return;
+    this.readyState = WebSocket.CLOSING;
+    this.transport.close();
+  }
+}
+
 class WebSocketService {
   private static instance: WebSocketService;
 
-  private ws: WebSocket | null = null;
+  private ws: CompanionSocket | null = null;
 
   readonly textSubmission = new TextSubmission(
     () => this.currentState === 'OPEN' ? this.ws : null,
     () => window.api.chatModels(),
+    (id, accepted, person) => taskReview.receipt(id, accepted, person),
   );
 
   private messageSubject = new Subject<MessageEvent>();
@@ -288,7 +322,7 @@ class WebSocketService {
       console.log('[WebSocketService] Creating new WebSocket connection...');
       if (url !== 'ws://127.0.0.1:12493/client-ws') throw new Error('DSH Companion 仅连接本机服务');
       // The service restores the last installed character, including imported Unicode names.
-      const socket = new WebSocket(url + '?resume=1', window.api!.companionProtocol);
+      const socket = new CompanionSocket();
       this.ws = socket;
       this.currentState = 'CONNECTING';
       this.stateSubject.next('CONNECTING');
@@ -315,6 +349,8 @@ class WebSocketService {
           const message = JSON.parse(event.data);
           this.clearProbe();
           if (message.type === 'connection-ok') return;
+          if (message.type === 'speaker-state' && message.task_status) taskReview.connect(socket);
+          if (message.type === 'task-status') return taskReview.receive(message);
           if (message.type === 'text-receipt') {
             this.textSubmission.receive(socket, message.request_id, message.status);
             return;
@@ -324,10 +360,19 @@ class WebSocketService {
             sessionStorage.setItem('companion-active', message.history_uid);
           }
           if (message.type === 'history-saved') {
+            taskReview.refresh();
             window.electron?.ipcRenderer?.send('history-saved', message.history_uid);
             return;
           }
           this.messageSubject.next(message);
+          if (['speaker-session', 'history-data', 'new-history-created'].includes(message.type))
+            taskReview.scope(message.history_uid);
+          if (message.type === 'task-progress' && message.stage === 'start') {
+            taskReview.started(message.request_id);
+            taskReview.scope(message.history_uid);
+          }
+          if (message.type === 'history-deleted' || message.type === 'stream-reset')
+            taskReview.refresh();
         } catch {
           console.error('Failed to parse WebSocket message');
           showBubbleToast(
@@ -340,6 +385,7 @@ class WebSocketService {
 
       socket.onclose = () => {
         this.textSubmission.disconnected(socket);
+        taskReview.disconnect(socket);
         if (this.ws !== socket) return;
         window.api?.setDisconnectedMode(true);
         this.currentState = 'CLOSED';
@@ -349,6 +395,7 @@ class WebSocketService {
 
       socket.onerror = () => {
         this.textSubmission.disconnected(socket);
+        taskReview.disconnect(socket);
         if (this.ws !== socket) return;
         this.currentState = 'CLOSED';
         this.stateSubject.next('CLOSED');
@@ -391,7 +438,10 @@ class WebSocketService {
   disconnect() {
     this.cancelReconnect();
     this.reconnectAttempts = 0;
-    if (this.ws) this.textSubmission.disconnected(this.ws);
+    if (this.ws) {
+      this.textSubmission.disconnected(this.ws);
+      taskReview.disconnect(this.ws);
+    }
     this.ws?.close();
     this.ws = null;
   }

@@ -1,19 +1,21 @@
 import type { ModelState } from '../../../preload/chat-models';
 
+type Connection = Pick<WebSocket, 'readyState' | 'send'>;
 type Receipt = 'accepted' | 'invalid' | 'model-changed';
 type Result = Receipt | 'pending' | 'offline' | 'model-busy' | 'unavailable' | 'unknown';
 
 // A receipt confirms queue admission only. Never carry a pending send across connections.
 export class TextSubmission {
   private submitting = false;
-  private pending?: { socket: WebSocket; id: string; finish: (status: Result) => void };
+  private pending?: { socket: Connection; id: string; finish: (status: Result) => void };
 
   constructor(
-    private socket: () => WebSocket | null,
+    private socket: () => Connection | null,
     private models: () => Promise<ModelState>,
+    private receipt?: (id: string, accepted: boolean, person: string) => void,
   ) {}
 
-  receive(socket: WebSocket, id: string, status: string) {
+  receive(socket: Connection, id: string, status: string) {
     const pending = this.pending;
     if (!pending || pending.socket !== socket || pending.id !== id) return;
     if (status === 'accepted' || status === 'invalid' || status === 'model-changed') {
@@ -21,7 +23,7 @@ export class TextSubmission {
     }
   }
 
-  disconnected(socket: WebSocket) {
+  disconnected(socket: Connection) {
     if (this.pending?.socket === socket) this.pending.finish('unknown');
   }
 
@@ -46,6 +48,8 @@ export class TextSubmission {
           clearTimeout(timer);
           this.pending = undefined;
           resolve(status);
+          if (status === 'accepted' || status === 'unknown')
+            this.receipt?.(id, status === 'accepted', person);
         };
         const timer = setTimeout(() => finish('unknown'), 5000);
         this.pending = { socket, id, finish };

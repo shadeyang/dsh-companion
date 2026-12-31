@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { LuChevronDown, LuHistory, LuListChecks } from 'react-icons/lu';
 import { useInterrupt } from '@/hooks/utils/use-interrupt';
-import { taskHistory, taskLabel, type Task } from '@/utils/task-history';
+import { taskReview } from '@/services/task-review';
+import { needsReview, taskHistory, taskLabel, type Task } from '@/utils/task-history';
 import './task-panel.css';
 
 const hover = (active: boolean) => window.api?.updateComponentHover?.('task-panel', active);
@@ -12,18 +13,22 @@ const clock = (ms: number) => {
 
 function hint(task: Task, now: number) {
   switch (task.outcome) {
+    case 'accepted':
+      return '结果未知，尚未核实对应轮次和回复，请先查看对话历史。';
     case 'interrupted':
       return '已执行的操作不会撤销，请核对实际结果。';
     case 'disconnected':
       return '结果未知，请核对对话历史和实际操作，避免重复执行。';
     case 'unknown':
-      return '请先核对对话历史和实际操作，避免重复执行。';
+      return task.accepted
+        ? '缺少完整的执行结果，请先核对历史和实际操作。'
+        : '缺少接收回执或轮次关联，请手动核对历史，避免重复执行。';
     case 'tool-error':
       return '已收到回复，部分操作报错，请核对结果。';
     case 'failed':
       return '请先核对已执行的操作。';
     case 'completed':
-      return '';
+      return '收到回复不代表文件操作成功。';
     default:
       if (now - task.last >= 30000)
         return '已有 ' + clock(now - task.last) + ' 没有新进展，可核对对话历史。';
@@ -37,7 +42,9 @@ function TaskRow({ task, now }: { task: Task; now: number }) {
     <li data-outcome={task.outcome ?? 'running'}>
       <div className="task-summary">
         <strong>{taskLabel(task)}</strong>
-        <time>{new Date(task.started).toLocaleTimeString('zh-CN', { hour12: false })} 开始</time>
+        <time>{new Date(task.started).toLocaleString('zh-CN', {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+        })}</time>
         <span>{clock((task.ended ?? now) - task.started)}</span>
       </div>
       {(task.count > 0 || task.errors > 0) && (
@@ -54,6 +61,11 @@ function TaskRow({ task, now }: { task: Task; now: number }) {
         </p>
       )}
       {message && <p className="task-hint">{message}</p>}
+      {task.inputId && task.uid && (
+        <button type="button" onClick={() => window.electron.ipcRenderer.send(
+          'task-history-open', { uid: task.uid, inputId: task.inputId },
+        )}>定位到本轮</button>
+      )}
     </li>
   );
 }
@@ -117,7 +129,21 @@ export function PetTaskBar({ turnId }: { turnId: string }) {
 function OpenPanel({ close }: { close: () => void }) {
   const { tasks, active, now } = useTasks();
   const { interrupt } = useInterrupt();
-  useEffect(() => () => hover(false), []);
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const pending = tasks.filter(needsReview);
+  useEffect(() => {
+    taskReview.refresh();
+    return () => hover(false);
+  }, []);
+  useEffect(() => {
+    if (!pendingOnly || !tasks.some((task) => needsReview(task) && !task.seen)) return;
+    const markVisible = () => {
+      if (document.visibilityState === 'visible') taskReview.refresh(true);
+    };
+    markVisible();
+    document.addEventListener('visibilitychange', markVisible);
+    return () => document.removeEventListener('visibilitychange', markVisible);
+  }, [pendingOnly, tasks]);
   return (
     <section
       className="task-panel"
@@ -128,15 +154,19 @@ function OpenPanel({ close }: { close: () => void }) {
     >
       <header>
         <h2>任务面板</h2>
-        <span>当前对话 · 最近 {tasks.length} 条</span>
+        <span>最近 {tasks.length} 条</span>
+        <button type="button" aria-pressed={pendingOnly}
+          onClick={() => setPendingOnly(!pendingOnly)}>
+          {pendingOnly ? '查看全部' : '待核对 ' + pending.length}
+        </button>
         <button type="button" aria-label="关闭任务面板" onClick={close}>
           ×
         </button>
       </header>
-      {tasks.length ? (
-        <TaskList tasks={tasks} now={now} />
+      {(pendingOnly ? pending : tasks).length ? (
+        <TaskList tasks={pendingOnly ? pending : tasks} now={now} />
       ) : (
-        <p className="task-empty">当前对话暂无任务</p>
+        <p className="task-empty">{pendingOnly ? '暂无待核对任务' : '当前对话暂无任务'}</p>
       )}
       <footer>
         <button type="button" onClick={openHistory}>

@@ -766,7 +766,7 @@
       const actions = el('div', 'actions')
       const end = offset + rows.length
       const target = jump ?? (preserve ? visible?.current : undefined)
-      const current = hits?.includes(target) ? target : hits?.find((i) => i >= offset && i < end)
+      const current = !hits || hits.includes(target) ? target : hits?.find((i) => i >= offset && i < end)
       visible = { offset, current, revision: request.revision, filter: request.filter }
       if (hits?.length) {
         const position = hits.indexOf(current)
@@ -808,9 +808,9 @@
       if (actions.childElementCount) header.append(actions)
       detail.replaceChildren(header, body)
       const section = body.children[current - offset]
-      if (hits && section) section.classList.add('found')
+      if (section) section.classList.add('found')
       if (preserve) body.scrollTop = scroll
-      else if (hits && section) {
+      else if (section) {
         const target = section.querySelector('mark') || section
         body.scrollTop =
           target.getBoundingClientRect().top -
@@ -825,7 +825,7 @@
       $('count').textContent = '读取失败'
     }
 
-    async function show(thread, { jump, turn, preserve = false, scroll = false } = {}) {
+    async function show(thread, { jump, turn, inputId, preserve = false, scroll = false } = {}) {
       if (!thread || loadingList) return
       // A save in another conversation replaces the list but keeps this header.
       const index = result.items.findIndex((item) => item.revision === thread.revision)
@@ -839,18 +839,21 @@
       if (scroll) active.scrollIntoView({ block: 'nearest' })
       const same = thread.id === selected?.id
       selected = thread
-      if (!same) {
+      if (!same || inputId) {
         visible = null
         detail.replaceChildren(el('div', 'empty', '正在读取…'))
       }
       try {
         const data = await api.body({
           ...request,
+          inputId,
           turn: jump ?? turn ?? (preserve ? visible?.offset : undefined),
         })
         if (token !== generation) return
-        renderBody(thread, request, data, jump, preserve)
+        renderBody(thread, request, data, data.turn ?? jump, preserve)
       } catch {
+        if (inputId && token === generation)
+          detail.replaceChildren(el('div', 'empty', '无法唯一定位本轮，请手动核对历史。'))
         failure(token)
       }
     }
@@ -896,7 +899,7 @@
       list.scrollTop = restored ? list.scrollTop + restored.getBoundingClientRect().top - top : 0
     }
 
-    async function refresh({ reload = false, preserve = false, page, last = false } = {}) {
+    async function refresh({ reload = false, locate, preserve = false, page, last = false } = {}) {
       clearTimeout(timer)
       loadingList = true
       const token = ++generation
@@ -908,7 +911,7 @@
         role: $('role').value,
       }
       preserve = preserve && JSON.stringify(next) === JSON.stringify(visible?.filter)
-      const preferred = page === undefined ? selected?.id : undefined
+      const preferred = locate?.uid.slice(8) ?? (page === undefined ? selected?.id : undefined)
       try {
         const data = await api.list({
           archived: $('scope').value === 'archived',
@@ -937,14 +940,14 @@
             ? data.count + ' 条问候匹配'
             : data.total + ' 组 · ' + data.count + (filtered ? ' 条匹配' : ' 条记录')
         renderList(preserve)
-        const thread = data.items.find((t) => t.id === preferred) || data.items.at(last ? -1 : 0)
+        const thread = data.items.find((t) => t.id === preferred) || (!locate && data.items.at(last ? -1 : 0))
         if (!thread) {
           selected = visible = null
           detail.replaceChildren(
             el(
               'div',
               'empty',
-              data.available ? '没有匹配的会话，试试重置筛选条件。' : '暂无对话记录',
+              locate ? '对应会话已清理或无法读取。' : data.available ? '没有匹配的会话，试试重置筛选条件。' : '暂无对话记录',
             ),
           )
           return
@@ -955,7 +958,7 @@
           list.children[data.items.indexOf(thread)].classList.add('active')
           return
         }
-        await show(thread, { preserve: keep, scroll: !keep })
+        await show(thread, { inputId: locate?.inputId, preserve: keep, scroll: !keep })
       } catch {
         if (token === generation) loadingList = false
         failure(token)
@@ -973,6 +976,12 @@
       refresh()
     }
     $('refresh').onclick = () => refresh({ reload: true, preserve: true })
+    api.onLocate?.((locate) => {
+      $('scope').selectedIndex = 0
+      $('search').value = $('day').value = $('model').value = $('role').value = ''
+      $('kind').value = 'all'
+      refresh({ reload: true, locate })
+    })
     api.onChange(() => refresh({ preserve: true }))
     refresh()
     document.onkeydown = (e) => {

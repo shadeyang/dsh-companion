@@ -144,7 +144,8 @@ app.whenReady().then(async () => {
     if (!window.isDestroyed()) window.webContents.send('end-voice-session');
   });
   installMicPolicy(window);
-  serveApprovals(process.env.COMPANION_ROOT!, setupSpeakers(window));
+  serveApprovals(process.env.COMPANION_ROOT!, setupSpeakers(window),
+    (speaker, uid) => menuManager.pendingApproval(speaker, uid));
   menuManager.createTray();
   if (windowManager.getCurrentMode() === 'window') menuManager.restoreMode('window');
   app.on('before-quit', () => {

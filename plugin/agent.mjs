@@ -1,3 +1,4 @@
+import { forgetTasks } from './task-journal.mjs'
 import { applyAccess } from './access.mjs'
 import { workspace } from './workspace.mjs'
 import { randomUUID } from 'node:crypto'
@@ -88,6 +89,7 @@ export class Dialogue {
     const file = this.path(id)
     if (!existsSync(file)) return false
     renameSync(file, file + '.archived')
+    forgetTasks(this.dir, id)
     return true
   }
   async refresh(record) {
@@ -98,7 +100,7 @@ export class Dialogue {
     const local = record.messages.filter((m) => m.role === 'human' && m.inputKind)
     record.messages = result.messages.map((msg, i) => {
       if (msg.role === 'human') {
-        const exact = local.find((m) => m.id === msg.id)
+        const exact = local.find((m) => msg.id && m.id === msg.id)
         // A still-running older DSH plugin can return an unrelated local id.
         const candidates = exact
           ? [exact]
@@ -110,7 +112,7 @@ export class Dialogue {
         if (candidates.length !== 1) return msg
         const match = candidates[0]
         local.splice(local.indexOf(match), 1)
-        return { ...match, ...msg, timestamp: match.timestamp }
+        return { ...match, ...msg, id: msg.id, timestamp: match.timestamp }
       }
       const original = record.messages[i]
       const content = presentation(msg.content).text
@@ -199,6 +201,7 @@ export class Dialogue {
     const file = this.path(this.record.uid)
     writeFileSync(file + '.part', JSON.stringify(this.record), { mode: 0o600 })
     renameSync(file + '.part', file)
+    return input.id
   }
   async close() {
     inUse.delete(this.record.uid)

@@ -46,7 +46,7 @@
   color: #145d55;
   background: #e3f2ef;
 }
-.task-panel header button {
+.task-panel header button[aria-label] {
   margin-left: auto;
   padding: 0 7px;
   font-size: 20px;
@@ -159,4 +159,14 @@
 }
 .pet-tasks .task-hint {
   color: #ffce9c;
+}
+
+.task-panel header button[aria-pressed] {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.task-panel li button {
+  margin-top: 5px;
+  padding: 3px 8px;
+  font-size: 12px;
 }

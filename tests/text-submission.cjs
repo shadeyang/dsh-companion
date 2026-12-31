@@ -5,8 +5,8 @@ module.exports = async (page, run, until) => {
   // Keep text frames local to this renderer, including after a reconnect.
   await run(`(() => {
     window.framesSent = []
-    const original = WebSocket.prototype.send
-    WebSocket.prototype.send = function(raw) {
+    const original = TestSocket.prototype.send
+    TestSocket.prototype.send = function(raw) {
       const message = JSON.parse(raw)
       if (message.type === 'text-input') framesSent.push(message)
       else original.call(this, raw)
@@ -36,6 +36,25 @@ module.exports = async (page, run, until) => {
     assert.equal(await run('framesSent.length'), 0)
     await run(`draft("A"); enter(); enter(); ${button}.click(); ${button}.click()`)
     await until('framesSent.length===1')
+    // Hold the simulated receipt while probing the real socket across lock/wake.
+    await run(`(() => {
+      window.sleepSocket=testSocket
+      window.woke=false
+      const receive=testSocket.onmessage
+      testSocket.onmessage=data=>{
+        if(JSON.parse(data).type==='connection-ok') window.woke=true
+        receive(data)
+      }
+      window.beforeLock=sentTypes.length
+    })()`)
+    page.send('companion-locked', true)
+    await page.session.closeAllConnections()
+    page.send('companion-locked', false)
+    page.send('companion-recover')
+    await until('woke')
+    assert.equal(await run('sleepSocket===testSocket && testSocket.readyState===1'), true)
+    assert.equal(await run('sentTypes.slice(beforeLock).includes("interrupt-signal")'), false)
+    assert.equal(await run('framesSent.length'), 1)
     await run('draft("B"); ack("accepted")')
     await until('inputBox().value==="B"')
     await run(button + '.click()')
@@ -48,7 +67,9 @@ module.exports = async (page, run, until) => {
     await until('framesSent.length===3')
     await run('ack("accepted")')
     await until('inputBox().value===""')
-    await run('window.oldSocket=testSocket; testSocket.close(); draft("offline"); enter()')
+    await run('window.oldSocket=testSocket; testSocket.close()')
+    await until('oldSocket.readyState===3')
+    await run('draft("offline"); enter()')
     await until('hint().includes("恢复后")')
     await run('draft("offline edit")')
     await until('testSocket!==oldSocket && testSocket.readyState===1')
@@ -63,5 +84,17 @@ module.exports = async (page, run, until) => {
     assert.equal(await run('framesSent.length'), 4)
     assert.equal(await run('hint().includes("未收到确认")'), true)
     console.log('PASS', mode, 'validation, repeated Enter/click, edited draft, rejection, manual retry and reconnect without replay')
+    if (mode === 'window') {
+      await until('sentTypes.includes("task-status")')
+      page.send('show-task-panel')
+      const filter = 'document.querySelector(".task-panel button[aria-pressed]")'
+      await until(filter + '?.textContent.includes("待核对")')
+      await run(filter + '.click()')
+      await until(filter + '?.textContent.includes("查看全部")')
+      await until('document.querySelector(\'.task-panel li[data-outcome="unknown"]\')?.textContent.includes("缺少接收回执")')
+      assert.equal(await run('framesSent.length'), 4)
+      await run('document.querySelector(\'[aria-label="关闭任务面板"]\').click()')
+      console.log('PASS task panel filters unconfirmed submissions after reconnect without replay')
+    }
   }
 }

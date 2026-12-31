@@ -287,6 +287,7 @@ export function serveApprovals(
     vector: number[],
     options: { voiced: number; recentId: string | null },
   ) => { id: string; reason?: string },
+  onPending?: (speaker: string, uid: string) => () => void,
 ) {
   const run = join(root, 'run'),
     socket = join(run, 'approval.sock'),
@@ -377,10 +378,15 @@ export function serveApprovals(
           return;
         }
         if (check) return;
+        const clear = onPending?.(operation.speakerId ?? 'owner', operation.session);
+        if (clear) ctl.signal.addEventListener('abort', clear, { once: true });
         const answer = await showPrompt(
           { ...options, signal: ctl.signal },
           Math.max(1, deadline - Date.now()),
-        );
+        ).finally(() => {
+          if (clear) ctl.signal.removeEventListener('abort', clear);
+          if (!ctl.signal.aborted) clear?.();
+        });
         if (ctl.signal.aborted || Date.now() >= deadline || (key && generation !== revision))
           return;
         if (answer.response === 2 && key) {

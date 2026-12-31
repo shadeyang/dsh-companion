@@ -19,6 +19,7 @@ export function setSpeakers(people: Person[], lastVoice: string | null) {
   if (choice !== current) localStorage.setItem(storage, choice);
   useSpeakers.setState({ people, lastVoice, choice });
 }
+export const onSpeakerChange = useSpeakers.subscribe;
 export const typedSpeaker = () => useSpeakers.getState().choice;
 
 export function SpeakerPicker() {

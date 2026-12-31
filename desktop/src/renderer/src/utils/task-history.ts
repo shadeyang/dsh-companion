@@ -1,4 +1,4 @@
-// Keep only public operation categories and timings in this renderer, scoped to one conversation.
+// Operation details stay in memory. Only the current owner can restore verified summaries.
 const activities = new Map([
   ['system', '查询系统状态'],
   ['read', '读取文件'],
@@ -6,16 +6,34 @@ const activities = new Map([
   ['computer', '操作电脑'],
   ['command', '执行命令'],
 ]);
-type Outcome = 'completed' | 'failed' | 'interrupted' | 'disconnected' | 'unknown' | 'tool-error';
+type Outcome = 'accepted' | 'completed' | 'failed' | 'interrupted' | 'disconnected' | 'unknown' | 'tool-error';
 type Frame = {
   stage?: string;
+  request_id?: string;
   history_uid?: string;
   count?: number;
   category?: string;
   pending?: number;
   errors?: number;
 };
+export type Summary = {
+  streamId: string;
+  requestId: string;
+  uid?: string;
+  inputId?: string;
+  outcome: Outcome;
+  started: number;
+  ended?: number;
+  seen?: boolean;
+};
+
 export type Task = {
+  requestId?: string;
+  uid?: string;
+  inputId?: string;
+  accepted?: boolean;
+  seen?: boolean;
+  synced?: boolean;
   id: string;
   started: number;
   last: number;
@@ -31,6 +49,7 @@ export type Task = {
 };
 
 const outcomes: Record<Outcome, string> = {
+  accepted: '本机已接收',
   completed: '回复已完成',
   'tool-error': '工具报错',
   failed: '任务失败',
@@ -50,6 +69,17 @@ export function taskLabel(task: Task) {
 
 function numberOr(value: number | undefined, fallback: number) {
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
+export function needsReview(task: Task) {
+  return !!task.outcome && task.outcome !== 'completed';
+}
+
+function initial(id: string, started: number): Task {
+  return {
+    id, started, last: started, stage: 'model', cancelling: false,
+    hasOperations: false, count: 0, pending: 0, errors: 0, operations: [],
+  };
 }
 
 export class TaskHistory {
@@ -80,26 +110,65 @@ export class TaskHistory {
     this.publish([]);
   }
 
+  clear() {
+    this.uid = undefined;
+    this.publish([]);
+  }
+
+  receipt(requestId: string, accepted: boolean, now = Date.now()) {
+    if (this.tasks.some((task) => task.requestId === requestId)) return;
+    const row: Task = {
+      ...initial(requestId, now), requestId, accepted, ended: now,
+      outcome: accepted ? 'accepted' : 'unknown',
+    };
+    const tasks = this.tasks.slice();
+    tasks.splice(this.active() ? 1 : 0, 0, row);
+    this.publish(tasks.slice(0, 8));
+  }
+
+  restore(rows: Summary[], unconfirmed: Task[] = []) {
+    const active = this.active();
+    const merged: Task[] = [];
+    for (const row of rows.slice(0, 8)) {
+      if (!Object.prototype.hasOwnProperty.call(outcomes, row.outcome) || !row.requestId || !row.streamId) continue;
+      if (row.streamId === active?.id) continue;
+      const prior = this.tasks.find((task) =>
+        task.id === row.streamId && task.requestId === row.requestId);
+      if (prior?.ended && row.outcome === 'accepted') continue;
+      merged.push({
+        ...(prior ?? initial(row.streamId, row.started)),
+        requestId: row.requestId, started: row.started, uid: row.uid, inputId: row.inputId,
+        ended: row.ended, outcome: row.outcome, accepted: true, synced: true,
+        seen: row.seen || (prior?.seen && prior.outcome === row.outcome),
+      });
+    }
+    for (const task of [...this.tasks, ...unconfirmed]) {
+      if (task === active || task.synced || merged.some((r) =>
+        r.id === task.id || (task.id === task.requestId && r.requestId === task.requestId))) continue;
+      merged.push(task);
+    }
+    merged.sort((a, b) => b.started - a.started);
+    if (active) merged.unshift(active);
+    this.publish(merged.slice(0, 8));
+  }
+
+  reviewed() {
+    const reviewed = this.tasks.filter((task) => needsReview(task) && !task.seen);
+    if (reviewed.length) this.publish(this.tasks.map((task) =>
+      reviewed.includes(task) ? { ...task, seen: true } : task));
+    return reviewed.map(({ id, outcome }) => ({ streamId: id, outcome }));
+  }
+
   progress(id: string, frame: Frame, now = Date.now()) {
     const { stage } = frame;
     if (stage === 'start') {
-      if (this.tasks.some((task) => task.id === id)) return;
       this.scope(frame.history_uid);
+      const existing = this.tasks.find((task) => task.id === id);
+      if (existing && existing.outcome !== 'accepted') return;
       this.finish(this.active()?.id, 'unknown', now);
       this.publish([
-        {
-          id,
-          started: now,
-          last: now,
-          stage: 'model',
-          cancelling: false,
-          hasOperations: false,
-          count: 0,
-          pending: 0,
-          errors: 0,
-          operations: [],
-        },
-        ...this.tasks.slice(0, 7),
+        { ...initial(id, now), requestId: frame.request_id, accepted: !!frame.request_id },
+        ...this.tasks.filter((t) => t.id !== id && t.id !== frame.request_id).slice(0, 7),
       ]);
       return;
     }

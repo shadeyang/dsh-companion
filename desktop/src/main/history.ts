@@ -13,11 +13,12 @@ export function historySaved(uid: string) {
   if (panel && !panel.isDestroyed()) void notify?.(uid);
 }
 
-export async function openHistory() {
+export async function openHistory(target?: { uid: string; inputId: string }) {
   if (panel && !panel.isDestroyed()) {
     if (panel.isMinimized()) panel.restore();
     panel.show();
     panel.focus();
+    if (target) panel.webContents.send('history-locate', target);
     return;
   }
   const resources = join(process.resourcesPath, 'companion');
@@ -61,7 +62,9 @@ export async function openHistory() {
   });
   try {
     await win.loadFile(join(resources, 'history.html'));
-    if (!win.isDestroyed()) win.show();
+    if (win.isDestroyed()) return;
+    if (target) page.send('history-locate', target);
+    win.show();
   } catch {
     if (!win.isDestroyed()) win.close();
   }

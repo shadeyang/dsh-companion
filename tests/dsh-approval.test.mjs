@@ -219,7 +219,8 @@ test('approval reminder survives parallel steps until every outstanding request 
   assert.deepEqual(stages, ['tool', 'approval', 'approval', 'approval', 'approval', 'tool'])
 })
 
-async function socketFixture(t) {
+async function socketFixture(t, prompt) {
+  const activity = []
   const root = realpathSync(mkdtempSync('/tmp/companion-test-'))
   const run = join(root, 'run')
   const work = join(run, 'work')
@@ -233,12 +234,16 @@ async function socketFixture(t) {
     './prompt': {
       showPrompt: async (options) => {
         cards.push(options)
+        if (prompt) return prompt(options)
         return { response: choice }
       },
     },
   }
   Function('require', 'exports', compiled)((name) => modules[name] || require(name), host)
-  host.serveApprovals(root)
+  host.serveApprovals(root, undefined, (speaker, uid) => {
+    activity.push({ speaker, uid })
+    return () => activity.push('clear')
+  })
   t.after(() => {
     app.emit('before-quit')
     rmSync(root, { recursive: true, force: true })
@@ -260,6 +265,7 @@ async function socketFixture(t) {
   const check = (extra = {}) => submit({ ...extra, approval: randomUUID(), phase: 'check' })
   return {
     op,
+    activity,
     run,
     host,
     cards,
@@ -425,4 +431,19 @@ test('a late native DSH request under live Read Only opens neither review surfac
     assert.deepEqual(f.native, [])
     f.bridge.stop()
   }
+})
+
+test('approval attention lasts only while a valid prompt is outstanding', async (t) => {
+  const { op, run, activity, check } = await socketFixture(t, ({ signal }) =>
+    new Promise(resolve => signal.addEventListener('abort', () => resolve({ response: 0 }))))
+  await check()
+  assert.deepEqual(activity, [])
+  const ctl = new AbortController()
+  const result = requestDecision(run, op, ctl.signal, true)
+  for (let i = 0; i < 100 && !activity.length; i++) await tick()
+  assert.deepEqual(activity, [{ speaker: 'owner', uid: op.session }])
+  ctl.abort()
+  await assert.rejects(result, { code: 'ABORT_ERR' })
+  for (let i = 0; i < 100 && activity.length < 2; i++) await tick()
+  assert.deepEqual(activity, [{ speaker: 'owner', uid: op.session }, 'clear'])
 })

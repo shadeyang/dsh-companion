@@ -145,7 +145,8 @@ export function turns(messages, source = []) {
       // Old builds stamped both messages at save time.
       r.start = 0
     }
-    delete r.id
+    // Keep the original message ID private to the index, including during exports.
+    Object.defineProperty(r, 'id', { enumerable: false })
   }
   return rows
 }
@@ -399,9 +400,17 @@ export class HistoryIndex {
     const thread = this.thread(request)
     const hits = matches(thread, request.filter || {})
     const { rows } = thread
-    const target = Math.max(0, Math.min(request.turn ?? hits?.[0] ?? 0, rows.length - 1))
+    let turn = request.turn
+    if (request.inputId !== undefined) {
+      const id = request.inputId
+      turn = rows.findIndex((r) => r.id === id)
+      if (!id || turn < 0 || rows.findIndex((r, i) => i > turn && r.id === id) >= 0)
+        throw Error('HISTORY_TURN')
+    }
+    const target = Math.max(0, Math.min(turn ?? hits?.[0] ?? 0, rows.length - 1))
     const offset = pageOf(target, bodySize) * bodySize
     return {
+      ...(request.inputId === undefined ? {} : { turn }),
       offset,
       hits,
       rows: rows.slice(offset, offset + bodySize).map((r) => ({

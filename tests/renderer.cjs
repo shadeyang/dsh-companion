@@ -51,17 +51,39 @@ app
       models: [{ ...selected, name: 'Test', providerName: 'Test' }],
       source: 'standalone',
     }))
+    // Redirect only the packaged preload's loopback socket. Keep the production
+    // bridge fixed to localhost and put the message spy in the test page.
+    function testPreload(port) {
+      const preload = join(home, `test-preload-${port}.cjs`)
+      writeFileSync(preload, `
+        const {contextBridge} = require('electron')
+        const expose = contextBridge.exposeInMainWorld.bind(contextBridge)
+        contextBridge.exposeInMainWorld = (key, value) => expose(key === 'api' ? 'testApi' : key, value)
+        const path = require.resolve(${JSON.stringify(join(resources, 'companion/node_modules/ws'))})
+        const Socket = require(path)
+        require.cache[path].exports = class extends Socket {
+          constructor(url, protocol) {
+            if (url !== 'ws://127.0.0.1:12493/client-ws?resume=1') throw Error('unexpected endpoint')
+            super(url.replace(':12493/', ':${Number(port)}/'), protocol)
+          }
+        }
+        require(${JSON.stringify(join(out, 'preload/index.js'))})
+      `)
+      return preload
+    }
+    const preload = testPreload(port)
     const win = new BrowserWindow({
       width: 1400,
       height: 900,
       show: false,
       webPreferences: {
-        preload: join(out, 'preload/index.js'),
+        preload,
         contextIsolation: true,
         sandbox: false,
         backgroundThrottling: false,
       },
     })
+    await require('./sleep-task.cjs')(home, testPreload)
     const page = win.webContents
     page.setAudioMuted(true)
     page.on('console-message', (_, d) => {
@@ -71,15 +93,31 @@ app
     const shim = `<base href="${base}"><script>
     window.sentTypes=[];window.voiceSessions=[];window.presence=[];
     window.WebSocket=class extends WebSocket {
-      constructor(url,protocols){super(url.replace(':12493/',':${Number(port)}/'),protocols);window.testSocket=this}
+      constructor(){throw Error('task transport must survive Chromium network teardown')}
+    }
+    window.TestSocket=class {
+      readyState=0
+      constructor(notify) {
+        window.testSocket=this
+        this.onmessage=data=>notify('message',data)
+        this.transport=testApi.openCompanionSocket((event,data)=>{
+          if(event==='message')return this.onmessage?.(data)
+          if(event==='open')this.readyState=1
+          if(event==='close')this.readyState=3
+          notify(event)
+        })
+      }
+      dispatchEvent(event){this.onmessage?.(event.data)}
+      close(){this.transport.close()}
       send(raw){
         const message=JSON.parse(raw)
         window.sentTypes.push(message.type)
         if(message.type==='voice-session')window.voiceSessions.push(message.active)
         if(message.type==='presence')window.presence.push(message.ready)
-        super.send(raw)
+        this.transport.send(raw)
       }
     }
+    window.api={...testApi, openCompanionSocket:notify=>new TestSocket(notify)}
     window.fakeInput=new AudioContext();
     navigator.mediaDevices.getUserMedia=async()=>fakeInput.createMediaStreamDestination().stream
   </script>`
@@ -154,6 +192,7 @@ app
         await until('presence.length > 0')
         console.log('PASS hidden presence suspended and restored')
         await run('window.beforeProbe = window.testSocket; true')
+        await session.defaultSession.closeAllConnections()
         page.send('companion-recover')
         await until("sentTypes.includes('connection-check')")
         await pause(200)

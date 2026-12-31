@@ -1,3 +1,4 @@
+import { admitTask, recentTasks } from './task-journal.mjs'
 import { clearApprovals } from './approval-bridge.mjs'
 import { checkClip, transcription, uncertainVoice, unclearHint } from './speech-input.mjs'
 import {
@@ -121,17 +122,18 @@ export class Peer {
   lastVoice = null
   notifyPeople() {
     let people = []
+    let valid = true
     try {
       people = this.readPeople()
     } catch {
-      /* Never fall back to owner for a bad registry. */
+      valid = false
     }
     if (this.lastVoice && !people.some((p) => p.id === this.lastVoice)) this.lastVoice = UNKNOWN
     const state = { people, lastVoice: this.lastVoice }
-    const key = JSON.stringify(state)
+    const key = JSON.stringify([valid, state])
     if (key !== this.lastPeople) {
       this.lastPeople = key
-      this.send('speaker-state', state)
+      this.send('speaker-state', { ...state, task_status: true })
     }
   }
   async switchSpeaker(target, voice, typed) {
@@ -259,6 +261,8 @@ export class Peer {
   }
   stop(notify = false) {
     this.schedule?.cancel?.(this)
+    this.currentTask?.finish(this.ws.readyState === 1 ? 'interrupted' : 'disconnected')
+    this.currentTask = undefined
     this.generation++
     this.cancelVoice()
     this.preview?.abort()
@@ -306,6 +310,20 @@ export class Peer {
         })
       case 'fetch-backgrounds':
         return this.send('background-files', { files: this.assets.backgrounds })
+      case 'task-status': {
+        const uid = this.dialogue.record.uid
+        let speaker
+        try {
+          if (!this.checkingVoice && !this.switchingSpeaker && uid === m.history_uid) {
+            const selected = m.person === 'auto' ? this.lastVoice || UNKNOWN : m.person
+            const current = sessionSpeaker(this.root, uid).id
+            if (selected && selected === current) speaker = current
+          }
+        } catch { /* Fail closed on an unreadable speaker registry. */ }
+        const reviewed = Array.isArray(m.reviewed) ? m.reviewed.slice(0, 8) : undefined
+        const tasks = speaker === OWNER ? recentTasks(this.dialogue.dir, reviewed) : []
+        return this.send('task-status', { query: m.query, history_uid: uid, speaker, tasks })
+      }
       case 'fetch-history-list':
         return this.enqueue(() => this.send('history-list', { histories: this.dialogue.history() }))
       case 'delete-history':
@@ -437,7 +455,7 @@ export class Peer {
         if (!validText(m.text)) return receipt('invalid')
         const selection = this.choice.selected
         if (!sameModel(selection, m.selection)) return receipt('model-changed')
-        const queued = this.turn({ text: m.text, person: m.person, selection })
+        const queued = this.turn({ text: m.text, person: m.person, selection, requestId: id })
         receipt('accepted')
         return queued
       }
@@ -454,6 +472,19 @@ export class Peer {
     if (this.busy || this.ackTimer) this.stop(true)
     // Capture at submission so a change during transcription or speech applies to the next turn.
     const selection = input.selection ?? this.choice.selected
+    const stream_id = randomUUID()
+    const requestId = input.requestId ?? randomUUID()
+    if (!input.proactive && !input.push) {
+      const chosen = input.match ? input.match.id :
+        input.person === 'auto' ? this.lastVoice || UNKNOWN : input.person || OWNER
+      try {
+        if (chosen === OWNER && participant(this.root, chosen).id === OWNER) {
+          this.currentTask = admitTask(this.dialogue.dir, requestId, stream_id, Date.parse(submitted))
+          // A disconnect may arrive synchronously, before the queued turn begins.
+          this.currentTask?.attach(this.dialogue.record.uid)
+        }
+      } catch { /* Speaker resolution below reports the error without saving private state. */ }
+    }
     const ticket = ++this.generation
     this.generated = false
     this.busy = true
@@ -465,8 +496,7 @@ export class Peer {
       let deadline
       const { signal } = ctl
       this.greetingReceipt = input.acknowledge
-      this.turnId = randomUUID()
-      const stream_id = this.turnId
+      this.turnId = stream_id
       this.turnStarted = performance.now()
       const timing = {}
       this.timing = timing
@@ -516,6 +546,7 @@ export class Peer {
             this.switchingSpeaker = false
           }
           signal.throwIfAborted()
+          this.currentTask?.attach(this.dialogue.record.uid)
           const forget = /^(?:请|请你|帮我)?(?:忘掉|忘记)关于(.{1,80}?)的记忆[。！!]?$/u.exec(text.trim())
           if (forget?.[1].trim()) {
             if (target === OWNER) {
@@ -569,7 +600,9 @@ export class Peer {
         if (pipe) this.send('force-new-message')
         if (!input.push) deadline = watchTurn(ctl)
         const tracked = this.streaming && !input.push && !input.proactive && localReply == null
-        if (tracked) this.send('task-progress', { stream_id, stage: 'start', history_uid: this.dialogue.record.uid })
+        if (tracked) this.send('task-progress', {
+          stream_id, request_id: requestId, stage: 'start', history_uid: this.dialogue.record.uid,
+        })
         let toolCount = 0
         let previous
         const progress = (stage, info) => {
@@ -618,11 +651,15 @@ export class Peer {
         if (!reply.text) throw new Error('EMPTY_ANSWER')
         if (!input.push) {
           this.stats.turns++
-          this.dialogue.remember(text, reply.text, speaker, {
+          const inputId = this.dialogue.remember(text, reply.text, speaker, {
             timestamp: submitted,
             speakerInfo,
             kind: input.proactive ? 'proactive' : match ? 'voice' : 'text',
           })
+          const outcome = previous?.pending || previous?.stage === 'approval'
+            ? 'unknown' : previous?.errors ? 'tool-error' : 'completed'
+          this.currentTask?.finish(outcome, inputId)
+          this.currentTask = undefined
           this.send('history-saved', { history_uid: this.dialogue.record.uid })
         } else this.stats.pushes++
         this.generated = true
@@ -661,6 +698,8 @@ export class Peer {
         awaiting = true
       } catch (err) {
         if (ticket === this.generation) {
+          this.currentTask?.finish(taskOutcome(signal.reason || err))
+          this.currentTask = undefined
           if (!signal.aborted) ctl.abort(err)
           if (this.streaming) this.send('stream-reset', { stream_id, reason: taskOutcome(signal.reason || err) })
           throw signal.reason || err

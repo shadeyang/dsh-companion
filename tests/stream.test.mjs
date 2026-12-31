@@ -244,3 +244,74 @@ test('task cancellation, disconnect, retries and late frames cannot fabricate a 
   history.scope('two')
   assert.deepEqual(history.snapshot(), [])
 })
+
+test('reconciliation merges only exact IDs, ignores stale snapshots and clears seen alerts separately', () => {
+  const history = new tasks.TaskHistory()
+  const sent = []
+  const attention = []
+  const state = { choice: 'owner' }
+  let change
+  const picker = { typedSpeaker: () => state.choice, onSpeakerChange: fn => { change = fn } }
+  const socket = { readyState: 1, send: raw => sent.push(JSON.parse(raw)) }
+  const window = { electron: { ipcRenderer: { send: (_, value) => attention.push(value) } } }
+  const host = {}
+  Function('require', 'exports', 'window', ts.transpileModule(
+    readFileSync('desktop/src/renderer/src/services/task-review.ts', 'utf8'),
+    { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } },
+  ).outputText)(name => name.endsWith('speaker-picker') ? picker : { ...tasks, taskHistory: history }, host, window)
+  const review = host.taskReview
+  history.scope('a')
+  review.connect(socket)
+  review.scope('a')
+  const stale = { ...sent.at(-1), speaker: 'owner', tasks: [] }
+  review.receipt('id', true, 'owner')
+  review.disconnect(socket)
+  assert.equal(history.snapshot()[0].outcome, 'accepted')
+  review.connect(socket)
+  review.scope('a')
+  const item = { requestId: 'id', streamId: 's', started: 10, outcome: 'disconnected' }
+  const saved = { ...sent.at(-1), speaker: 'owner', tasks: [item] }
+  review.receive(saved)
+  review.receive(stale)
+  assert.equal(history.snapshot().length, 1)
+  assert.equal(history.snapshot()[0].id, 's')
+  assert.equal(attention.at(-1).unread, true)
+  const count = attention.length
+  review.receive(saved)
+  assert.equal(attention.length, count)
+  review.refresh(true)
+  assert.deepEqual(sent.at(-1).reviewed, [{ streamId: 's', outcome: 'disconnected' }])
+  assert.equal(attention.at(-1).unread, false)
+  assert.equal(history.snapshot()[0].outcome, 'disconnected')
+  history.progress('s2', { stage: 'start', request_id: 'id2', history_uid: 'a' }, 20)
+  history.restore([item])
+  assert.equal(history.active().id, 's2')
+  history.restore([])
+  assert.deepEqual(history.snapshot().map(task => task.id), ['s2'])
+  history.clear()
+  review.receipt('no-receipt', false, 'owner')
+  review.disconnect(socket)
+  review.connect(socket)
+  const beforeScope = sent.length
+  change(state, state)
+  assert.equal(sent.length, beforeScope)
+  history.scope('fresh')
+  review.scope('fresh')
+  assert.deepEqual(history.snapshot(), [])
+  review.receive({ ...sent.at(-1), speaker: 'owner', tasks: [] })
+  assert.deepEqual(history.snapshot().map(task => [task.id, task.outcome]), [['no-receipt', 'unknown']])
+  review.disconnect(socket)
+  review.connect(socket)
+  state.choice = 'unknown'
+  change(state, { choice: 'owner' })
+  review.receive(saved)
+  review.receipt('late', false, 'owner')
+  assert.deepEqual(history.snapshot(), [])
+  assert.equal(attention.at(-1).speaker, undefined)
+  state.choice = 'owner'
+  change(state, { choice: 'unknown' })
+  review.scope('other')
+  review.receive({ ...sent.at(-1), speaker: 'owner', tasks: [] })
+  assert.deepEqual(history.snapshot(), [])
+  assert.ok(sent.every(m => m.type === 'task-status'))
+})

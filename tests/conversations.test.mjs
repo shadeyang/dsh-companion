@@ -207,6 +207,29 @@ test('tray opens the history browser without changing mode and keeps settings gr
   assert.deepEqual(sent.pop(), ['switch-character', 'Mao.yaml'])
   menu.windows.getWindow = () => ({ isVisible: () => false })
   menu.currentMode = 'window'
+  menu.approvals = new Set()
+  menu.attention = { speaker: 'owner', uid: 'a', unread: false }
+  let tooltip
+  menu.tray = { setTitle() {}, setToolTip(value) { tooltip = value }, setContextMenu() {} }
+  const marked = () => labels(menu.buildTrayMenu()).filter(label => label?.includes('待处理')).length
+  const other = menu.pendingApproval('owner', 'b')
+  assert.equal(marked(), 0)
+  const clear = menu.pendingApproval('owner', 'a')
+  assert.match(tooltip, /待处理/)
+  assert.equal(marked(), 1)
+  menu.attention.speaker = 'unknown'
+  assert.equal(marked(), 0)
+  menu.attention.speaker = 'owner'
+  menu.attention.unread = true
+  assert.equal(marked(), 1)
+  clear()
+  clear()
+  assert.equal(marked(), 1)
+  menu.attention.unread = false
+  other()
+  assert.doesNotMatch(tooltip, /待处理/)
+  assert.equal(marked(), 0)
+  menu.tray = null
   const hidden = menu.buildTrayMenu()
   assert(labels(hidden).includes('显示桌宠'))
   assert(!labels(hidden).includes('隐藏桌宠'))
@@ -296,6 +319,7 @@ test('history pages search the full scope and limit copies to matching turns in 
     rows.push(
       {
         role: 'human',
+        id: 'source-' + Math.max(1, i),
         content: 'Question ' + i,
         timestamp: date + i * 1000,
         model: 'Flash',
@@ -337,6 +361,12 @@ test('history pages search the full scope and limit copies to matching turns in 
   const request = { ...found.items[0], filter }
   assert.deepEqual(index.body(request).hits, [2, 41])
   assert.equal(index.body(request).rows.length, 20)
+  const located = index.body({ ...request, inputId: 'source-41' })
+  assert.equal(located.turn, 41)
+  assert.equal(located.offset, 40)
+  assert.doesNotMatch(JSON.stringify(located), /source-41/)
+  assert.throws(() => index.body({ ...request, inputId: 'source-1' }))
+  assert.throws(() => index.body({ ...request, inputId: 'missing' }))
   const last = index.body({ ...request, turn: 41 })
   assert.equal(last.offset, 40)
   assert.deepEqual(

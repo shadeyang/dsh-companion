@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
 import electron from 'electron';
+import { openCompanionSocket } from './companion-socket';
 import type { ModelAPI, ModelState } from './chat-models';
 const { contextBridge, ipcRenderer } = electron;
 import { electronAPI } from '@electron-toolkit/preload';
@@ -58,7 +59,7 @@ const api = {
   petDialogSettings: (settings?: { visible: boolean; auto?: boolean; position?: { x: number; y: number; width: number; height: number } }, displayId?: number) =>
     ipcRenderer.sendSync('pet-dialog-settings', settings, displayId),
   initialMode: () => ipcRenderer.sendSync('get-current-mode'),
-  companionProtocol: 'dsh.' + process.env.COMPANION_KEY,
+  openCompanionSocket,
   setIgnoreMouseEvents: (ignore: boolean) => {
     ipcRenderer.send('set-ignore-mouse-events', ignore);
   },
